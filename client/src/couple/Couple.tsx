@@ -120,7 +120,7 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
       expirePulses(current.dance, now);
 
       const phase = dancePhase(current.dance, now);
-      const poses = partnerPoses(formationAt(current.start, phase.progress, current.dance.config));
+      const poses = partnerPoses(formationAt(current.start, phase.progress));
       const blend = 1 - Math.exp(-DANCE_POSE_RATE * dt);
       state.bodies.forEach((body, i) => {
         body.pos.x += (poses[i].pos.x - body.pos.x) * blend;
@@ -130,7 +130,10 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
       });
       rigs.forEach((rig, i) => {
         placeRig(rig, state, i);
-        rig.animate({ mode: 'dance', barU: phase.barU, stepping: phase.stepping && !phase.finished }, dt);
+        rig.animate(
+          { mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping: phase.stepping && !phase.finished, stepIndex: phase.stepIndex },
+          dt,
+        );
       });
       updateDanceArmGoals(rigs);
 
@@ -174,7 +177,7 @@ function placeRig(rig: CharacterRig, state: CoupleState, index: number) {
   rig.root.rotation.y = body.yaw;
 }
 
-// The couple waltzes from where they stand, with him facing her.
+// The couple dances from where they stand, with him facing her.
 function beginDance(state: CoupleState, config: DanceConfig): DanceSession {
   const [a, b] = state.bodies;
   const dx = b.pos.x - a.pos.x;
@@ -235,38 +238,33 @@ function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   });
 }
 
-// Closed waltz hold: his right hand on her left shoulder blade, her left hand on his right shoulder,
-// and his left hand joined with her right, extended to his left.
+// Slow dance hold: his hands on her waist, her hands on his shoulders.
 function updateDanceArmGoals([el, ella]: Rigs) {
   el.basis(elForward, elLeft);
   ella.basis(ellaForward, ellaLeft);
 
-  ella.boneWorld('Chest', target);
-  target
-    .addScaledVector(ellaLeft, 0.05 * ella.height)
-    .addScaledVector(ellaForward, -0.075 * ella.height);
-  target.y += 0.07 * ella.height;
-  el.setArmGoal('Right', target, 1, 'frame');
-
-  el.boneWorld('RightUpperArm', target);
-  target
-    .addScaledVector(elLeft, -0.02 * el.height)
-    .addScaledVector(elForward, 0.02 * el.height);
-  target.y += 0.015 * el.height;
-  ella.setArmGoal('Left', target, 1, 'frame');
-
-  el.shoulderWorld('Left', shoulderA);
-  ella.shoulderWorld('Right', shoulderB);
-  hold.lerpVectors(shoulderA, shoulderB, 0.5).addScaledVector(elLeft, 0.16 * el.height);
-  hold.y = Math.min(shoulderA.y, shoulderB.y) - 0.02 * el.height;
-  for (const [rig, side, shoulder] of [
-    [el, 'Left', shoulderA],
-    [ella, 'Right', shoulderB],
+  // Facing each other, his right side meets her left side.
+  for (const [side, towardHerSide] of [
+    ['Right', 1],
+    ['Left', -1],
   ] as const) {
-    toward.set(shoulder.x - hold.x, 0, shoulder.z - hold.z);
-    if (toward.lengthSq() > 1e-8) toward.normalize();
-    target.copy(hold).addScaledVector(toward, 0.03);
-    rig.setArmGoal(side, target, 1, 'frame');
+    ella.boneWorld('Spine', target);
+    target
+      .addScaledVector(ellaLeft, towardHerSide * 0.075 * ella.height)
+      .addScaledVector(ellaForward, -0.015 * ella.height);
+    el.setArmGoal(side, target, 1, 'embrace');
+  }
+
+  for (const [side, hisShoulder] of [
+    ['Left', 'RightUpperArm'],
+    ['Right', 'LeftUpperArm'],
+  ] as const) {
+    el.boneWorld(hisShoulder, target);
+    target
+      .addScaledVector(elForward, 0.03 * el.height)
+      .addScaledVector(elLeft, (hisShoulder === 'LeftUpperArm' ? -1 : 1) * 0.02 * el.height);
+    target.y += 0.01 * el.height;
+    ella.setArmGoal(side, target, 1, 'embrace');
   }
 }
 

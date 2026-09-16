@@ -14,9 +14,9 @@ export type DanceConfig = {
 
 // Stand-in until the real song is in: set these from Fable's actual tempo and first downbeat.
 export const PLACEHOLDER_SONG: DanceConfig = {
-  bpm: 84,
-  beatsPerBar: 3,
-  beatsPerPress: 3,
+  bpm: 72,
+  beatsPerBar: 4,
+  beatsPerPress: 4,
   firstDownbeat: 0.5,
   countInPulses: 1,
   durationSeconds: 60,
@@ -38,16 +38,16 @@ export type DancePhase = {
   pulse: number;
   barU: number;
   stepping: boolean;
+  stepIndex: number;
   progress: number;
   finished: boolean;
 };
 
 export type Formation = { center: Vec2; heading: number };
 
-const TURN_PER_BAR = Math.PI / 2;
-const TRAVEL_PER_BAR = 0.35;
-const TRAVEL_RADIUS = 2.4;
-export const DANCE_GAP = 0.36;
+const TURN_PER_STEP = Math.PI / 6;
+const SIDE_STEP = 0.06;
+export const DANCE_GAP = 0.34;
 
 export const pulseDuration = (c: DanceConfig) => (60 / c.bpm) * c.beatsPerPress;
 export const pulseTime = (c: DanceConfig, n: number) => c.firstDownbeat + n * pulseDuration(c);
@@ -105,33 +105,28 @@ export function dancePhase(state: DanceState, songTime: number): DancePhase {
   const barU = beats - pulse;
   const stepsBefore = state.successes.filter((n) => n < pulse).length;
   const stepping = state.pulses.get(pulse)?.success === true;
-  // Most of a waltz step's travel happens on beats one and two; three is the close.
-  const eased = 1 - (1 - barU) ** 2;
+  const eased = (1 - Math.cos(Math.PI * barU)) / 2;
   return {
     pulse,
     barU: songTime < c.firstDownbeat ? 0 : barU,
     stepping,
+    stepIndex: stepsBefore,
     progress: stepsBefore + (stepping ? eased : 0),
     finished: songTime >= c.durationSeconds,
   };
 }
 
-// The couple turns a quarter per bar while their center drifts around a large circle, like a waltz line of dance.
-export function formationAt(start: Formation, steps: number, c: DanceConfig): Formation {
-  const bars = (steps * c.beatsPerPress) / c.beatsPerBar;
-  const leftX = Math.cos(start.heading);
-  const leftZ = -Math.sin(start.heading);
-  const pivotX = start.center.x + leftX * TRAVEL_RADIUS;
-  const pivotZ = start.center.z + leftZ * TRAVEL_RADIUS;
-  const angle = -(bars * TRAVEL_PER_BAR) / TRAVEL_RADIUS;
-  const dx = start.center.x - pivotX;
-  const dz = start.center.z - pivotZ;
+// Slow dance: each step sways the couple to one side and back, alternating sides, while they slowly turn.
+export function formationAt(start: Formation, progress: number): Formation {
+  const heading = start.heading - progress * TURN_PER_STEP;
+  const step = Math.floor(progress);
+  const side = (step % 2 === 0 ? 1 : -1) * SIDE_STEP * Math.sin(Math.PI * (progress - step));
   return {
     center: {
-      x: pivotX + dx * Math.cos(angle) + dz * Math.sin(angle),
-      z: pivotZ - dx * Math.sin(angle) + dz * Math.cos(angle),
+      x: start.center.x + Math.cos(heading) * side,
+      z: start.center.z - Math.sin(heading) * side,
     },
-    heading: start.heading - bars * TURN_PER_BAR,
+    heading,
   };
 }
 

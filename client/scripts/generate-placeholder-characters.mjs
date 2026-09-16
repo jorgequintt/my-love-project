@@ -251,65 +251,57 @@ function walkClip(c, j) {
   return new THREE.AnimationClip('Walk', 1, tracks);
 }
 
-// Waltz clips span one 3-beat bar (1 clip second = 1 beat); the app sets their time from the song clock.
-const BAR_TIMES = [0, 1, 2, 3];
+// Slow dance clips: one clip unit per step (one press). The app sets their time from the song clock.
+// DanceStep covers two steps: first towards the lead's left, then back towards his right.
+const STEP_TIMES = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SWAY_TIMES = [0, 0.5, 1, 1.5, 2];
+
+const SLOW_STEP = {
+  hipsX: [0, 0.004, 0.008, 0.004, 0, -0.004, -0.008, -0.004, 0],
+  hipsY: [-0.012, -0.02, -0.012, -0.016, -0.012, -0.02, -0.012, -0.016, -0.012],
+  lean: [0, -1.5, -2.5, -1.5, 0, 1.5, 2.5, 1.5, 0],
+  Left: { abduct: [0, 9, 6, 2, 0, 0, 6, 3, 0], knee: [6, 14, 6, 6, 6, 8, 6, 14, 6] },
+  Right: { abduct: [0, 0, -6, -3, 0, -9, -6, -2, 0], knee: [6, 8, 6, 14, 6, 14, 6, 6, 6] },
+};
+
+// Weight shifts from foot to foot without stepping.
+const SLOW_SWAY = {
+  hipsX: [0, 0.006, 0, -0.006, 0],
+  hipsY: [-0.012, -0.016, -0.012, -0.016, -0.012],
+  lean: [0, -1, 0, 1, 0],
+  Left: { abduct: [0, -1, 0, 1, 0], knee: [6, 4, 6, 9, 6] },
+  Right: { abduct: [0, -1, 0, 1, 0], knee: [6, 9, 6, 4, 6] },
+};
 
 const legRotation = (thigh, abduct) => compose(rot(Z, abduct), rot(X, thigh));
 
-function danceBaseTracks(c, j, hipsY, hipsX) {
+function slowDanceClip(c, j, name, times, pattern) {
   const H = c.height;
   const follow = c.dancerRole === 'follow';
+  // Partners face each other, so the follow mirrors the lead: his left leg is matched by her right.
+  const flip = follow ? -1 : 1;
+  const legs = follow ? { Left: pattern.Right, Right: pattern.Left } : pattern;
   const tracks = [
     new THREE.VectorKeyframeTrack(
       'Hips.position',
-      BAR_TIMES,
-      BAR_TIMES.flatMap((_, i) => [hipsX[i] * H, j.Hips.y + hipsY[i] * H, 0]),
+      times,
+      times.flatMap((_, i) => [flip * pattern.hipsX[i] * H, j.Hips.y + pattern.hipsY[i] * H, 0]),
     ),
-    quatTrack('Hips', BAR_TIMES, BAR_TIMES.map(() => new THREE.Quaternion())),
-    quatTrack('Spine', BAR_TIMES, BAR_TIMES.map(() => rot(X, 1))),
-    quatTrack('Chest', BAR_TIMES, BAR_TIMES.map(() => rot(X, -4))),
-    // The follow looks up and slightly to her left, as in a closed waltz hold.
-    quatTrack('Head', BAR_TIMES, BAR_TIMES.map(() => (follow ? compose(rot(Y, 12), rot(X, -8)) : rot(X, -3)))),
+    quatTrack('Hips', times, times.map(() => new THREE.Quaternion())),
+    quatTrack('Spine', times, pattern.lean.map((d) => rot(Z, flip * d))),
+    quatTrack('Chest', times, times.map(() => rot(X, 3))),
+    // She rests her head towards his chest, turned slightly to her left.
+    quatTrack('Head', times, times.map(() => (follow ? compose(rot(Y, 14), rot(X, 8)) : rot(X, 5)))),
   ];
   for (const [side, s] of SIDES) {
-    tracks.push(quatTrack(`${side}UpperArm`, BAR_TIMES, BAR_TIMES.map(() => armDown(s, 78, 0))));
-    tracks.push(quatTrack(`${side}LowerArm`, BAR_TIMES, BAR_TIMES.map(() => elbow(s, 8))));
+    const leg = legs[side];
+    tracks.push(quatTrack(`${side}UpperLeg`, times, leg.abduct.map((d, i) => legRotation(-0.4 * leg.knee[i], flip * d))));
+    tracks.push(quatTrack(`${side}LowerLeg`, times, leg.knee.map((d) => rot(X, d))));
+    tracks.push(quatTrack(`${side}Foot`, times, leg.knee.map((d) => rot(X, -0.6 * d))));
+    tracks.push(quatTrack(`${side}UpperArm`, times, times.map(() => armDown(s, 78, 0))));
+    tracks.push(quatTrack(`${side}LowerArm`, times, times.map(() => elbow(s, 8))));
   }
-  return tracks;
-}
-
-function legTracks(side, thigh, knee, abduct) {
-  return [
-    quatTrack(`${side}UpperLeg`, BAR_TIMES, thigh.map((d, i) => legRotation(d, abduct[i]))),
-    quatTrack(`${side}LowerLeg`, BAR_TIMES, knee.map((d) => rot(X, d))),
-    quatTrack(`${side}Foot`, BAR_TIMES, thigh.map((d, i) => rot(X, -0.8 * (d + knee[i])))),
-  ];
-}
-
-function waltzSwayClip(c, j) {
-  const tracks = danceBaseTracks(c, j, [-0.025, -0.012, -0.004, -0.025], [0.008, -0.004, -0.008, 0.008]);
-  for (const [side] of SIDES) {
-    tracks.push(...legTracks(side, [-7, -4, -2, -7], [14, 8, 4, 14], [0, 0, 0, 0]));
-  }
-  return new THREE.AnimationClip('WaltzSway', 3, tracks);
-}
-
-// Lead: forward step on 1, side step on 2, close on 3. The follow mirrors it backwards.
-function waltzStepClip(c, j) {
-  const tracks = danceBaseTracks(c, j, [-0.03, -0.012, 0.002, -0.03], [0, 0, 0, 0]);
-  const stepping = { thigh: [-20, -4, -2, -20], knee: [10, 5, 4, 10], abduct: [0, 0, 3, 0] };
-  const trailing = { thigh: [8, 12, -2, 8], knee: [12, 25, 4, 12], abduct: [0, 0, -12, 0] };
-  const legs =
-    c.dancerRole === 'lead'
-      ? { Left: stepping, Right: trailing }
-      : {
-          Right: { ...stepping, thigh: stepping.thigh.map((d) => -d), abduct: stepping.abduct.map((d) => -d) },
-          Left: { ...trailing, thigh: trailing.thigh.map((d) => -d), abduct: trailing.abduct.map((d) => -d) },
-        };
-  for (const [side] of SIDES) {
-    tracks.push(...legTracks(side, legs[side].thigh, legs[side].knee, legs[side].abduct));
-  }
-  return new THREE.AnimationClip('WaltzStep', 3, tracks);
+  return new THREE.AnimationClip(name, times[times.length - 1], tracks);
 }
 
 function buildCharacter(c) {
@@ -367,7 +359,7 @@ function buildCharacter(c) {
 
   return {
     root,
-    animations: [idleClip(joints), walkClip(c, joints), waltzSwayClip(c, joints), waltzStepClip(c, joints)],
+    animations: [idleClip(joints), walkClip(c, joints), slowDanceClip(c, joints, 'DanceSway', SWAY_TIMES, SLOW_SWAY), slowDanceClip(c, joints, 'DanceStep', STEP_TIMES, SLOW_STEP)],
     triangles: positions.length / 9,
   };
 }

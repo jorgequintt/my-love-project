@@ -19,12 +19,15 @@ const IK_BLEND_RATE = 8;
 const MODE_BLEND_RATE = 5;
 const STEP_BLEND_RATE = 10;
 
-// relaxed: elbow hangs down and back. frame: elbow lifted out to the side, as in a waltz hold.
-export type ArmStyle = 'relaxed' | 'frame';
+// relaxed: elbow hangs down and back. embrace: elbow low and slightly out, reaching forward to a partner.
+export type ArmStyle = 'relaxed' | 'embrace';
 
+// Dance clips hold two units (one per press, alternating sides), so time comes from pulse/step parity.
 export type Motion =
   | { mode: 'walk'; speed: number }
-  | { mode: 'dance'; barU: number; stepping: boolean };
+  | { mode: 'dance'; barU: number; pulse: number; stepping: boolean; stepIndex: number };
+
+const parity = (n: number) => ((n % 2) + 2) % 2;
 
 type ArmState = { target: Vector3; goal: number; weight: number; style: ArmStyle };
 
@@ -83,8 +86,8 @@ export class CharacterRig {
     this.idle = action('Idle', 1);
     this.walk = action('Walk', 0);
     // Dance clips are driven by the song clock, never by elapsed frame time.
-    this.sway = action('WaltzSway', 0).setEffectiveTimeScale(0);
-    this.step = action('WaltzStep', 0).setEffectiveTimeScale(0);
+    this.sway = action('DanceSway', 0).setEffectiveTimeScale(0);
+    this.step = action('DanceStep', 0).setEffectiveTimeScale(0);
 
     this.skeletonHelper = new SkeletonHelper(model);
   }
@@ -126,8 +129,8 @@ export class CharacterRig {
 
     if (dancing) {
       this.stepWeight += ((motion.stepping ? 1 : 0) - this.stepWeight) * (1 - Math.exp(-STEP_BLEND_RATE * dt));
-      this.sway.time = motion.barU * this.sway.getClip().duration;
-      this.step.time = motion.barU * this.step.getClip().duration;
+      this.sway.time = ((parity(motion.pulse) + motion.barU) / 2) * this.sway.getClip().duration;
+      this.step.time = ((parity(motion.stepIndex) + motion.barU) / 2) * this.step.getClip().duration;
     }
     this.sway.setEffectiveWeight(this.danceWeight * (1 - this.stepWeight));
     this.step.setEffectiveWeight(this.danceWeight * this.stepWeight);
@@ -148,8 +151,8 @@ export class CharacterRig {
       const outward = side === 'Left' ? 1 : -1;
       const h = this.height;
       this.shoulderWorld(side, shoulder);
-      if (arm.style === 'frame') {
-        pole.copy(shoulder).addScaledVector(up, -0.2 * h).addScaledVector(forward, -0.05 * h).addScaledVector(left, 0.35 * h * outward);
+      if (arm.style === 'embrace') {
+        pole.copy(shoulder).addScaledVector(up, -0.35 * h).addScaledVector(left, 0.15 * h * outward);
       } else {
         pole.copy(shoulder).addScaledVector(up, -0.3 * h).addScaledVector(forward, -0.25 * h).addScaledVector(left, 0.1 * h * outward);
       }
