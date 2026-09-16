@@ -1,73 +1,107 @@
-import { Suspense, useState, type CSSProperties } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import { Character, type CharacterAction } from './Character';
-
-const EL_URL = '/models/placeholder-el.glb';
-const ELLA_URL = '/models/placeholder-ella.glb';
+import { Grid } from '@react-three/drei';
+import { Couple } from './couple/Couple';
+import { InputState } from './couple/input';
+import { HandButton, Joystick } from './ui/TouchControls';
 
 export function App() {
-  const [action, setAction] = useState<CharacterAction>('Idle');
+  const input = useMemo(() => new InputState(), []);
+  const [controlled, setControlled] = useState<0 | 1>(1);
   const [showSkeleton, setShowSkeleton] = useState(false);
-  const [lowRes, setLowRes] = useState(true);
+  const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
+  const statusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => input.attach(), [input]);
+  useEffect(() => {
+    input.touchTarget = controlled;
+  }, [input, controlled]);
+  useEffect(() => {
+    input.devHands = devHands;
+  }, [input, devHands]);
+
+  const toggleDevHand = (index: 0 | 1) => {
+    const fixing = !devHands[index];
+    // Fixing a hand means someone else is walking, so hand the touch controls to the other character.
+    if (fixing && controlled === index) setControlled(index === 0 ? 1 : 0);
+    setDevHands(index === 0 ? [fixing, devHands[1]] : [devHands[0], fixing]);
+  };
 
   return (
     <>
-      <Canvas
-        key={lowRes ? 'low' : 'full'}
-        dpr={lowRes ? 0.35 : [1, 2]}
-        gl={{ antialias: !lowRes }}
-        style={{ imageRendering: lowRes ? 'pixelated' : 'auto' }}
-        camera={{ position: [0, 1.3, 3.6], fov: 40 }}
-      >
+      <Canvas dpr={[1, 2]} camera={{ fov: 45 }}>
         <color attach="background" args={['#2a3138']} />
-        <fog attach="fog" args={['#2a3138', 6, 16]} />
+        <fog attach="fog" args={['#2a3138', 10, 28]} />
         <hemisphereLight args={['#dfe6d2', '#3a3326', 1.1]} />
         <directionalLight position={[2, 4, 3]} intensity={1.6} />
-        <mesh rotation-x={-Math.PI / 2}>
-          <circleGeometry args={[12, 24]} />
+        <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
+          <planeGeometry args={[80, 80]} />
           <meshStandardMaterial color="#4b5a3c" roughness={1} />
         </mesh>
+        <Grid infiniteGrid cellSize={1} sectionSize={5} cellColor="#5b6b49" sectionColor="#76875f" fadeDistance={28} />
         <Suspense fallback={null}>
-          <Character url={EL_URL} action={action} showSkeleton={showSkeleton} position={[-0.45, 0, 0]} />
-          <Character url={ELLA_URL} action={action} showSkeleton={showSkeleton} position={[0.45, 0, 0]} />
+          <Couple input={input} showSkeleton={showSkeleton} statusRef={statusRef} />
         </Suspense>
-        <OrbitControls target={[0, 0.9, 0]} />
       </Canvas>
 
-      <div style={toolbar}>
-        <button style={button(action === 'Idle')} onClick={() => setAction('Idle')}>
-          Idle
-        </button>
-        <button style={button(action === 'Walk')} onClick={() => setAction('Walk')}>
-          Walk
-        </button>
-        <button style={button(showSkeleton)} onClick={() => setShowSkeleton((v) => !v)}>
-          Esqueleto
-        </button>
-        <button style={button(lowRes)} onClick={() => setLowRes((v) => !v)}>
-          Baja resolución
-        </button>
+      <div style={topBar}>
+        <div style={row}>
+          <span style={label}>Controlas:</span>
+          <button style={button(controlled === 0)} onClick={() => setControlled(0)}>
+            Él
+          </button>
+          <button style={button(controlled === 1)} onClick={() => setControlled(1)}>
+            Ella
+          </button>
+          <button style={button(showSkeleton)} onClick={() => setShowSkeleton((v) => !v)}>
+            Esqueleto
+          </button>
+          <button style={devButton(devHands[0])} onClick={() => toggleDevHand(0)}>
+            Dev: mano de Él {devHands[0] ? 'fija' : 'libre'}
+          </button>
+          <button style={devButton(devHands[1])} onClick={() => toggleDevHand(1)}>
+            Dev: mano de Ella {devHands[1] ? 'fija' : 'libre'}
+          </button>
+        </div>
+        <div ref={statusRef} style={status} />
+        <div style={hint}>Teclado — Él: WASD + E · Ella: flechas + Enter</div>
       </div>
+
+      <Joystick input={input} />
+      <HandButton input={input} />
     </>
   );
 }
 
-const toolbar: CSSProperties = {
+const topBar: CSSProperties = {
   position: 'fixed',
-  left: 0,
-  right: 0,
-  bottom: 'max(16px, env(safe-area-inset-bottom))',
+  top: 'max(12px, env(safe-area-inset-top))',
+  left: 16,
+  right: 16,
   display: 'flex',
-  flexWrap: 'wrap',
-  justifyContent: 'center',
-  gap: 8,
-  padding: '0 16px',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 6,
+  pointerEvents: 'none',
+  font: '13px system-ui, sans-serif',
+  color: '#e9dfc9',
+  textAlign: 'center',
 };
 
+const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, pointerEvents: 'auto' };
+const label: CSSProperties = { opacity: 0.8 };
+const status: CSSProperties = { fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 2px #000' };
+const hint: CSSProperties = { opacity: 0.6, fontSize: 12 };
+
+const devButton = (active: boolean): CSSProperties => ({
+  ...button(active),
+  border: '1px dashed #d9a25f',
+  ...(active ? { background: '#d9a25f' } : { color: '#d9a25f' }),
+});
+
 const button = (active: boolean): CSSProperties => ({
-  font: '600 14px system-ui, sans-serif',
-  padding: '10px 14px',
+  font: '600 13px system-ui, sans-serif',
+  padding: '7px 12px',
   borderRadius: 8,
   border: '1px solid #8a8f86',
   background: active ? '#e9dfc9' : 'rgba(20, 22, 24, 0.7)',

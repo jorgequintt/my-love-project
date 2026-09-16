@@ -1,0 +1,53 @@
+import type { BodyInput, Vec2 } from './simulation';
+
+type KeyMap = { up: string; down: string; left: string; right: string; hand: string[] };
+
+// Screen up moves away from the camera (-Z), screen right moves towards +X.
+const KEYMAPS: [KeyMap, KeyMap] = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hand: ['KeyE', 'Space'] },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hand: ['Enter', 'ShiftRight'] },
+];
+
+const CONTROL_CODES = new Set(KEYMAPS.flatMap((m) => [m.up, m.down, m.left, m.right, ...m.hand]));
+
+export class InputState {
+  touchTarget: 0 | 1 = 1;
+  touchMove: Vec2 = { x: 0, z: 0 };
+  touchHand = false;
+  devHands: [boolean, boolean] = [false, false];
+  private readonly keys = new Set<string>();
+
+  attach() {
+    const down = (e: KeyboardEvent) => {
+      if (!CONTROL_CODES.has(e.code)) return;
+      e.preventDefault();
+      this.keys.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => this.keys.delete(e.code);
+    const clear = () => this.keys.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+    };
+  }
+
+  read(index: 0 | 1): BodyInput {
+    const map = KEYMAPS[index];
+    const pressed = (code: string) => (this.keys.has(code) ? 1 : 0);
+    const move = {
+      x: pressed(map.right) - pressed(map.left),
+      z: pressed(map.down) - pressed(map.up),
+    };
+    let offerHand = map.hand.some((code) => this.keys.has(code)) || this.devHands[index];
+    if (index === this.touchTarget) {
+      move.x += this.touchMove.x;
+      move.z += this.touchMove.z;
+      offerHand ||= this.touchHand;
+    }
+    return { move, offerHand };
+  }
+}
