@@ -156,6 +156,6 @@ function enforceReach(state: CoupleState, params: readonly [BodyParams, BodyPara
   leader.pos.z -= dz * excess * (1 - FOLLOWER_PULL_SHARE);
 }
 
-function shortestAngle(angle: number) {
+export function shortestAngle(angle: number) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }

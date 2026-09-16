@@ -55,6 +55,7 @@ const CHARACTERS = [
     file: 'placeholder-el.glb',
     name: 'El',
     height: 1.78,
+    dancerRole: 'lead',
     shoulderHalf: 0.115,
     hipHalf: 0.052,
     skirt: false,
@@ -72,6 +73,7 @@ const CHARACTERS = [
     file: 'placeholder-ella.glb',
     name: 'Ella',
     height: 1.63,
+    dancerRole: 'follow',
     shoulderHalf: 0.1,
     hipHalf: 0.055,
     skirt: true,
@@ -249,6 +251,67 @@ function walkClip(c, j) {
   return new THREE.AnimationClip('Walk', 1, tracks);
 }
 
+// Waltz clips span one 3-beat bar (1 clip second = 1 beat); the app sets their time from the song clock.
+const BAR_TIMES = [0, 1, 2, 3];
+
+const legRotation = (thigh, abduct) => compose(rot(Z, abduct), rot(X, thigh));
+
+function danceBaseTracks(c, j, hipsY, hipsX) {
+  const H = c.height;
+  const follow = c.dancerRole === 'follow';
+  const tracks = [
+    new THREE.VectorKeyframeTrack(
+      'Hips.position',
+      BAR_TIMES,
+      BAR_TIMES.flatMap((_, i) => [hipsX[i] * H, j.Hips.y + hipsY[i] * H, 0]),
+    ),
+    quatTrack('Hips', BAR_TIMES, BAR_TIMES.map(() => new THREE.Quaternion())),
+    quatTrack('Spine', BAR_TIMES, BAR_TIMES.map(() => rot(X, 1))),
+    quatTrack('Chest', BAR_TIMES, BAR_TIMES.map(() => rot(X, -4))),
+    // The follow looks up and slightly to her left, as in a closed waltz hold.
+    quatTrack('Head', BAR_TIMES, BAR_TIMES.map(() => (follow ? compose(rot(Y, 12), rot(X, -8)) : rot(X, -3)))),
+  ];
+  for (const [side, s] of SIDES) {
+    tracks.push(quatTrack(`${side}UpperArm`, BAR_TIMES, BAR_TIMES.map(() => armDown(s, 78, 0))));
+    tracks.push(quatTrack(`${side}LowerArm`, BAR_TIMES, BAR_TIMES.map(() => elbow(s, 8))));
+  }
+  return tracks;
+}
+
+function legTracks(side, thigh, knee, abduct) {
+  return [
+    quatTrack(`${side}UpperLeg`, BAR_TIMES, thigh.map((d, i) => legRotation(d, abduct[i]))),
+    quatTrack(`${side}LowerLeg`, BAR_TIMES, knee.map((d) => rot(X, d))),
+    quatTrack(`${side}Foot`, BAR_TIMES, thigh.map((d, i) => rot(X, -0.8 * (d + knee[i])))),
+  ];
+}
+
+function waltzSwayClip(c, j) {
+  const tracks = danceBaseTracks(c, j, [-0.025, -0.012, -0.004, -0.025], [0.008, -0.004, -0.008, 0.008]);
+  for (const [side] of SIDES) {
+    tracks.push(...legTracks(side, [-7, -4, -2, -7], [14, 8, 4, 14], [0, 0, 0, 0]));
+  }
+  return new THREE.AnimationClip('WaltzSway', 3, tracks);
+}
+
+// Lead: forward step on 1, side step on 2, close on 3. The follow mirrors it backwards.
+function waltzStepClip(c, j) {
+  const tracks = danceBaseTracks(c, j, [-0.03, -0.012, 0.002, -0.03], [0, 0, 0, 0]);
+  const stepping = { thigh: [-20, -4, -2, -20], knee: [10, 5, 4, 10], abduct: [0, 0, 3, 0] };
+  const trailing = { thigh: [8, 12, -2, 8], knee: [12, 25, 4, 12], abduct: [0, 0, -12, 0] };
+  const legs =
+    c.dancerRole === 'lead'
+      ? { Left: stepping, Right: trailing }
+      : {
+          Right: { ...stepping, thigh: stepping.thigh.map((d) => -d), abduct: stepping.abduct.map((d) => -d) },
+          Left: { ...trailing, thigh: trailing.thigh.map((d) => -d), abduct: trailing.abduct.map((d) => -d) },
+        };
+  for (const [side] of SIDES) {
+    tracks.push(...legTracks(side, legs[side].thigh, legs[side].knee, legs[side].abduct));
+  }
+  return new THREE.AnimationClip('WaltzStep', 3, tracks);
+}
+
 function buildCharacter(c) {
   const joints = jointPositions(c);
   const bones = {};
@@ -302,7 +365,11 @@ function buildCharacter(c) {
   root.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(boneList));
 
-  return { root, animations: [idleClip(joints), walkClip(c, joints)], triangles: positions.length / 9 };
+  return {
+    root,
+    animations: [idleClip(joints), walkClip(c, joints), waltzSwayClip(c, joints), waltzStepClip(c, joints)],
+    triangles: positions.length / 9,
+  };
 }
 
 await mkdir(OUT_DIR, { recursive: true });

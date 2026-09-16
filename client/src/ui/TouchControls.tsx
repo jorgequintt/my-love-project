@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import type { InputState } from '../couple/input';
 
 const JOYSTICK_RADIUS = 48;
@@ -45,7 +45,13 @@ export function Joystick({ input }: { input: InputState }) {
   );
 }
 
-export function HandButton({ input }: { input: InputState }) {
+type HandButtonProps = {
+  input: InputState;
+  label: string;
+  ringRef: RefObject<HTMLDivElement | null>;
+};
+
+export function HandButton({ input, label, ringRef }: HandButtonProps) {
   const [pressed, setPressed] = useState(false);
   const set = (value: boolean) => {
     input.touchHand = value;
@@ -59,15 +65,26 @@ export function HandButton({ input }: { input: InputState }) {
       style={handButton(pressed)}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
+        input.press(input.touchTarget, e.timeStamp);
         set(true);
       }}
       onPointerUp={() => set(false)}
       onPointerCancel={() => set(false)}
     >
-      Mano
+      <div ref={ringRef} style={beatRing} />
+      {label}
     </div>
   );
 }
+
+const beatRing: CSSProperties = {
+  position: 'absolute',
+  inset: -6,
+  borderRadius: '50%',
+  border: '2px solid #e9dfc9',
+  opacity: 0,
+  pointerEvents: 'none',
+};
 
 const noTouchDefaults: CSSProperties = {
   position: 'fixed',

@@ -10,14 +10,23 @@ import {
 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { BodyParams, Side } from '../couple/simulation';
-import { resolveHumanoidBones, type HumanoidBones } from './bones';
+import { resolveHumanoidBones, type HumanoidBoneName, type HumanoidBones } from './bones';
 import { solveTwoBoneIK } from './twoBoneIK';
 
 // Ground speed at which the placeholder Walk clip doesn't slide, per meter of character height.
 const WALK_CLIP_SPEED_PER_METER = 1.26 / 1.78;
 const IK_BLEND_RATE = 8;
+const MODE_BLEND_RATE = 5;
+const STEP_BLEND_RATE = 10;
 
-type ArmState = { target: Vector3; goal: number; weight: number };
+// relaxed: elbow hangs down and back. frame: elbow lifted out to the side, as in a waltz hold.
+export type ArmStyle = 'relaxed' | 'frame';
+
+export type Motion =
+  | { mode: 'walk'; speed: number }
+  | { mode: 'dance'; barU: number; stepping: boolean };
+
+type ArmState = { target: Vector3; goal: number; weight: number; style: ArmStyle };
 
 const up = new Vector3(0, 1, 0);
 const forward = new Vector3();
@@ -42,10 +51,14 @@ export class CharacterRig {
   private readonly mixer: AnimationMixer;
   private readonly idle: AnimationAction;
   private readonly walk: AnimationAction;
+  private readonly sway: AnimationAction;
+  private readonly step: AnimationAction;
   private readonly walkClipSpeed: number;
+  private danceWeight = 0;
+  private stepWeight = 0;
   private readonly arms: Record<Side, ArmState> = {
-    Left: { target: new Vector3(), goal: 0, weight: 0 },
-    Right: { target: new Vector3(), goal: 0, weight: 0 },
+    Left: { target: new Vector3(), goal: 0, weight: 0, style: 'relaxed' },
+    Right: { target: new Vector3(), goal: 0, weight: 0, style: 'relaxed' },
   };
 
   constructor(source: { scene: Object3D; animations: AnimationClip[] }) {
@@ -66,9 +79,12 @@ export class CharacterRig {
     this.walkClipSpeed = WALK_CLIP_SPEED_PER_METER * this.height;
 
     this.mixer = new AnimationMixer(model);
-    this.idle = this.mixer.clipAction(findClip(source.animations, 'Idle')).play();
-    this.walk = this.mixer.clipAction(findClip(source.animations, 'Walk')).play();
-    this.walk.setEffectiveWeight(0);
+    const action = (name: string, weight: number) => this.mixer.clipAction(findClip(source.animations, name)).play().setEffectiveWeight(weight);
+    this.idle = action('Idle', 1);
+    this.walk = action('Walk', 0);
+    // Dance clips are driven by the song clock, never by elapsed frame time.
+    this.sway = action('WaltzSway', 0).setEffectiveTimeScale(0);
+    this.step = action('WaltzStep', 0).setEffectiveTimeScale(0);
 
     this.skeletonHelper = new SkeletonHelper(model);
   }
@@ -77,29 +93,52 @@ export class CharacterRig {
     return { maxSpeed, shoulderOffset: this.shoulderOffset, reach: this.reach };
   }
 
-  shoulderWorld(side: Side, out: Vector3) {
-    return this.bones[`${side}UpperArm`].getWorldPosition(out);
+  boneWorld(name: HumanoidBoneName, out: Vector3) {
+    return this.bones[name].getWorldPosition(out);
   }
 
-  setArmGoal(side: Side, target: Vector3 | null, goal: number) {
+  shoulderWorld(side: Side, out: Vector3) {
+    return this.boneWorld(`${side}UpperArm`, out);
+  }
+
+  basis(outForward: Vector3, outLeft: Vector3) {
+    outForward.set(0, 0, 1).applyQuaternion(this.root.quaternion);
+    outLeft.set(1, 0, 0).applyQuaternion(this.root.quaternion);
+  }
+
+  setArmGoal(side: Side, target: Vector3 | null, goal: number, style: ArmStyle = 'relaxed') {
     const arm = this.arms[side];
     if (target) arm.target.copy(target);
     arm.goal = goal;
+    arm.style = style;
   }
 
-  animate(speed: number, dt: number) {
-    const walkWeight = Math.min(speed / (this.walkClipSpeed * 0.5), 1);
-    this.walk.setEffectiveWeight(walkWeight);
-    this.idle.setEffectiveWeight(1 - walkWeight);
+  animate(motion: Motion, dt: number) {
+    const dancing = motion.mode === 'dance';
+    this.danceWeight += ((dancing ? 1 : 0) - this.danceWeight) * (1 - Math.exp(-MODE_BLEND_RATE * dt));
+    const locomotion = 1 - this.danceWeight;
+
+    const speed = dancing ? 0 : motion.speed;
+    const walkBlend = Math.min(speed / (this.walkClipSpeed * 0.5), 1);
+    this.walk.setEffectiveWeight(locomotion * walkBlend);
+    this.idle.setEffectiveWeight(locomotion * (1 - walkBlend));
     this.walk.timeScale = Math.max(speed / this.walkClipSpeed, 0.5);
+
+    if (dancing) {
+      this.stepWeight += ((motion.stepping ? 1 : 0) - this.stepWeight) * (1 - Math.exp(-STEP_BLEND_RATE * dt));
+      this.sway.time = motion.barU * this.sway.getClip().duration;
+      this.step.time = motion.barU * this.step.getClip().duration;
+    }
+    this.sway.setEffectiveWeight(this.danceWeight * (1 - this.stepWeight));
+    this.step.setEffectiveWeight(this.danceWeight * this.stepWeight);
+
     this.mixer.update(dt);
     this.root.updateMatrixWorld(true);
   }
 
   applyArmIK(dt: number) {
     const blend = 1 - Math.exp(-IK_BLEND_RATE * dt);
-    forward.set(0, 0, 1).applyQuaternion(this.root.quaternion);
-    left.set(1, 0, 0).applyQuaternion(this.root.quaternion);
+    this.basis(forward, left);
 
     for (const side of ['Left', 'Right'] as const) {
       const arm = this.arms[side];
@@ -107,12 +146,13 @@ export class CharacterRig {
       if (arm.weight < 0.001) continue;
 
       const outward = side === 'Left' ? 1 : -1;
+      const h = this.height;
       this.shoulderWorld(side, shoulder);
-      pole
-        .copy(shoulder)
-        .addScaledVector(up, -0.3 * this.height)
-        .addScaledVector(forward, -0.25 * this.height)
-        .addScaledVector(left, 0.1 * this.height * outward);
+      if (arm.style === 'frame') {
+        pole.copy(shoulder).addScaledVector(up, -0.2 * h).addScaledVector(forward, -0.05 * h).addScaledVector(left, 0.35 * h * outward);
+      } else {
+        pole.copy(shoulder).addScaledVector(up, -0.3 * h).addScaledVector(forward, -0.25 * h).addScaledVector(left, 0.1 * h * outward);
+      }
 
       const b = this.bones;
       solveTwoBoneIK(b[`${side}UpperArm`], b[`${side}LowerArm`], b[`${side}Hand`], arm.target, pole, arm.weight);

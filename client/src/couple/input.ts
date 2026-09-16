@@ -16,12 +16,25 @@ export class InputState {
   touchHand = false;
   devHands: [boolean, boolean] = [false, false];
   private readonly keys = new Set<string>();
+  private presses: { player: 0 | 1; timeStamp: number }[] = [];
+
+  press(player: 0 | 1, timeStamp: number) {
+    this.presses.push({ player, timeStamp });
+  }
+
+  drainPresses() {
+    const presses = this.presses;
+    this.presses = [];
+    return presses;
+  }
 
   attach() {
     const down = (e: KeyboardEvent) => {
       if (!CONTROL_CODES.has(e.code)) return;
       e.preventDefault();
       this.keys.add(e.code);
+      const player = KEYMAPS.findIndex((m) => m.hand.includes(e.code));
+      if (player !== -1 && !e.repeat) this.press(player as 0 | 1, e.timeStamp);
     };
     const up = (e: KeyboardEvent) => this.keys.delete(e.code);
     const clear = () => this.keys.clear();

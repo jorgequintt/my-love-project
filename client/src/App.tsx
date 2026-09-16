@@ -2,7 +2,9 @@ import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } fr
 import { Canvas } from '@react-three/fiber';
 import { Grid } from '@react-three/drei';
 import { Couple } from './couple/Couple';
+import { PLACEHOLDER_SONG } from './couple/dance';
 import { InputState } from './couple/input';
+import { SongPlayer } from './couple/SongPlayer';
 import { HandButton, Joystick } from './ui/TouchControls';
 
 export function App() {
@@ -10,7 +12,21 @@ export function App() {
   const [controlled, setControlled] = useState<0 | 1>(1);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
+  const [danceActive, setDanceActive] = useState(false);
+  const [danceFinished, setDanceFinished] = useState(false);
+  const song = useMemo(() => new SongPlayer(PLACEHOLDER_SONG), []);
   const statusRef = useRef<HTMLDivElement>(null);
+  const beatRingRef = useRef<HTMLDivElement>(null);
+
+  const toggleDance = () => {
+    if (danceActive) {
+      song.stop();
+    } else {
+      song.start();
+    }
+    setDanceActive(!danceActive);
+    setDanceFinished(false);
+  };
 
   useEffect(() => input.attach(), [input]);
   useEffect(() => {
@@ -40,7 +56,16 @@ export function App() {
         </mesh>
         <Grid infiniteGrid cellSize={1} sectionSize={5} cellColor="#5b6b49" sectionColor="#76875f" fadeDistance={28} />
         <Suspense fallback={null}>
-          <Couple input={input} showSkeleton={showSkeleton} statusRef={statusRef} />
+          <Couple
+            input={input}
+            song={song}
+            danceConfig={PLACEHOLDER_SONG}
+            danceActive={danceActive}
+            onDanceFinished={() => setDanceFinished(true)}
+            showSkeleton={showSkeleton}
+            statusRef={statusRef}
+            beatRingRef={beatRingRef}
+          />
         </Suspense>
       </Canvas>
 
@@ -57,18 +82,26 @@ export function App() {
             Esqueleto
           </button>
           <button style={devButton(devHands[0])} onClick={() => toggleDevHand(0)}>
-            Dev: mano de Él {devHands[0] ? 'fija' : 'libre'}
+            {danceActive ? `Dev: Él baila ${devHands[0] ? 'solo' : 'manual'}` : `Dev: mano de Él ${devHands[0] ? 'fija' : 'libre'}`}
           </button>
           <button style={devButton(devHands[1])} onClick={() => toggleDevHand(1)}>
-            Dev: mano de Ella {devHands[1] ? 'fija' : 'libre'}
+            {danceActive ? `Dev: Ella baila ${devHands[1] ? 'sola' : 'manual'}` : `Dev: mano de Ella ${devHands[1] ? 'fija' : 'libre'}`}
+          </button>
+          <button style={devButton(danceActive)} onClick={toggleDance}>
+            {danceActive ? 'Dev: terminar baile' : 'Dev: empezar baile'}
           </button>
         </div>
         <div ref={statusRef} style={status} />
-        <div style={hint}>Teclado — Él: WASD + E · Ella: flechas + Enter</div>
+        <div style={hint}>
+          {danceActive
+            ? 'Toca en el primer tiempo de cada compás — Él: E · Ella: Enter'
+            : 'Teclado — Él: WASD + E · Ella: flechas + Enter'}
+        </div>
       </div>
 
-      <Joystick input={input} />
-      <HandButton input={input} />
+      {danceFinished && <div style={finale}>Aquí aparecerán tus últimas palabras.</div>}
+      {!danceActive && <Joystick input={input} />}
+      <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
     </>
   );
 }
@@ -92,6 +125,18 @@ const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', justifyContent: 
 const label: CSSProperties = { opacity: 0.8 };
 const status: CSSProperties = { fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 2px #000' };
 const hint: CSSProperties = { opacity: 0.6, fontSize: 12 };
+
+const finale: CSSProperties = {
+  position: 'fixed',
+  left: 16,
+  right: 16,
+  top: '38%',
+  textAlign: 'center',
+  font: 'italic 22px Georgia, serif',
+  color: '#f3ead6',
+  textShadow: '0 2px 12px #000',
+  pointerEvents: 'none',
+};
 
 const devButton = (active: boolean): CSSProperties => ({
   ...button(active),
