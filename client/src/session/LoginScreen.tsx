@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
-import { COLORS, SERIF, SANS, primaryButton, screen } from '../ui/theme';
+import { Screen } from '../ui/Screen';
+import { COLORS, SERIF, SANS, primaryButton } from '../ui/theme';
 import { login, type Session } from './auth';
 
 export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }) {
@@ -21,7 +22,7 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
   };
 
   return (
-    <div style={{ ...screen, justifyContent: 'center' }}>
+    <Screen style={{ justifyContent: 'center' }}>
       <form style={form} onSubmit={submit}>
         <h1 style={title}>Hola</h1>
         <p style={subtitle}>Escribe tu contraseña para entrar.</p>
@@ -44,7 +45,7 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
           {error}
         </p>
       </form>
-    </div>
+    </Screen>
   );
 }
 

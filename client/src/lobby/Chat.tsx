@@ -7,11 +7,12 @@ type Props = {
   seat: Seat | null;
   canSend: boolean;
   onSend: (text: string) => void;
+  onTyping: (typing: boolean) => void;
 };
 
 const time = (at: number) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
-export function Chat({ messages, seat, canSend, onSend }: Props) {
+export function Chat({ messages, seat, canSend, onSend, onTyping }: Props) {
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
 
@@ -42,7 +43,14 @@ export function Chat({ messages, seat, canSend, onSend }: Props) {
           const previous = messages[index - 1];
           const grouped = previous?.seat === message.seat && message.sentAt - previous.sentAt < 5 * 60 * 1000;
           return (
-            <div key={message.id} style={{ ...bubbleRow, justifyContent: mine ? 'flex-end' : 'flex-start', marginTop: grouped ? 3 : 12 }}>
+            <div
+              key={message.id}
+              style={{
+                ...bubbleRow,
+                justifyContent: mine ? 'flex-end' : 'flex-start',
+                marginTop: grouped ? 3 : 12,
+              }}
+            >
               <div style={bubble(mine)}>
                 {!grouped && <div style={author(mine)}>{`${mine ? 'Tú' : DISPLAY_NAMES[message.seat === 0 ? 'el' : 'ella']} · ${time(message.sentAt)}`}</div>}
                 {message.text}
@@ -59,8 +67,16 @@ export function Chat({ messages, seat, canSend, onSend }: Props) {
           maxLength={CHAT_MAX_LENGTH}
           placeholder={canSend ? 'Escribe un mensaje' : 'Conectando…'}
           enterKeyHint="send"
+          onFocus={() => onTyping(true)}
+          onBlur={() => onTyping(false)}
         />
-        <button style={send(canSend && draft.trim().length > 0)} disabled={!canSend || !draft.trim()} aria-label="Enviar">
+        {/* Sin esto, tocar Enviar quita el foco: el teclado se cierra y la pantalla salta antes del clic. */}
+        <button
+          style={send(canSend && draft.trim().length > 0)}
+          onPointerDown={(e) => e.preventDefault()}
+          disabled={!canSend || !draft.trim()}
+          aria-label="Enviar"
+        >
           ➤
         </button>
       </form>
@@ -68,9 +84,25 @@ export function Chat({ messages, seat, canSend, onSend }: Props) {
   );
 }
 
-const container: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' };
-const scroller: CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 16px 12px', WebkitOverflowScrolling: 'touch' };
-const empty: CSSProperties = { textAlign: 'center', color: COLORS.muted, marginTop: 24 };
+// El chat nunca cede su espacio mínimo: lo que sobra arriba se recorta primero.
+const container: CSSProperties = {
+  flex: '1 0 160px',
+  minHeight: 160,
+  display: 'flex',
+  flexDirection: 'column',
+};
+const scroller: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  padding: '4px 16px 12px',
+  WebkitOverflowScrolling: 'touch',
+};
+const empty: CSSProperties = {
+  textAlign: 'center',
+  color: COLORS.muted,
+  marginTop: 24,
+};
 const bubbleRow: CSSProperties = { display: 'flex' };
 const bubble = (mine: boolean): CSSProperties => ({
   maxWidth: '78%',
@@ -84,8 +116,17 @@ const bubble = (mine: boolean): CSSProperties => ({
   overflowWrap: 'anywhere',
   lineHeight: 1.35,
 });
-const author = (mine: boolean): CSSProperties => ({ fontSize: 11, marginBottom: 2, opacity: mine ? 0.7 : 0.55 });
-const composer: CSSProperties = { display: 'flex', gap: 8, padding: '8px 12px 12px', borderTop: `1px solid ${COLORS.line}` };
+const author = (mine: boolean): CSSProperties => ({
+  fontSize: 11,
+  marginBottom: 2,
+  opacity: mine ? 0.7 : 0.55,
+});
+const composer: CSSProperties = {
+  display: 'flex',
+  gap: 8,
+  padding: '8px 12px 12px',
+  borderTop: `1px solid ${COLORS.line}`,
+};
 // 16px o más: con menos, Safari hace zoom al enfocar el campo.
 const field: CSSProperties = {
   flex: 1,

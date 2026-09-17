@@ -57,4 +57,4 @@ const header: CSSProperties = {
   textAlign: 'left',
 };
 const checkList: CSSProperties = { display: 'flex', gap: 10, fontWeight: 400, fontSize: 12 };
-const body: CSSProperties = { marginTop: 10, maxHeight: '32vh', overflowY: 'auto' };
+const body: CSSProperties = { marginTop: 10 };

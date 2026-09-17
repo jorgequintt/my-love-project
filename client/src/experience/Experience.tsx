@@ -22,16 +22,16 @@ type Props = {
   devTools: boolean;
   // Secciones del panel que vienen de afuera: red, estado de ella, volver a la sala de espera.
   devSections?: ReactNode;
+  // Solo Él: cierra la experiencia y regresa a los dos a la sala de espera.
+  onClose?: () => void;
 };
 
-export function Experience({ net, song, models, stats, devTools, devSections }: Props) {
+export function Experience({ net, song, models, stats, devTools, devSections, onClose }: Props) {
   const input = useMemo(() => new InputState(), []);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
   const [danceActive, setDanceActive] = useState(false);
-  const [danceFinished, setDanceFinished] = useState(false);
-  const statusRef = useRef<HTMLDivElement>(null);
   const beatRingRef = useRef<HTMLDivElement>(null);
 
   const toggleDance = () => {
@@ -43,7 +43,6 @@ export function Experience({ net, song, models, stats, devTools, devSections }: 
     if (danceActive) song.stop();
     else song.start();
     setDanceActive(!danceActive);
-    setDanceFinished(false);
   };
 
   useEffect(() => {
@@ -59,7 +58,6 @@ export function Experience({ net, song, models, stats, devTools, devSections }: 
       pendingDance = null;
       song.start((dance.startsAt - net.serverNow()) / 1000);
       setDanceActive(true);
-      setDanceFinished(false);
     };
     const stopSong = () => {
       pendingDance = null;
@@ -124,15 +122,12 @@ export function Experience({ net, song, models, stats, devTools, devSections }: 
             models={models}
             danceConfig={PLACEHOLDER_SONG}
             danceActive={danceActive}
-            onDanceFinished={() => setDanceFinished(true)}
             showSkeleton={showSkeleton}
-            statusRef={statusRef}
             beatRingRef={beatRingRef}
           />
         </Suspense>
       </Canvas>
 
-      <div ref={statusRef} style={{ ...status, display: devTools ? undefined : 'none' }} />
       {devTools && (
         <DevPanel>
           {devSections}
@@ -167,7 +162,7 @@ export function Experience({ net, song, models, stats, devTools, devSections }: 
         </DevPanel>
       )}
 
-      {danceFinished && <div style={finale}>Aquí aparecerán tus últimas palabras.</div>}
+      {onClose && <CloseButton onClose={onClose} />}
       {!danceActive && <Joystick input={input} />}
       <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
     </>
@@ -196,28 +191,33 @@ function FpsProbe({ stats }: { stats: ExperienceStats }) {
   return null;
 }
 
-// La línea de estado queda a la derecha del botón Dev, que ocupa la esquina izquierda.
-const status: CSSProperties = {
-  position: 'fixed',
-  top: 'calc(max(12px, env(safe-area-inset-top)) + 8px)',
-  left: 84,
-  right: 16,
-  pointerEvents: 'none',
-  font: '12px system-ui, sans-serif',
-  color: '#e9dfc9',
-  textAlign: 'right',
-  fontVariantNumeric: 'tabular-nums',
-  textShadow: '0 1px 2px #000',
-};
+const CONFIRM_MS = 3000;
 
-const finale: CSSProperties = {
+// Dos toques para cerrar: un toque accidental no debe sacar a los dos de la experiencia.
+function CloseButton({ onClose }: { onClose: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = window.setTimeout(() => setConfirming(false), CONFIRM_MS);
+    return () => window.clearTimeout(timer);
+  }, [confirming]);
+
+  return (
+    <button style={closeButton(confirming)} onClick={() => (confirming ? onClose() : setConfirming(true))}>
+      {confirming ? 'Toca otra vez para cerrar' : 'Cerrar'}
+    </button>
+  );
+}
+
+const closeButton = (confirming: boolean): CSSProperties => ({
   position: 'fixed',
-  left: 16,
+  top: 'max(12px, env(safe-area-inset-top))',
   right: 16,
-  top: '38%',
-  textAlign: 'center',
-  font: 'italic 22px Georgia, serif',
-  color: '#f3ead6',
-  textShadow: '0 2px 12px #000',
-  pointerEvents: 'none',
-};
+  zIndex: 3,
+  font: '600 13px system-ui, sans-serif',
+  padding: '7px 12px',
+  borderRadius: 8,
+  border: '1px solid rgba(233, 223, 201, 0.5)',
+  background: confirming ? '#e9dfc9' : 'rgba(20, 22, 24, 0.6)',
+  color: confirming ? '#1d2126' : '#e9dfc9',
+});

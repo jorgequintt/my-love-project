@@ -12,7 +12,8 @@ import { LoginScreen } from './session/LoginScreen';
 import { Preloader } from './session/preload';
 import { useReporter } from './session/useReporter';
 import { DevPanel, NetSection } from './ui/DevPanel';
-import { primaryButton, screen } from './ui/theme';
+import { Screen } from './ui/Screen';
+import { primaryButton } from './ui/theme';
 
 // ?offline: sin servidor ni contraseña, los dos personajes en este teclado. Solo para desarrollo.
 const OFFLINE = new URLSearchParams(location.search).has('offline');
@@ -87,12 +88,12 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
 
   if (net.status === 'replaced') {
     return (
-      <div style={{ ...screen, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 24, textAlign: 'center' }}>
+      <Screen style={{ justifyContent: 'center', alignItems: 'center', gap: 16, paddingInline: 24, textAlign: 'center' }}>
         <p style={{ margin: 0 }}>Entraste desde otra pestaña o teléfono.</p>
         <button style={primaryButton()} onClick={() => net.connect()}>
           Continuar aquí
         </button>
-      </div>
+      </Screen>
     );
   }
 
@@ -115,6 +116,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         models={preloader.models!}
         stats={stats}
         devTools={host}
+        onClose={host ? () => net.send({ type: 'endExperience' }) : undefined}
         devSections={
           <>
             {netSection}
@@ -145,7 +147,7 @@ function OfflineExperience({ preloader, song }: { preloader: Preloader; song: So
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
   if (!preload.done || !preloader.module || !preloader.models) {
-    return <div style={{ ...screen, justifyContent: 'center', alignItems: 'center' }}>{`Cargando ${Math.round(preload.progress * 100)}%`}</div>;
+    return <Screen style={{ justifyContent: 'center', alignItems: 'center' }}>{`Cargando ${Math.round(preload.progress * 100)}%`}</Screen>;
   }
   const { Experience } = preloader.module;
   return <Experience net={null} song={song} models={preloader.models} stats={stats} devTools />;

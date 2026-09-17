@@ -15,20 +15,15 @@ import {
   registerPress,
   totalPulses,
   type DanceConfig,
-  type DancePhase,
   type DanceState,
   type Formation,
-  type PressFeedback,
 } from '@shared/dance.ts';
 import type { InputState } from './input';
 import {
   createCouple,
-  holdDistance,
-  maxHoldDistance,
   shortestAngle,
   stepCouple,
   type BodyInput,
-  type BodyParams,
   type CoupleState,
   type Side,
 } from '@shared/simulation.ts';
@@ -53,7 +48,6 @@ type Rigs = readonly [CharacterRig, CharacterRig];
 type DanceSession = {
   dance: DanceState;
   start: Formation;
-  feedback: [PressFeedback | null, PressFeedback | null];
   finishedNotified: boolean;
 };
 
@@ -78,13 +72,13 @@ type Props = {
   // Direcciones de los modelos ya descargados en la sala de espera.
   models: { el: string; ella: string };
   net: Connection | null;
-  onDanceFinished: () => void;
+  // Aquí se engancharán las últimas palabras.
+  onDanceFinished?: () => void;
   showSkeleton: boolean;
-  statusRef: RefObject<HTMLDivElement | null>;
   beatRingRef: RefObject<HTMLDivElement | null>;
 };
 
-export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, statusRef, beatRingRef }: Props) {
+export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, beatRingRef }: Props) {
   const el = useGLTF(models.el);
   const ella = useGLTF(models.ella);
   const rigs = useMemo<Rigs>(() => [new CharacterRig(el), new CharacterRig(ella)], [el, ella]);
@@ -137,24 +131,17 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       for (const press of presses) {
         const player = own ?? press.player;
         const songTime = song.songTimeAt(press.timeStamp);
-        const feedback = registerPress(current.dance, player, songTime);
-        if (!feedback) continue;
-        current.feedback[player] = feedback;
+        if (!registerPress(current.dance, player, songTime)) continue;
         net?.send({ type: 'press', songTime });
       }
       for (const player of own === null ? ([0, 1] as const) : [own]) {
         if (!input.devHands[player]) continue;
         const feedback = autoPress(current.dance, player, now);
         if (!feedback) continue;
-        current.feedback[player] = feedback;
         net?.send({ type: 'press', songTime: pulseTime(current.dance.config, feedback.pulse) });
       }
       if (net && partner !== null) {
-        for (const pulse of net.pulses.splice(0)) {
-          applyPulse(current.dance, pulse);
-          const offset = pulse.offsets[partner];
-          if (offset !== null) current.feedback[partner] = { pulse: pulse.pulse, offset, hit: true };
-        }
+        for (const pulse of net.pulses.splice(0)) applyPulse(current.dance, pulse);
       }
       expirePulses(current.dance, now);
 
@@ -177,9 +164,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
 
       if (phase.finished && !current.finishedNotified) {
         current.finishedNotified = true;
-        onDanceFinished();
+        onDanceFinished?.();
       }
-      writeDanceStatus(statusRef, current, phase);
       updateBeatRing(beatRingRef, current.dance.config, now);
     } else {
       let inputs: [BodyInput, BodyInput] = [input.read(0), input.read(1)];
@@ -199,7 +185,6 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         rig.animate({ mode: 'walk', speed: state.bodies[i].speed }, dt);
       });
       updateWalkArmGoals(rigs, state);
-      writeWalkStatus(statusRef, state, params);
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
@@ -244,7 +229,6 @@ function beginDance(state: CoupleState, config: DanceConfig, serverStart?: Forma
       center: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
       heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
     },
-    feedback: [null, null],
     finishedNotified: false,
   };
 }
@@ -334,36 +318,4 @@ function updateBeatRing(ring: RefObject<HTMLDivElement | null>, c: DanceConfig, 
   const approach = 1 - Math.min(Math.max(remaining / duration, 0), 1);
   node.style.opacity = next >= totalPulses(c) ? '0' : String(0.15 + 0.85 * approach * approach);
   node.style.transform = `scale(${1 + (1 - approach) * 0.8})`;
-}
-
-function writeText(statusRef: RefObject<HTMLDivElement | null>, parts: string[]) {
-  const node = statusRef.current;
-  const text = parts.join('  ·  ');
-  if (node && node.textContent !== text) node.textContent = text;
-}
-
-function writeWalkStatus(statusRef: RefObject<HTMLDivElement | null>, state: CoupleState, params: readonly [BodyParams, BodyParams]) {
-  const [a, b] = state.bodies;
-  writeText(statusRef, [
-    `Él: ${a.offering ? 'ofrece la mano' : '—'}`,
-    `Ella: ${b.offering ? 'ofrece la mano' : '—'}`,
-    state.holding ? 'Tomados de la mano' : 'Separados',
-    `${holdDistance(state, params).toFixed(2)} / ${maxHoldDistance(params).toFixed(2)} m`,
-  ]);
-}
-
-function writeDanceStatus(statusRef: RefObject<HTMLDivElement | null>, session: DanceSession, phase: DancePhase) {
-  const c = session.dance.config;
-  const total = totalPulses(c);
-  const describe = (feedback: PressFeedback | null) => {
-    if (!feedback) return '—';
-    const ms = Math.round(feedback.offset * 1000);
-    return `${feedback.hit ? '' : 'fuera '}${ms >= 0 ? '+' : ''}${ms} ms`;
-  };
-  writeText(statusRef, [
-    phase.finished ? 'Fin de la canción' : phase.pulse < c.countInPulses ? 'Escucha el compás…' : `Compás ${Math.min(phase.pulse + 1, total)} / ${total}`,
-    `Pasos juntos: ${session.dance.successes.length}`,
-    `Él ${describe(session.feedback[0])}`,
-    `Ella ${describe(session.feedback[1])}`,
-  ]);
 }
