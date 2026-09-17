@@ -1,4 +1,4 @@
-import type { BodyInput, Vec2 } from './simulation';
+import type { BodyInput, Vec2 } from '@shared/simulation.ts';
 
 type KeyMap = { up: string; down: string; left: string; right: string; hand: string[] };
 

@@ -1,29 +1,56 @@
-import type { DanceConfig } from './dance';
+import type { DanceConfig } from '@shared/dance.ts';
 
 const LOOKAHEAD = 0.15;
-const START_DELAY = 0.1;
+const DEFAULT_START_DELAY = 0.1;
 
 // Metronome stand-in for the song. The clock API is what the real audio track will keep.
 export class SongPlayer {
+  private readonly config: DanceConfig;
   private context: AudioContext | null = null;
   private startContextTime = 0;
   private nextBeat = 0;
   private timer: number | null = null;
+  private isPlaying = false;
 
-  constructor(private readonly config: DanceConfig) {}
-
-  get playing() {
-    return this.context !== null;
+  constructor(config: DanceConfig) {
+    this.config = config;
   }
 
-  // Must be called from a user gesture: mobile browsers only allow audio to start that way.
-  start() {
+  get playing() {
+    return this.isPlaying;
+  }
+
+  // Los navegadores móviles solo dejan crear o reanudar audio dentro de un gesto del usuario.
+  // En red, la canción la arranca un mensaje del servidor, así que el audio se desbloquea antes, al primer toque.
+  unlock() {
+    if (!this.context) {
+      this.context = new AudioContext();
+      // Safari viejo solo termina de desbloquear el audio si algo suena dentro del gesto: un instante de silencio basta.
+      const silence = this.context.createBufferSource();
+      silence.buffer = this.context.createBuffer(1, 1, this.context.sampleRate);
+      silence.connect(this.context.destination);
+      silence.start();
+    }
+    // Safari pasa a 'interrupted' al cambiar de app o con una llamada; también se reanuda con un toque.
+    if (this.context.state !== 'running') void this.context.resume();
+  }
+
+  get audioState() {
+    return this.context ? (this.context.state as 'suspended' | 'running' | 'closed' | 'interrupted') : 'locked';
+  }
+
+  /**
+   * @param delaySeconds cuánto falta para el segundo 0 de la canción. Negativo si ya empezó
+   *   (por ejemplo, al reconectarse a mitad del baile): la canción arranca desde donde va.
+   */
+  start(delaySeconds = DEFAULT_START_DELAY) {
     this.stop();
-    const context = new AudioContext();
-    void context.resume();
-    this.context = context;
-    this.startContextTime = context.currentTime + START_DELAY;
-    this.nextBeat = 0;
+    this.unlock();
+    const context = this.context!;
+    this.startContextTime = context.currentTime + delaySeconds;
+    const beat = 60 / this.config.bpm;
+    this.nextBeat = Math.max(0, Math.ceil((-delaySeconds - this.config.firstDownbeat) / beat));
+    this.isPlaying = true;
     this.timer = window.setInterval(() => this.schedule(), 25);
     this.schedule();
   }
@@ -31,14 +58,13 @@ export class SongPlayer {
   stop() {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
-    void this.context?.close();
-    this.context = null;
+    this.isPlaying = false;
   }
 
   // Song time audible at `performanceTime` (same clock as performance.now() and event.timeStamp).
   songTimeAt(performanceTime: number) {
     const context = this.context;
-    if (!context) return 0;
+    if (!context || !this.isPlaying) return 0;
     const stamp = context.getOutputTimestamp?.();
     let contextTime: number;
     let stampTime: number;

@@ -19,7 +19,7 @@ import {
   type DanceState,
   type Formation,
   type PressFeedback,
-} from './dance';
+} from '@shared/dance.ts';
 import type { InputState } from './input';
 import {
   createCouple,
@@ -27,17 +27,25 @@ import {
   maxHoldDistance,
   shortestAngle,
   stepCouple,
+  type BodyInput,
   type BodyParams,
   type CoupleState,
-} from './simulation';
+  type Side,
+} from '@shared/simulation.ts';
 import type { SongPlayer } from './SongPlayer';
+import { BASE_MAP } from '@shared/maps.ts';
+import { IDLE_INPUT } from '@shared/protocol.ts';
+import type { Connection } from '../net/Connection';
+import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
 
-const EL_URL = '/models/placeholder-el.glb';
-const ELLA_URL = '/models/placeholder-ella.glb';
 const WALK_SPEED = 1.25;
-const CAMERA_OFFSET = new Vector3(0, 3.2, 5);
+// A la altura de los ojos y mirando apenas hacia arriba: los personajes abajo, el horizonte y el cielo encima.
+const CAMERA_OFFSET = new Vector3(0, 1.7, 6.5);
+const CAMERA_LOOK_HEIGHT = 2.0;
 const CAMERA_FOLLOW_RATE = 3;
 const DANCE_POSE_RATE = 8;
+const GHOST_RATE = 4;
+const WORLD_GRAY = 0.75;
 const MAX_STEP = 1 / 20;
 
 type Rigs = readonly [CharacterRig, CharacterRig];
@@ -60,28 +68,38 @@ const ellaForward = new Vector3();
 const ellaLeft = new Vector3();
 const focus = new Vector3();
 const cameraGoal = new Vector3();
-const cameraLook = new Vector3(0, 0.9, 0);
+const cameraLook = new Vector3(0, CAMERA_LOOK_HEIGHT, 0);
 
 type Props = {
   input: InputState;
   song: SongPlayer;
   danceConfig: DanceConfig;
   danceActive: boolean;
+  // Direcciones de los modelos ya descargados en la sala de espera.
+  models: { el: string; ella: string };
+  net: Connection | null;
   onDanceFinished: () => void;
   showSkeleton: boolean;
   statusRef: RefObject<HTMLDivElement | null>;
   beatRingRef: RefObject<HTMLDivElement | null>;
 };
 
-export function Couple({ input, song, danceConfig, danceActive, onDanceFinished, showSkeleton, statusRef, beatRingRef }: Props) {
-  const el = useGLTF(EL_URL);
-  const ella = useGLTF(ELLA_URL);
+export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, statusRef, beatRingRef }: Props) {
+  const el = useGLTF(models.el);
+  const ella = useGLTF(models.ella);
   const rigs = useMemo<Rigs>(() => [new CharacterRig(el), new CharacterRig(ella)], [el, ella]);
   const params = useMemo(() => [rigs[0].bodyParams(WALK_SPEED), rigs[1].bodyParams(WALK_SPEED)] as const, [rigs]);
-  const state = useMemo(() => createCouple({ x: -0.4, z: 0 }, { x: 0.4, z: 0 }, Math.PI), []);
+  const state = useMemo(() => {
+    const spawn = BASE_MAP.spawn();
+    return createCouple(spawn.leader, spawn.follower, spawn.yaw);
+  }, []);
+  const world = useMemo(() => BASE_MAP.world(), []);
   const session = useRef<DanceSession | null>(null);
+  const ghost = useRef(0);
+  const appliedSnapshotAt = useRef(0);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  const canvas = useThree((s) => s.gl.domElement);
 
   useEffect(() => {
     if (!showSkeleton) return;
@@ -89,17 +107,25 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
     return () => rigs.forEach((rig) => scene.remove(rig.skeletonHelper));
   }, [rigs, scene, showSkeleton]);
 
+  // La cámara arranca ya detrás de la pareja, sin viajar desde otro punto del mapa.
   useEffect(() => {
-    camera.position.copy(CAMERA_OFFSET);
+    const [a, b] = state.bodies;
+    focus.set((a.pos.x + b.pos.x) / 2, 0, (a.pos.z + b.pos.z) / 2);
+    camera.position.copy(focus).add(CAMERA_OFFSET);
+    cameraLook.copy(focus).setY(CAMERA_LOOK_HEIGHT);
     camera.lookAt(cameraLook);
-  }, [camera]);
+  }, [camera, state]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, MAX_STEP);
     const presses = input.drainPresses();
+    // En red, cada teléfono controla solo su puesto; sin servidor, este cliente controla a los dos.
+    const own = net?.seat ?? null;
+    const partner = own === null ? null : own === 0 ? 1 : 0;
+    const partnerStale = net !== null && isPartnerStale(net);
 
     const dancing = danceActive && song.playing;
-    if (dancing && !session.current) session.current = beginDance(state, danceConfig);
+    if (dancing && !session.current) session.current = beginDance(state, danceConfig, net?.dance?.start);
     if (!dancing && session.current) {
       session.current = null;
       state.holding = false;
@@ -109,13 +135,26 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
     if (current) {
       const now = song.songTimeAt(performance.now());
       for (const press of presses) {
-        const feedback = registerPress(current.dance, press.player, song.songTimeAt(press.timeStamp));
-        if (feedback) current.feedback[press.player] = feedback;
+        const player = own ?? press.player;
+        const songTime = song.songTimeAt(press.timeStamp);
+        const feedback = registerPress(current.dance, player, songTime);
+        if (!feedback) continue;
+        current.feedback[player] = feedback;
+        net?.send({ type: 'press', songTime });
       }
-      for (const player of [0, 1] as const) {
+      for (const player of own === null ? ([0, 1] as const) : [own]) {
         if (!input.devHands[player]) continue;
         const feedback = autoPress(current.dance, player, now);
-        if (feedback) current.feedback[player] = feedback;
+        if (!feedback) continue;
+        current.feedback[player] = feedback;
+        net?.send({ type: 'press', songTime: pulseTime(current.dance.config, feedback.pulse) });
+      }
+      if (net && partner !== null) {
+        for (const pulse of net.pulses.splice(0)) {
+          applyPulse(current.dance, pulse);
+          const offset = pulse.offsets[partner];
+          if (offset !== null) current.feedback[partner] = { pulse: pulse.pulse, offset, hit: true };
+        }
       }
       expirePulses(current.dance, now);
 
@@ -130,10 +169,9 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
       });
       rigs.forEach((rig, i) => {
         placeRig(rig, state, i);
-        rig.animate(
-          { mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping: phase.stepping && !phase.finished, stepIndex: phase.stepIndex },
-          dt,
-        );
+        // Si se pierde la conexión, el paso se detiene: la canción sigue, pero no hay con quién darlo.
+        const stepping = phase.stepping && !phase.finished && !partnerStale;
+        rig.animate({ mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping, stepIndex: phase.stepIndex }, dt);
       });
       updateDanceArmGoals(rigs);
 
@@ -144,7 +182,18 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
       writeDanceStatus(statusRef, current, phase);
       updateBeatRing(beatRingRef, current.dance.config, now);
     } else {
-      stepCouple(state, params, [input.read(0), input.read(1)], dt);
+      let inputs: [BodyInput, BodyInput] = [input.read(0), input.read(1)];
+      if (net && own !== null && partner !== null) {
+        const mine = mergeInputs(inputs[0], inputs[1]);
+        net.sendInput(mine);
+        const theirs = partnerStale || !net.snapshot ? IDLE_INPUT : net.snapshot.inputs[partner];
+        inputs = own === 0 ? [mine, theirs] : [theirs, mine];
+      }
+      stepCouple(state, params, inputs, dt, world);
+      if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current) {
+        appliedSnapshotAt.current = net.snapshotReceivedAt;
+        reconcile(state, net.snapshot, own, net.serverNow());
+      }
       rigs.forEach((rig, i) => {
         placeRig(rig, state, i);
         rig.animate({ mode: 'walk', speed: state.bodies[i].speed }, dt);
@@ -155,11 +204,18 @@ export function Couple({ input, song, danceConfig, danceActive, onDanceFinished,
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
 
+    // Sin noticias del otro: se vuelve fantasma y el mundo pierde color.
+    ghost.current += ((partnerStale ? 1 : 0) - ghost.current) * (1 - Math.exp(-GHOST_RATE * dt));
+    rigs.forEach((rig, i) => rig.setGhost(i === partner ? ghost.current : 0));
+    const filter = ghost.current > 0.01 ? `grayscale(${(WORLD_GRAY * ghost.current).toFixed(2)})` : '';
+    if (canvas.style.filter !== filter) canvas.style.filter = filter;
+
+
     const [a, b] = state.bodies;
     focus.set((a.pos.x + b.pos.x) / 2, 0, (a.pos.z + b.pos.z) / 2);
     const follow = 1 - Math.exp(-CAMERA_FOLLOW_RATE * dt);
     camera.position.lerp(cameraGoal.copy(focus).add(CAMERA_OFFSET), follow);
-    cameraLook.lerp(focus.setY(0.9), follow);
+    cameraLook.lerp(focus.setY(CAMERA_LOOK_HEIGHT), follow);
     camera.lookAt(cameraLook);
   });
 
@@ -177,14 +233,14 @@ function placeRig(rig: CharacterRig, state: CoupleState, index: number) {
   rig.root.rotation.y = body.yaw;
 }
 
-// The couple dances from where they stand, with him facing her.
-function beginDance(state: CoupleState, config: DanceConfig): DanceSession {
+// The couple dances from where they stand, with him facing her. En red, la formación inicial la fija el servidor.
+function beginDance(state: CoupleState, config: DanceConfig, serverStart?: Formation): DanceSession {
   const [a, b] = state.bodies;
   const dx = b.pos.x - a.pos.x;
   const dz = b.pos.z - a.pos.z;
   return {
     dance: createDance(config),
-    start: {
+    start: serverStart ?? {
       center: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
       heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
     },
@@ -244,10 +300,11 @@ function updateDanceArmGoals([el, ella]: Rigs) {
   ella.basis(ellaForward, ellaLeft);
 
   // Facing each other, his right side meets her left side.
-  for (const [side, towardHerSide] of [
+  const waistHands: [Side, number][] = [
     ['Right', 1],
     ['Left', -1],
-  ] as const) {
+  ];
+  for (const [side, towardHerSide] of waistHands) {
     ella.boneWorld('Spine', target);
     target
       .addScaledVector(ellaLeft, towardHerSide * 0.075 * ella.height)

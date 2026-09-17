@@ -1,0 +1,223 @@
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { PLACEHOLDER_SONG } from '@shared/dance.ts';
+import type { DanceStartMessage } from '@shared/protocol.ts';
+import { Couple } from '../couple/Couple';
+import { InputState } from '../couple/input';
+import type { SongPlayer } from '../couple/SongPlayer';
+import type { Connection } from '../net/Connection';
+import type { ModelUrls } from '../session/preload';
+import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
+import { HandButton, Joystick } from '../ui/TouchControls';
+import { BaseScene } from './BaseScene';
+
+export type ExperienceStats = { fps: number | null };
+
+type Props = {
+  net: Connection | null;
+  song: SongPlayer;
+  models: ModelUrls;
+  stats: ExperienceStats;
+  // Él (o el modo sin servidor) tiene las herramientas de desarrollo.
+  devTools: boolean;
+  // Secciones del panel que vienen de afuera: red, estado de ella, volver a la sala de espera.
+  devSections?: ReactNode;
+};
+
+export function Experience({ net, song, models, stats, devTools, devSections }: Props) {
+  const input = useMemo(() => new InputState(), []);
+  const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
+  const [showSkeleton, setShowSkeleton] = useState(false);
+  const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
+  const [danceActive, setDanceActive] = useState(false);
+  const [danceFinished, setDanceFinished] = useState(false);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const beatRingRef = useRef<HTMLDivElement>(null);
+
+  const toggleDance = () => {
+    song.unlock();
+    if (net) {
+      net.send({ type: danceActive ? 'stopDance' : 'startDance' });
+      return;
+    }
+    if (danceActive) song.stop();
+    else song.start();
+    setDanceActive(!danceActive);
+    setDanceFinished(false);
+  };
+
+  useEffect(() => {
+    if (!net) return;
+    let pendingDance: DanceStartMessage | null = null;
+
+    // La canción arranca a la hora del servidor que agendó el baile, o desde donde va si llegamos tarde.
+    const startSong = (dance: DanceStartMessage) => {
+      if (!net.clockReady) {
+        pendingDance = dance;
+        return;
+      }
+      pendingDance = null;
+      song.start((dance.startsAt - net.serverNow()) / 1000);
+      setDanceActive(true);
+      setDanceFinished(false);
+    };
+    const stopSong = () => {
+      pendingDance = null;
+      song.stop();
+      setDanceActive(false);
+    };
+
+    // Si el baile ya estaba en curso al entrar (por ejemplo, tras recargar), se retoma.
+    if (net.dance) startSong(net.dance);
+
+    const unsubscribe = net.onMessage((message) => {
+      switch (message.type) {
+        case 'welcome':
+          if (message.dance) startSong(message.dance);
+          else stopSong();
+          break;
+        case 'pong':
+          if (pendingDance) startSong(pendingDance);
+          break;
+        case 'danceStart':
+          startSong(message);
+          break;
+        case 'danceStop':
+          stopSong();
+          break;
+      }
+    });
+    return () => {
+      unsubscribe();
+      song.stop();
+    };
+  }, [net, song]);
+
+  useEffect(() => input.attach(), [input]);
+  useEffect(() => {
+    input.touchTarget = controlled;
+  }, [input, controlled]);
+  useEffect(() => {
+    input.devHands = devHands;
+  }, [input, devHands]);
+
+  const toggleDevHand = (index: 0 | 1) => {
+    const fixing = !devHands[index];
+    // Fixing a hand means someone else is walking, so hand the touch controls to the other character.
+    if (!net && fixing && controlled === index) setControlled(index === 0 ? 1 : 0);
+    setDevHands(index === 0 ? [fixing, devHands[1]] : [devHands[0], fixing]);
+  };
+
+  // En línea cada cliente es una sola persona: solo tiene sentido fijar la propia mano.
+  const handSeats = net ? [net.seat ?? 0] : ([0, 1] as const);
+
+  return (
+    <>
+      <Canvas dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
+        <BaseScene />
+        <FpsProbe stats={stats} />
+        <Suspense fallback={null}>
+          <Couple
+            net={net}
+            input={input}
+            song={song}
+            models={models}
+            danceConfig={PLACEHOLDER_SONG}
+            danceActive={danceActive}
+            onDanceFinished={() => setDanceFinished(true)}
+            showSkeleton={showSkeleton}
+            statusRef={statusRef}
+            beatRingRef={beatRingRef}
+          />
+        </Suspense>
+      </Canvas>
+
+      <div ref={statusRef} style={{ ...status, display: devTools ? undefined : 'none' }} />
+      {devTools && (
+        <DevPanel>
+          {devSections}
+          <Section title="Control">
+            {!net && (
+              <Row label="Controlas">
+                <Segmented options={[['Él', 0], ['Ella', 1]]} value={controlled} onChange={setControlled} />
+              </Row>
+            )}
+            <p style={note}>
+              {danceActive
+                ? `Toca en el primer tiempo de cada compás. ${net ? 'E o Enter' : 'Él: E · Ella: Enter'}`
+                : `Teclado. ${net ? 'WASD o flechas + E o Enter' : 'Él: WASD + E · Ella: flechas + Enter'}`}
+            </p>
+            <Toggle label="Esqueleto" on={showSkeleton} onChange={setShowSkeleton} />
+          </Section>
+          <Section title={danceActive ? 'Automático' : 'Mano'}>
+            {handSeats.map((seat) => (
+              <Toggle
+                key={seat}
+                label={danceActive ? (seat === 0 ? 'Él baila solo' : 'Ella baila sola') : seat === 0 ? 'Fijar mano de Él' : 'Fijar mano de Ella'}
+                on={devHands[seat]}
+                onChange={() => toggleDevHand(seat)}
+              />
+            ))}
+          </Section>
+          <Section title="Baile">
+            <button style={actionButton(danceActive)} onClick={toggleDance}>
+              {danceActive ? 'Terminar baile' : 'Empezar baile'}
+            </button>
+          </Section>
+        </DevPanel>
+      )}
+
+      {danceFinished && <div style={finale}>Aquí aparecerán tus últimas palabras.</div>}
+      {!danceActive && <Joystick input={input} />}
+      <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
+    </>
+  );
+}
+
+// Cuadros por segundo de la escena, promediados cada segundo, para el reporte que ve Él.
+function FpsProbe({ stats }: { stats: ExperienceStats }) {
+  const frames = useRef(0);
+  const since = useRef(performance.now());
+  useFrame(() => {
+    frames.current++;
+    const now = performance.now();
+    if (now - since.current >= 1000) {
+      stats.fps = Math.round((frames.current * 1000) / (now - since.current));
+      frames.current = 0;
+      since.current = now;
+    }
+  });
+  useEffect(
+    () => () => {
+      stats.fps = null;
+    },
+    [stats],
+  );
+  return null;
+}
+
+// La línea de estado queda a la derecha del botón Dev, que ocupa la esquina izquierda.
+const status: CSSProperties = {
+  position: 'fixed',
+  top: 'calc(max(12px, env(safe-area-inset-top)) + 8px)',
+  left: 84,
+  right: 16,
+  pointerEvents: 'none',
+  font: '12px system-ui, sans-serif',
+  color: '#e9dfc9',
+  textAlign: 'right',
+  fontVariantNumeric: 'tabular-nums',
+  textShadow: '0 1px 2px #000',
+};
+
+const finale: CSSProperties = {
+  position: 'fixed',
+  left: 16,
+  right: 16,
+  top: '38%',
+  textAlign: 'center',
+  font: 'italic 22px Georgia, serif',
+  color: '#f3ead6',
+  textShadow: '0 2px 12px #000',
+  pointerEvents: 'none',
+};

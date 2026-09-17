@@ -6,10 +6,12 @@ import {
   Vector3,
   type AnimationAction,
   type AnimationClip,
+  type Material,
+  type Mesh,
   type Object3D,
 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { BodyParams, Side } from '../couple/simulation';
+import type { BodyParams, Side } from '@shared/simulation.ts';
 import { resolveHumanoidBones, type HumanoidBoneName, type HumanoidBones } from './bones';
 import { solveTwoBoneIK } from './twoBoneIK';
 
@@ -18,6 +20,7 @@ const WALK_CLIP_SPEED_PER_METER = 1.26 / 1.78;
 const IK_BLEND_RATE = 8;
 const MODE_BLEND_RATE = 5;
 const STEP_BLEND_RATE = 10;
+const GHOST_FADE = 0.72;
 
 // relaxed: elbow hangs down and back. embrace: elbow low and slightly out, reaching forward to a partner.
 export type ArmStyle = 'relaxed' | 'embrace';
@@ -59,6 +62,8 @@ export class CharacterRig {
   private readonly walkClipSpeed: number;
   private danceWeight = 0;
   private stepWeight = 0;
+  private ghost = 0;
+  private readonly materials: Material[] = [];
   private readonly arms: Record<Side, ArmState> = {
     Left: { target: new Vector3(), goal: 0, weight: 0, style: 'relaxed' },
     Right: { target: new Vector3(), goal: 0, weight: 0, style: 'relaxed' },
@@ -90,6 +95,27 @@ export class CharacterRig {
     this.step = action('DanceStep', 0).setEffectiveTimeScale(0);
 
     this.skeletonHelper = new SkeletonHelper(model);
+
+    model.traverse((object) => {
+      const mesh = object as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = (mesh.material as Material).clone();
+      this.materials.push(mesh.material as Material);
+    });
+  }
+
+  // 0 = presente, 1 = fantasma: se desvanece cuando la conexión con esa persona se pierde.
+  setGhost(amount: number) {
+    if (Math.abs(amount - this.ghost) < 0.005) return;
+    const wasTransparent = this.ghost > 0.01;
+    this.ghost = amount;
+    const transparent = amount > 0.01;
+    for (const material of this.materials) {
+      material.transparent = transparent;
+      material.opacity = 1 - GHOST_FADE * amount;
+      material.depthWrite = amount < 0.5;
+      if (transparent !== wasTransparent) material.needsUpdate = true;
+    }
   }
 
   bodyParams(maxSpeed: number): BodyParams {

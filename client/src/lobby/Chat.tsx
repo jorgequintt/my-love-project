@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { CHAT_MAX_LENGTH, DISPLAY_NAMES, type ChatMessage, type Seat } from '@shared/protocol.ts';
+import { COLORS, SANS } from '../ui/theme';
+
+type Props = {
+  messages: ChatMessage[];
+  seat: Seat | null;
+  canSend: boolean;
+  onSend: (text: string) => void;
+};
+
+const time = (at: number) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+
+export function Chat({ messages, seat, canSend, onSend }: Props) {
+  const [draft, setDraft] = useState('');
+  const list = useRef<HTMLDivElement>(null);
+
+  // Siempre al último mensaje, también cuando el teclado achica la pantalla.
+  useEffect(() => {
+    const node = list.current;
+    if (!node) return;
+    const scroll = () => node.scrollTo({ top: node.scrollHeight });
+    scroll();
+    window.visualViewport?.addEventListener('resize', scroll);
+    return () => window.visualViewport?.removeEventListener('resize', scroll);
+  }, [messages.length]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || !canSend) return;
+    onSend(text);
+    setDraft('');
+  };
+
+  return (
+    <div style={container}>
+      <div ref={list} style={scroller}>
+        {messages.length === 0 && <p style={empty}>Aún no hay mensajes.</p>}
+        {messages.map((message, index) => {
+          const mine = message.seat === seat;
+          const previous = messages[index - 1];
+          const grouped = previous?.seat === message.seat && message.sentAt - previous.sentAt < 5 * 60 * 1000;
+          return (
+            <div key={message.id} style={{ ...bubbleRow, justifyContent: mine ? 'flex-end' : 'flex-start', marginTop: grouped ? 3 : 12 }}>
+              <div style={bubble(mine)}>
+                {!grouped && <div style={author(mine)}>{`${mine ? 'Tú' : DISPLAY_NAMES[message.seat === 0 ? 'el' : 'ella']} · ${time(message.sentAt)}`}</div>}
+                {message.text}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <form style={composer} onSubmit={submit}>
+        <input
+          style={field}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={CHAT_MAX_LENGTH}
+          placeholder={canSend ? 'Escribe un mensaje' : 'Conectando…'}
+          enterKeyHint="send"
+        />
+        <button style={send(canSend && draft.trim().length > 0)} disabled={!canSend || !draft.trim()} aria-label="Enviar">
+          ➤
+        </button>
+      </form>
+    </div>
+  );
+}
+
+const container: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' };
+const scroller: CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 16px 12px', WebkitOverflowScrolling: 'touch' };
+const empty: CSSProperties = { textAlign: 'center', color: COLORS.muted, marginTop: 24 };
+const bubbleRow: CSSProperties = { display: 'flex' };
+const bubble = (mine: boolean): CSSProperties => ({
+  maxWidth: '78%',
+  padding: '8px 12px',
+  borderRadius: 16,
+  borderBottomRightRadius: mine ? 4 : 16,
+  borderBottomLeftRadius: mine ? 16 : 4,
+  background: mine ? 'rgba(217, 162, 95, 0.9)' : 'rgba(233, 223, 201, 0.1)',
+  color: mine ? '#1d2126' : COLORS.text,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  lineHeight: 1.35,
+});
+const author = (mine: boolean): CSSProperties => ({ fontSize: 11, marginBottom: 2, opacity: mine ? 0.7 : 0.55 });
+const composer: CSSProperties = { display: 'flex', gap: 8, padding: '8px 12px 12px', borderTop: `1px solid ${COLORS.line}` };
+// 16px o más: con menos, Safari hace zoom al enfocar el campo.
+const field: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  font: `16px ${SANS}`,
+  padding: '10px 14px',
+  borderRadius: 20,
+  border: `1px solid ${COLORS.line}`,
+  background: COLORS.surface,
+  color: COLORS.text,
+  outline: 'none',
+};
+const send = (enabled: boolean): CSSProperties => ({
+  width: 44,
+  height: 44,
+  borderRadius: '50%',
+  border: 'none',
+  font: `18px ${SANS}`,
+  background: enabled ? COLORS.accent : 'rgba(217, 162, 95, 0.3)',
+  color: '#1d2126',
+});
