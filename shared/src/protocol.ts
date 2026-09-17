@@ -1,0 +1,161 @@
+import type { Formation } from './dance.ts';
+import type { BodyInput, BodyParams, Side } from './simulation.ts';
+
+// Puesto 0 = Él (guía), puesto 1 = Ella. Coincide con el índice de cada cuerpo en la simulación.
+export type Seat = 0 | 1;
+export type Role = 'el' | 'ella';
+export const ROLE_SEAT: Record<Role, Seat> = { el: 0, ella: 1 };
+
+export const SERVER_PORT = 8787;
+// La sala de la experiencia real. Las demás salas son para pruebas.
+export const MAIN_ROOM = 'nosotros';
+// Nombres que se muestran en el chat y en los paneles.
+export const DISPLAY_NAMES: Record<Role, string> = { el: 'Él', ella: 'Ella' };
+export const CHAT_MAX_LENGTH = 1000;
+// Cada cuánto cada teléfono reporta su estado aunque nada cambie; un reporte viejo significa que la app está congelada.
+export const REPORT_HEARTBEAT_MS = 2000;
+export const TICK_RATE = 30;
+export const SNAPSHOT_EVERY_TICKS = 2;
+// Antelación con la que el servidor agenda el inicio de la canción, para que ambos teléfonos la empiecen a la vez.
+export const DANCE_LEAD_MS = 2000;
+// Cuánto espera el servidor un toque atrasado antes de dar el compás por perdido. Cubre cortes de varios segundos.
+export const PRESS_ARRIVAL_GRACE_S = 4;
+
+// Medidas de los maniquíes; cada cliente envía las de sus modelos al conectarse.
+export const DEFAULT_BODY_PARAMS: [BodyParams, BodyParams] = [
+  { maxSpeed: 1.25, shoulderOffset: 0.205, reach: 0.67 },
+  { maxSpeed: 1.25, shoulderOffset: 0.163, reach: 0.614 },
+];
+
+// Condiciones de red simuladas por el servidor para una conexión, en ambos sentidos.
+export type NetSim = {
+  latencyMs: number;
+  jitterMs: number;
+  // Cada cuánto, en promedio, la conexión se congela por completo (0 = nunca), y por cuánto tiempo.
+  stallEverySeconds: number;
+  stallMs: number;
+};
+
+export const NET_PRESETS = {
+  local: { label: 'Local', sim: { latencyMs: 0, jitterMs: 0, stallEverySeconds: 0, stallMs: 0 } },
+  buena: { label: 'Buena', sim: { latencyMs: 60, jitterMs: 20, stallEverySeconds: 0, stallMs: 0 } },
+  cuba: { label: 'Cuba', sim: { latencyMs: 550, jitterMs: 250, stallEverySeconds: 25, stallMs: 2500 } },
+  mala: { label: 'Muy mala', sim: { latencyMs: 1100, jitterMs: 500, stallEverySeconds: 12, stallMs: 4000 } },
+} satisfies Record<string, { label: string; sim: NetSim }>;
+export type NetPreset = keyof typeof NET_PRESETS;
+
+export type BodySnapshot = {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  offering: boolean;
+  handSide: Side;
+};
+
+// En qué parte de la aplicación está cada uno. La sala entera pasa a 'experience' cuando Él la lanza.
+export type RoomPhase = 'lobby' | 'experience';
+
+export type ChatMessage = { id: number; seat: Seat; text: string; sentAt: number };
+
+export type DeviceInfo = {
+  userAgent: string;
+  screen: string;
+  pixelRatio: number;
+  touch: boolean;
+  cores: number | null;
+  memoryGb: number | null;
+  webgl: 'webgl2' | 'webgl' | null;
+  gpu: string | null;
+  maxTextureSize: number | null;
+  // Solo algunos navegadores lo exponen (Safari no).
+  network: string | null;
+};
+
+// Estado que cada teléfono reporta de sí mismo, para que Él pueda ver cómo está el otro lado.
+export type ClientReport = {
+  view: 'lobby' | 'experience';
+  preload: { progress: number; stage: string; done: boolean; error: string | null };
+  // 'interrupted' es propio de Safari: una llamada o el cambio de app pausaron el audio.
+  audio: 'locked' | 'suspended' | 'running' | 'closed' | 'interrupted';
+  ready: boolean;
+  visible: boolean;
+  orientation: 'portrait' | 'landscape';
+  rttMs: number;
+  fps: number | null;
+  device: DeviceInfo;
+};
+
+export type ClientMessage =
+  | { type: 'hello'; token: string; room?: string; params?: [BodyParams, BodyParams] }
+  | { type: 'chat'; text: string }
+  | { type: 'report'; report: ClientReport }
+  // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
+  | { type: 'launch' }
+  | { type: 'endExperience' }
+  | { type: 'input'; seq: number; input: BodyInput }
+  | { type: 'ping'; id: number; sentAt: number }
+  | { type: 'startDance' }
+  | { type: 'stopDance' }
+  // Segundo de la canción, medido con el reloj de audio del propio teléfono.
+  | { type: 'press'; songTime: number }
+  | { type: 'netSim'; sim: NetSim };
+
+export type SnapshotMessage = {
+  type: 'snapshot';
+  serverTime: number;
+  bodies: [BodySnapshot, BodySnapshot];
+  inputs: [BodyInput, BodyInput];
+  holding: boolean;
+};
+
+export type DanceStartMessage = {
+  type: 'danceStart';
+  // Hora del servidor (ms) en que la canción está en su segundo 0.
+  startsAt: number;
+  start: Formation;
+};
+
+export type PulseMessage = {
+  type: 'pulse';
+  pulse: number;
+  offsets: [number | null, number | null];
+  success: boolean;
+};
+
+// ageMs: antigüedad del reporte al salir del servidor, para no depender de que los relojes coincidan.
+export type ReportMessage = { type: 'report'; seat: Seat; report: ClientReport; ageMs: number };
+
+export type WelcomeMessage = {
+  type: 'welcome';
+  seat: Seat;
+  room: string;
+  phase: RoomPhase;
+  connected: [boolean, boolean];
+  chat: ChatMessage[];
+  reports: ReportMessage[];
+  dance: DanceStartMessage | null;
+  successes: number[];
+};
+
+export type ServerMessage =
+  | WelcomeMessage
+  | { type: 'authError' }
+  | { type: 'pong'; id: number; sentAt: number; serverTime: number }
+  | { type: 'presence'; connected: [boolean, boolean] }
+  | SnapshotMessage
+  | { type: 'phase'; phase: RoomPhase }
+  | { type: 'chat'; message: ChatMessage }
+  | ReportMessage
+  | DanceStartMessage
+  | { type: 'danceStop' }
+  | PulseMessage;
+
+export const IDLE_INPUT: BodyInput = { move: { x: 0, z: 0 }, offerHand: false };
+
+// Respuesta de POST /login.
+export type LoginResponse = { role: Role; token: string } | { error: string };
+
+// Respuesta de GET /rooms: salas vivas en el servidor y qué puestos están ocupados.
+export type RoomSummary = { id: string; connected: [boolean, boolean] };
