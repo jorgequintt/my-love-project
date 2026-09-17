@@ -3,6 +3,7 @@ import { MAIN_ROOM, NET_PRESETS, type NetPreset, type RoomSummary } from '@share
 import type { Connection, ConnectionStatus } from '../net/Connection';
 import { serverHttpUrl } from '../net/server';
 import { useConnection } from '../net/useConnection';
+import { COLORS, PALETTE, alpha } from './theme';
 
 const OPEN_KEY = 'devPanelOpen';
 const DEFAULT_ROOMS = [MAIN_ROOM, 'dev', 'prueba'];
@@ -147,8 +148,8 @@ export function Segmented<T extends string | number>({ options, value, onChange 
   );
 }
 
-export const ACCENT = '#d9a25f';
-export const TEXT = '#e9dfc9';
+const ACCENT = COLORS.accent;
+const TEXT = COLORS.text;
 
 const toggleButton = (open: boolean): CSSProperties => ({
   position: 'fixed',
@@ -159,8 +160,8 @@ const toggleButton = (open: boolean): CSSProperties => ({
   padding: '7px 12px',
   borderRadius: 8,
   border: `1px dashed ${ACCENT}`,
-  background: open ? ACCENT : 'rgba(20, 22, 24, 0.7)',
-  color: open ? '#1d2126' : ACCENT,
+  background: open ? ACCENT : COLORS.overlay,
+  color: open ? COLORS.onAccent : ACCENT,
 });
 
 const panel: CSSProperties = {
@@ -174,25 +175,25 @@ const panel: CSSProperties = {
   boxSizing: 'border-box',
   padding: '4px 12px 12px',
   borderRadius: 12,
-  background: 'rgba(14, 17, 21, 0.92)',
-  border: `1px solid rgba(217, 162, 95, 0.35)`,
+  background: COLORS.panel,
+  border: `1px solid ${alpha(PALETTE.candle, 0.35)}`,
   font: '13px system-ui, sans-serif',
   color: TEXT,
 };
 
-const section: CSSProperties = { borderTop: '1px solid rgba(233, 223, 201, 0.12)', paddingTop: 8, marginTop: 8 };
+const section: CSSProperties = { borderTop: `1px solid ${COLORS.line}`, paddingTop: 8, marginTop: 8 };
 const sectionTitle: CSSProperties = { margin: '0 0 6px', font: '600 11px system-ui, sans-serif', letterSpacing: '0.08em', textTransform: 'uppercase', color: ACCENT };
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 32 };
 export const note: CSSProperties = { margin: '4px 0 0', fontSize: 12, opacity: 0.65 };
 const checkbox: CSSProperties = { width: 18, height: 18, accentColor: ACCENT };
-const segmented: CSSProperties = { display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid #8a8f86' };
+const segmented: CSSProperties = { display: 'flex', borderRadius: 8, overflow: 'hidden', border: `1px solid ${COLORS.muted}` };
 const textInput: CSSProperties = {
   width: 140,
   font: '13px system-ui, sans-serif',
   padding: '5px 8px',
   borderRadius: 6,
-  border: '1px solid #8a8f86',
-  background: 'rgba(233, 223, 201, 0.08)',
+  border: `1px solid ${COLORS.muted}`,
+  background: COLORS.surface,
   color: TEXT,
 };
 
@@ -201,7 +202,7 @@ const segment = (active: boolean): CSSProperties => ({
   padding: '6px 10px',
   border: 'none',
   background: active ? TEXT : 'transparent',
-  color: active ? '#1d2126' : TEXT,
+  color: active ? COLORS.onAccent : TEXT,
 });
 
 export const actionButton = (active: boolean): CSSProperties => ({
@@ -211,5 +212,5 @@ export const actionButton = (active: boolean): CSSProperties => ({
   borderRadius: 8,
   border: `1px solid ${ACCENT}`,
   background: active ? ACCENT : 'transparent',
-  color: active ? '#1d2126' : ACCENT,
+  color: active ? COLORS.onAccent : ACCENT,
 });

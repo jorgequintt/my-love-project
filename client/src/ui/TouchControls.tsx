@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import type { InputState } from '../couple/input';
+import { COLORS, PALETTE, alpha } from './theme';
 
 const JOYSTICK_RADIUS = 48;
 
@@ -81,7 +82,7 @@ const beatRing: CSSProperties = {
   position: 'absolute',
   inset: -6,
   borderRadius: '50%',
-  border: '2px solid #e9dfc9',
+  border: `2px solid ${COLORS.accent}`,
   opacity: 0,
   pointerEvents: 'none',
 };
@@ -100,8 +101,8 @@ const joystickBase: CSSProperties = {
   width: JOYSTICK_RADIUS * 2 + 32,
   height: JOYSTICK_RADIUS * 2 + 32,
   borderRadius: '50%',
-  background: 'rgba(20, 22, 24, 0.45)',
-  border: '1px solid rgba(233, 223, 201, 0.35)',
+  background: COLORS.overlay,
+  border: `1px solid ${alpha(PALETTE.cream, 0.35)}`,
   display: 'grid',
   placeItems: 'center',
 };
@@ -110,7 +111,7 @@ const joystickKnob: CSSProperties = {
   width: 52,
   height: 52,
   borderRadius: '50%',
-  background: 'rgba(233, 223, 201, 0.85)',
+  background: alpha(PALETTE.cream, 0.85),
   pointerEvents: 'none',
 };
 
@@ -123,7 +124,7 @@ const handButton = (pressed: boolean): CSSProperties => ({
   display: 'grid',
   placeItems: 'center',
   font: '600 16px system-ui, sans-serif',
-  color: pressed ? '#1d2126' : '#e9dfc9',
-  background: pressed ? '#e9dfc9' : 'rgba(20, 22, 24, 0.45)',
-  border: '1px solid rgba(233, 223, 201, 0.6)',
+  color: pressed ? COLORS.onAccent : COLORS.text,
+  background: pressed ? COLORS.accent : COLORS.overlay,
+  border: `1px solid ${alpha(PALETTE.cream, 0.6)}`,
 });

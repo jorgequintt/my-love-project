@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PLACEHOLDER_SONG } from '@shared/dance.ts';
 import { DEFAULT_BODY_PARAMS, MAIN_ROOM } from '@shared/protocol.ts';
 import { SongPlayer } from './couple/SongPlayer';
@@ -12,11 +12,15 @@ import { LoginScreen } from './session/LoginScreen';
 import { Preloader } from './session/preload';
 import { useReporter } from './session/useReporter';
 import { DevPanel, NetSection } from './ui/DevPanel';
+import { Curtain } from './ui/Curtain';
 import { Screen } from './ui/Screen';
 import { primaryButton } from './ui/theme';
 
 // ?offline: sin servidor ni contraseña, los dos personajes en este teclado. Solo para desarrollo.
 const OFFLINE = new URLSearchParams(location.search).has('offline');
+// ?modelos: visor de los personajes, para trabajar en ellos. Solo para desarrollo.
+const MODEL_VIEWER = new URLSearchParams(location.search).has('modelos');
+const ModelViewer = lazy(() => import('./experience/ModelViewer').then((module) => ({ default: module.ModelViewer })));
 
 function roomFromUrl() {
   return new URLSearchParams(location.search).get('room') ?? MAIN_ROOM;
@@ -43,6 +47,13 @@ export function App() {
     if (OFFLINE || session) void preloader.start();
   }, [preloader, session]);
 
+  if (MODEL_VIEWER) {
+    return (
+      <Suspense fallback={null}>
+        <ModelViewer />
+      </Suspense>
+    );
+  }
   if (OFFLINE) return <OfflineExperience preloader={preloader} song={song} />;
 
   if (!session) {
@@ -65,6 +76,9 @@ export function App() {
 
 type SessionProps = { session: Session; preloader: Preloader; song: SongPlayer; onLogout: () => void };
 
+// 'loading': todavía no se sabe qué mostrar (sin bienvenida del servidor, o la experiencia empezó y falta descargar).
+type View = 'loading' | 'lobby' | 'experience';
+
 function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const [room, setRoom] = useState(roomFromUrl);
   const net = useMemo(() => new Connection({ token: session.token, room, params: DEFAULT_BODY_PARAMS }), [session.token, room]);
@@ -83,8 +97,22 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
     if (net.status === 'unauthorized') onLogout();
   }, [net.status, onLogout]);
 
-  const inExperience = net.phase === 'experience' && preload.done && preloader.module !== null && preloader.models !== null;
-  useReporter({ net, preloader, song, stats, view: inExperience ? 'experience' : 'lobby', ready });
+  // La vista que corresponde según el servidor, y la que está en pantalla. Entre una y otra baja la cortina.
+  const experienceLoaded = preload.done && preloader.module !== null && preloader.models !== null;
+  const target: View = !net.welcomed ? 'loading' : net.phase === 'lobby' ? 'lobby' : experienceLoaded ? 'experience' : 'loading';
+  const [shown, setShown] = useState<View>('loading');
+  const [sceneReady, setSceneReady] = useState(false);
+  const curtainDown = target !== shown || shown === 'loading' || (shown === 'experience' && !sceneReady);
+  const swapView = () => {
+    if (target === shown) return;
+    setSceneReady(false);
+    setShown(target);
+  };
+  useReporter({ net, preloader, song, stats, view: shown === 'experience' ? 'experience' : 'lobby', ready });
+
+  let curtainMessage: string | null = null;
+  if (net.status !== 'online' && !net.welcomed) curtainMessage = net.status === 'connecting' ? 'Conectando…' : 'Sin conexión, reintentando…';
+  else if (target === 'loading') curtainMessage = `Ya casi empieza… ${Math.round(preload.progress * 100)}%`;
 
   if (net.status === 'replaced') {
     return (
@@ -107,9 +135,10 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   };
   const netSection = host ? <NetSection net={net} room={room} onRoom={changeRoom} /> : null;
 
-  if (inExperience) {
+  let content: ReactNode = null;
+  if (shown === 'experience') {
     const { Experience } = preloader.module!;
-    return (
+    content = (
       <Experience
         net={net}
         song={song}
@@ -117,6 +146,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         stats={stats}
         devTools={host}
         onClose={host ? () => net.send({ type: 'endExperience' }) : undefined}
+        onSceneReady={() => setSceneReady(true)}
         devSections={
           <>
             {netSection}
@@ -125,30 +155,42 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         }
       />
     );
+  } else if (shown === 'lobby') {
+    content = (
+      <Lobby
+        net={net}
+        role={session.role}
+        preloader={preloader}
+        ready={ready}
+        onReady={() => {
+          song.unlock();
+          setReady(true);
+        }}
+        onLogout={onLogout}
+        devPanel={host ? <DevPanel>{netSection}</DevPanel> : undefined}
+      />
+    );
   }
 
+  // La cortina ocupa siempre el mismo lugar del árbol: si se volviera a montar, perdería su fundido.
   return (
-    <Lobby
-      net={net}
-      role={session.role}
-      preloader={preloader}
-      ready={ready}
-      onReady={() => {
-        song.unlock();
-        setReady(true);
-      }}
-      onLogout={onLogout}
-      devPanel={host ? <DevPanel>{netSection}</DevPanel> : undefined}
-    />
+    <>
+      {content}
+      <Curtain visible={curtainDown} coverKey={target} onCovered={swapView} message={curtainMessage} />
+    </>
   );
 }
 
 function OfflineExperience({ preloader, song }: { preloader: Preloader; song: SongPlayer }) {
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
-  if (!preload.done || !preloader.module || !preloader.models) {
-    return <Screen style={{ justifyContent: 'center', alignItems: 'center' }}>{`Cargando ${Math.round(preload.progress * 100)}%`}</Screen>;
-  }
-  const { Experience } = preloader.module;
-  return <Experience net={null} song={song} models={preloader.models} stats={stats} devTools />;
+  const [sceneReady, setSceneReady] = useState(false);
+  const loaded = preload.done && preloader.module !== null && preloader.models !== null;
+  const Experience = loaded ? preloader.module!.Experience : null;
+  return (
+    <>
+      {Experience && <Experience net={null} song={song} models={preloader.models!} stats={stats} devTools onSceneReady={() => setSceneReady(true)} />}
+      <Curtain visible={!sceneReady} message={`Cargando ${Math.round(preload.progress * 100)}%`} />
+    </>
+  );
 }

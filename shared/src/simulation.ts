@@ -38,6 +38,12 @@ const FOLLOWER_PULL_SHARE = 0.85;
 // Below full extension so arms still hang at an angle when the hold is fully stretched.
 const HOLD_REACH_FACTOR = 0.75;
 const SIDE_HYSTERESIS = 0.05;
+// Caminar de la mano como pareja: mientras él camina, ella tiende a ponerse a su lado, a esta distancia
+// entre centros (hombro con hombro, con las manos juntas colgando entre los dos).
+const SIDE_BY_SIDE_DISTANCE = 0.55;
+// Qué tan rápido llega a su lado, a la velocidad máxima de él. Con él más lento, lo acompaña con más calma;
+// con él quieto, no hay tirón y ella se mueve libre dentro del alcance de la mano.
+const SIDE_BY_SIDE_RATE = 8;
 
 export function createCouple(leaderPos: Vec2, followerPos: Vec2, yaw: number): CoupleState {
   const body = (pos: Vec2): BodyState => ({ pos: { ...pos }, vel: { x: 0, z: 0 }, yaw, speed: 0, offering: false, handSide: 'Left' });
@@ -100,7 +106,8 @@ export function stepCouple(
     body.offering = offerHand;
   });
 
-  if (!state.holding) chooseHandSides(state, SIDE_HYSTERESIS);
+  if (state.holding) walkSideBySide(state, params, dt);
+  else chooseHandSides(state, SIDE_HYSTERESIS);
 
   const [leader, follower] = bodies;
   const maxDistance = maxHoldDistance(params);
@@ -184,6 +191,22 @@ function resolveWorld(body: BodyState, world: World) {
       body.pos.z *= world.boundsRadius / distance;
     }
   }
+}
+
+// Tomados de la mano, él lleva y ella va a su lado, en vez de quedar arrastrada detrás como en Ico.
+// Solo se suma a lo que ella misma hace con su control: puede adelantarse, frenar o alejarse hasta donde llegue la mano.
+function walkSideBySide(state: CoupleState, params: readonly [BodyParams, BodyParams], dt: number) {
+  const [leader, follower] = state.bodies;
+  const leading = Math.min(Math.hypot(leader.vel.x, leader.vel.z) / params[LEADER].maxSpeed, 1);
+  if (leading < 0.02) return;
+  // Del lado de la mano que la toma. Con la orientación de él, que gira suave, no con su dirección instantánea:
+  // si él da media vuelta, ella lo rodea en vez de saltar al otro lado.
+  const side = leader.handSide === 'Left' ? 1 : -1;
+  const slotX = leader.pos.x + Math.cos(leader.yaw) * side * SIDE_BY_SIDE_DISTANCE;
+  const slotZ = leader.pos.z - Math.sin(leader.yaw) * side * SIDE_BY_SIDE_DISTANCE;
+  const pull = 1 - Math.exp(-SIDE_BY_SIDE_RATE * leading * dt);
+  follower.pos.x += (slotX - follower.pos.x) * pull;
+  follower.pos.z += (slotZ - follower.pos.z) * pull;
 }
 
 function chooseHandSides(state: CoupleState, hysteresis: number) {

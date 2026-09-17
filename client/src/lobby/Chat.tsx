@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { CHAT_MAX_LENGTH, DISPLAY_NAMES, type ChatMessage, type Seat } from '@shared/protocol.ts';
-import { COLORS, SANS } from '../ui/theme';
+import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 
 type Props = {
   messages: ChatMessage[];
@@ -110,8 +110,8 @@ const bubble = (mine: boolean): CSSProperties => ({
   borderRadius: 16,
   borderBottomRightRadius: mine ? 4 : 16,
   borderBottomLeftRadius: mine ? 16 : 4,
-  background: mine ? 'rgba(217, 162, 95, 0.9)' : 'rgba(233, 223, 201, 0.1)',
-  color: mine ? '#1d2126' : COLORS.text,
+  background: mine ? alpha(PALETTE.candle, 0.9) : alpha(PALETTE.cream, 0.1),
+  color: mine ? COLORS.onAccent : COLORS.text,
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
   lineHeight: 1.35,
@@ -145,6 +145,6 @@ const send = (enabled: boolean): CSSProperties => ({
   borderRadius: '50%',
   border: 'none',
   font: `18px ${SANS}`,
-  background: enabled ? COLORS.accent : 'rgba(217, 162, 95, 0.3)',
-  color: '#1d2126',
+  background: enabled ? COLORS.accent : alpha(PALETTE.candle, 0.3),
+  color: COLORS.onAccent,
 });

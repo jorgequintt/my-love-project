@@ -90,7 +90,9 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const world = useMemo(() => BASE_MAP.world(), []);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
-  const appliedSnapshotAt = useRef(0);
+  // Un snapshot de una visita anterior a la experiencia no dice nada de dónde están ahora: se ignora.
+  const initialSnapshotAt = useRef(net?.snapshotReceivedAt ?? 0);
+  const appliedSnapshotAt = useRef(initialSnapshotAt.current);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
@@ -190,11 +192,15 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     rigs.forEach((rig) => rig.applyArmIK(dt));
 
     // Sin noticias del otro: se vuelve fantasma y el mundo pierde color.
-    ghost.current += ((partnerStale ? 1 : 0) - ghost.current) * (1 - Math.exp(-GHOST_RATE * dt));
+    // Antes del primer snapshot todavía no hay noticias que perder; solo cuenta si el otro está desconectado.
+    if (net && appliedSnapshotAt.current === initialSnapshotAt.current) {
+      ghost.current = partner !== null && !net.connected[partner] ? 1 : 0;
+    } else {
+      ghost.current += ((partnerStale ? 1 : 0) - ghost.current) * (1 - Math.exp(-GHOST_RATE * dt));
+    }
     rigs.forEach((rig, i) => rig.setGhost(i === partner ? ghost.current : 0));
     const filter = ghost.current > 0.01 ? `grayscale(${(WORLD_GRAY * ghost.current).toFixed(2)})` : '';
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
-
 
     const [a, b] = state.bodies;
     focus.set((a.pos.x + b.pos.x) / 2, 0, (a.pos.z + b.pos.z) / 2);

@@ -9,6 +9,7 @@ import type { Connection } from '../net/Connection';
 import type { ModelUrls } from '../session/preload';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { HandButton, Joystick } from '../ui/TouchControls';
+import { COLORS, PALETTE, alpha } from '../ui/theme';
 import { BaseScene } from './BaseScene';
 
 export type ExperienceStats = { fps: number | null };
@@ -24,9 +25,11 @@ type Props = {
   devSections?: ReactNode;
   // Solo Él: cierra la experiencia y regresa a los dos a la sala de espera.
   onClose?: () => void;
+  // La escena ya se dibujó con los personajes en su lugar: se puede levantar la cortina.
+  onSceneReady?: () => void;
 };
 
-export function Experience({ net, song, models, stats, devTools, devSections, onClose }: Props) {
+export function Experience({ net, song, models, stats, devTools, devSections, onClose, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
   const [showSkeleton, setShowSkeleton] = useState(false);
@@ -125,6 +128,7 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
             showSkeleton={showSkeleton}
             beatRingRef={beatRingRef}
           />
+          {onSceneReady && <SceneReady net={net} onReady={onSceneReady} />}
         </Suspense>
       </Canvas>
 
@@ -167,6 +171,29 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
       <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
     </>
   );
+}
+
+// Primeros cuadros para compilar shaders y asentar la cámara.
+const READY_FRAMES = 3;
+// Si el servidor tarda (red de Cuba), no se espera más que esto para mostrar la escena.
+const READY_TIMEOUT_MS = 2500;
+
+// Está dentro del mismo Suspense que los personajes: solo cuenta cuadros cuando ya se cargaron.
+// En red espera además el primer snapshot, para no mostrar a la pareja saltando a su posición real.
+function SceneReady({ net, onReady }: { net: Connection | null; onReady: () => void }) {
+  const mountedAt = useRef(performance.now());
+  const frames = useRef(0);
+  const done = useRef(false);
+  useFrame(() => {
+    if (done.current) return;
+    frames.current++;
+    const synced = !net || net.snapshotReceivedAt > mountedAt.current;
+    if ((frames.current >= READY_FRAMES && synced) || performance.now() - mountedAt.current > READY_TIMEOUT_MS) {
+      done.current = true;
+      onReady();
+    }
+  });
+  return null;
 }
 
 // Cuadros por segundo de la escena, promediados cada segundo, para el reporte que ve Él.
@@ -217,7 +244,7 @@ const closeButton = (confirming: boolean): CSSProperties => ({
   font: '600 13px system-ui, sans-serif',
   padding: '7px 12px',
   borderRadius: 8,
-  border: '1px solid rgba(233, 223, 201, 0.5)',
-  background: confirming ? '#e9dfc9' : 'rgba(20, 22, 24, 0.6)',
-  color: confirming ? '#1d2126' : '#e9dfc9',
+  border: `1px solid ${alpha(PALETTE.cream, 0.5)}`,
+  background: confirming ? COLORS.accent : COLORS.overlay,
+  color: confirming ? COLORS.onAccent : COLORS.text,
 });

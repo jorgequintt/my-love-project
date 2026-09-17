@@ -3,7 +3,7 @@ import { DISPLAY_NAMES, type Role } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import type { Preloader } from '../session/preload';
 import { Screen } from '../ui/Screen';
-import { COLORS, SERIF, primaryButton } from '../ui/theme';
+import { COLORS, PALETTE, SERIF, alpha, primaryButton } from '../ui/theme';
 import { Chat } from './Chat';
 import { HostPanel } from './HostPanel';
 
@@ -26,7 +26,6 @@ export function Lobby({ net, role, preloader, ready, onReady, onLogout, devPanel
   const partnerRole: Role = role === 'el' ? 'ella' : 'el';
   const partnerHere = partner !== null && net.connected[partner];
   const online = net.status === 'online';
-  const launching = net.phase === 'experience';
 
   let presence: string;
   if (!online) presence = net.status === 'connecting' ? 'Conectando…' : 'Sin conexión, reintentando…';
@@ -51,7 +50,7 @@ export function Lobby({ net, role, preloader, ready, onReady, onLogout, devPanel
           {!preload.done ? (
             <>
               <div style={progressText}>
-                <span>{launching ? 'Ya casi empieza…' : 'Preparando todo'}</span>
+                <span>Preparando todo</span>
                 <span>{`${Math.round(preload.progress * 100)}%`}</span>
               </div>
               <div style={track}>
@@ -96,7 +95,7 @@ const dot = (on: boolean): CSSProperties => ({
   width: 8,
   height: 8,
   borderRadius: '50%',
-  background: on ? COLORS.ok : 'rgba(233, 223, 201, 0.3)',
+  background: on ? COLORS.ok : alpha(PALETTE.cream, 0.3),
 });
 const logout: CSSProperties = {
   position: 'absolute',

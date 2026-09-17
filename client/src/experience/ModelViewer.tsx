@@ -1,0 +1,74 @@
+import { Suspense, useMemo, useState, type CSSProperties } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OrbitControls, useGLTF } from '@react-three/drei';
+import { CharacterRig } from '../characters/CharacterRig';
+import { COLORS, PALETTE } from '../ui/theme';
+import { BaseScene } from './BaseScene';
+
+// Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
+const MODELS = { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
+type Pose = 'quietos' | 'caminar' | 'baile';
+
+function Characters({ pose }: { pose: Pose }) {
+  const el = useGLTF(MODELS.el);
+  const ella = useGLTF(MODELS.ella);
+  const rigs = useMemo(() => [new CharacterRig(el), new CharacterRig(ella)] as const, [el, ella]);
+  const clock = useMemo(() => ({ t: 0 }), []);
+
+  useFrame((_, dt) => {
+    clock.t += dt;
+    rigs.forEach((rig, i) => {
+      rig.root.position.set(i === 0 ? -0.45 : 0.45, 0, 0);
+      if (pose === 'baile') {
+        const beats = clock.t / (60 / 72) / 4;
+        const pulse = Math.floor(beats);
+        rig.animate({ mode: 'dance', barU: beats - pulse, pulse, stepping: true, stepIndex: pulse }, dt);
+      } else {
+        rig.animate({ mode: 'walk', speed: pose === 'caminar' ? 1.25 : 0 }, dt);
+      }
+    });
+  });
+
+  return (
+    <>
+      <primitive object={rigs[0].root} />
+      <primitive object={rigs[1].root} />
+    </>
+  );
+}
+
+// ?modelos=el o ?modelos=ella acerca la cámara a la cara de cada uno.
+const FOCUS = new URLSearchParams(location.search).get('modelos');
+const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.58 } : FOCUS === 'ella' ? { x: 0.45, y: 1.45 } : null;
+
+export function ModelViewer() {
+  const [pose, setPose] = useState<Pose>('quietos');
+  return (
+    <>
+      <Canvas dpr={[1, 2]} camera={{ fov: 35, position: CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0.9] : [0, 1.3, 3.6] }}>
+        <BaseScene />
+        <Suspense fallback={null}>
+          <Characters pose={pose} />
+        </Suspense>
+        <OrbitControls target={CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0] : [0, 0.95, 0]} enablePan={false} minDistance={0.3} maxDistance={8} />
+      </Canvas>
+      <div style={bar}>
+        {(['quietos', 'caminar', 'baile'] as const).map((option) => (
+          <button key={option} style={chip(option === pose)} onClick={() => setPose(option)}>
+            {option}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const bar: CSSProperties = { position: 'fixed', left: 0, right: 0, bottom: 'max(20px, env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', gap: 8 };
+const chip = (active: boolean): CSSProperties => ({
+  font: '600 14px system-ui, sans-serif',
+  padding: '8px 14px',
+  borderRadius: 20,
+  border: `1px solid ${COLORS.line}`,
+  background: active ? PALETTE.candle : COLORS.overlay,
+  color: active ? COLORS.onAccent : COLORS.text,
+});

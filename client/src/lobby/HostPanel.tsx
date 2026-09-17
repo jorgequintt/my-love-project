@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { DISPLAY_NAMES } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
-import { COLORS, SANS, primaryButton } from '../ui/theme';
+import { COLORS, PALETTE, SANS, alpha, primaryButton } from '../ui/theme';
 import { PartnerStatus, partnerReadiness } from './PartnerStatus';
 
 // Solo Él: cómo está el teléfono de ella y el botón que lanza la experiencia para los dos.
@@ -42,7 +42,7 @@ export function HostPanel({ net }: { net: Connection }) {
   );
 }
 
-const card: CSSProperties = { margin: '0 16px 8px', padding: 12, borderRadius: 14, background: COLORS.surface, border: `1px dashed rgba(217, 162, 95, 0.45)` };
+const card: CSSProperties = { margin: '0 16px 8px', padding: 12, borderRadius: 14, background: COLORS.surface, border: `1px dashed ${alpha(PALETTE.candle, 0.45)}` };
 const header: CSSProperties = {
   width: '100%',
   display: 'flex',

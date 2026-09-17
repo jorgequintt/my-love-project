@@ -54,38 +54,40 @@ const CHARACTERS = [
   {
     file: 'placeholder-el.glb',
     name: 'El',
+    build: 'el',
     height: 1.78,
     dancerRole: 'lead',
     shoulderHalf: 0.115,
     hipHalf: 0.052,
-    skirt: false,
-    // Piel pálida y ropa en azules apagados: se integran con la ciudad nocturna sin perderse en ella.
+    // Paleta «Vela y vino»: piel cálida y pálida; él en vino apagado y oscuro, ella en vino claro.
     colors: {
-      skin: 0xe2d9d4,
-      top: 0x34486a,
-      accent: 0x4a5a74,
-      legs: 0x1f2b40,
-      feet: 0x121824,
-      hair: 0x161b24,
-      eyes: 0x10141c,
+      skin: 0xecd5c0,
+      top: 0x5a3338,
+      accent: 0x70434a,
+      legs: 0x241719,
+      feet: 0x140d0e,
+      hair: 0x1a1112,
+      eyes: 0x120c0d,
     },
   },
   {
     file: 'placeholder-ella.glb',
     name: 'Ella',
+    build: 'ella',
     height: 1.63,
     dancerRole: 'follow',
+    // Las articulaciones de los hombros quedan donde estaban: el alcance de la mano no cambia.
+    // Los hombros se ven más angostos porque el torso y las mangas lo son.
     shoulderHalf: 0.1,
     hipHalf: 0.055,
-    skirt: true,
     colors: {
-      skin: 0xe6ddd8,
-      top: 0x8ea6c6,
-      accent: 0x8ea6c6,
-      legs: 0x2a3348,
-      feet: 0x151b28,
-      hair: 0x221c22,
-      eyes: 0x10141c,
+      skin: 0xf0d9c4,
+      top: 0xb5596a,
+      legs: 0x3a2226,
+      feet: 0x1e1314,
+      hair: 0x2a1a17,
+      eyes: 0x120c0d,
+      lips: 0x93404f,
     },
   },
 ];
@@ -116,82 +118,187 @@ function jointPositions(c) {
   return joints;
 }
 
-function bodyParts(c, j) {
+// Cada pieza es un «loft»: secciones transversales unidas en fila, rígidamente pegadas a un hueso.
+// Con varias secciones la silueta tiene cintura, pecho, pantorrilla o mandíbula; con los biseles, las aristas
+// quedan facetadas y definidas, a la manera de los personajes de Vagrant Story, en vez de cajas.
+const BOX = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
+const bevel = (k) => [
+  [-1 + k, -1],
+  [1 - k, -1],
+  [1, -1 + k],
+  [1, 1 - k],
+  [1 - k, 1],
+  [-1 + k, 1],
+  [-1, 1 - k],
+  [-1, -1 + k],
+];
+const LIMB = bevel(0.3);
+const FACE = bevel(0.4);
+const CLOTH = bevel(0.45);
+
+// Secciones en unidades de altura: [x, y, z, ancho, fondo].
+// vertical: a lo largo de Y (ancho en X, fondo en Z). arm: a lo largo de X en pose T (ancho en Z, alto en Y).
+// forward: a lo largo de Z, para los pies (ancho en X, alto en Y). `s` refleja la pieza hacia el lado derecho.
+function makePart(H, axes, bone, color, shape, sections, s = 1) {
+  return {
+    bone,
+    color,
+    shape,
+    wAxis: axes[0],
+    dAxis: axes[1],
+    sections: sections.map(([x, y, z, w, d]) => ({ c: P(s * x * H, y * H, z * H), w: w * H, d: d * H })),
+  };
+}
+
+function elParts(c) {
   const H = c.height;
   const k = c.colors;
-  const part = (bone, a, b, w0, d0, w1, d1, color) => ({ bone, a, b, w0: w0 * H, d0: d0 * H, w1: w1 * H, d1: d1 * H, color });
+  const vertical = (...args) => makePart(H, [X, Z], ...args);
+  const arm = (...args) => makePart(H, [Z, Y], ...args);
+  const forward = (...args) => makePart(H, [X, Y], ...args);
+
   const parts = [
-    part('Hips', P(0, 0.485 * H), P(0, 0.585 * H), 0.15, 0.095, 0.13, 0.085, c.skirt ? k.top : k.legs),
-    part('Spine', P(0, 0.58 * H), P(0, 0.685 * H), 0.125, 0.085, 0.14, 0.09, k.top),
-    part('Chest', P(0, 0.68 * H), P(0, 0.83 * H), 0.145, 0.1, 2 * c.shoulderHalf + 0.02, 0.085, k.top),
-    part('Neck', P(0, 0.825 * H), P(0, 0.875 * H), 0.05, 0.05, 0.05, 0.05, k.skin),
-    part('Head', P(0, 0.865 * H), P(0, 1.0 * H), 0.07, 0.09, 0.09, 0.105, k.skin),
-    part('Head', P(0, 0.955 * H, -0.002 * H), P(0, 1.02 * H, -0.002 * H), 0.1, 0.125, 0.098, 0.12, k.hair),
+    // Pantalón y chaqueta: cintura recta, pecho ancho y hombros cuadrados.
+    vertical('Hips', k.legs, LIMB, [[0, 0.46, 0, 0.13, 0.09], [0, 0.52, 0, 0.148, 0.1], [0, 0.59, 0, 0.14, 0.095]]),
+    vertical('Hips', k.top, CLOTH, [[0, 0.485, 0.002, 0.182, 0.122], [0, 0.56, 0.002, 0.17, 0.115], [0, 0.6, 0, 0.155, 0.105]]),
+    vertical('Spine', k.top, LIMB, [[0, 0.595, 0, 0.15, 0.1], [0, 0.68, 0.003, 0.162, 0.106]]),
+    vertical('Chest', k.top, LIMB, [[0, 0.675, 0.003, 0.165, 0.108], [0, 0.745, 0.008, 0.205, 0.125], [0, 0.8, 0.004, 0.245, 0.115], [0, 0.832, -0.004, 0.2, 0.09]]),
+    // Solapas en V y cuello de la chaqueta.
+    vertical('Chest', k.accent, BOX, [[0, 0.735, 0.066, 0.012, 0.005], [0, 0.812, 0.062, 0.085, 0.005]]),
+    vertical('Chest', k.accent, LIMB, [[0, 0.815, -0.004, 0.104, 0.092], [0, 0.852, -0.006, 0.088, 0.08]]),
+    vertical('Neck', k.skin, LIMB, [[0, 0.83, 0, 0.055, 0.058], [0, 0.88, 0.002, 0.05, 0.055]]),
+    // Cabeza de mandíbula marcada, mentón firme y nariz recta.
+    vertical('Head', k.skin, FACE, [
+      [0, 0.862, 0.028, 0.032, 0.036],
+      [0, 0.885, 0.012, 0.072, 0.08],
+      [0, 0.925, 0.004, 0.083, 0.098],
+      [0, 0.97, 0, 0.088, 0.104],
+      [0, 1.0, -0.003, 0.08, 0.095],
+      [0, 1.012, -0.004, 0.055, 0.07],
+    ]),
+    vertical('Head', k.skin, BOX, [[0, 0.922, 0.056, 0.013, 0.013], [0, 0.955, 0.053, 0.01, 0.004]]),
+    vertical('Head', k.hair, LIMB, [[0, 0.95, -0.008, 0.098, 0.112], [0, 0.995, -0.006, 0.098, 0.112], [0, 1.03, -0.012, 0.074, 0.09]]),
+    vertical('Head', k.hair, LIMB, [[0, 0.982, 0.034, 0.092, 0.048], [0, 1.022, 0.024, 0.08, 0.05]]),
+    vertical('Head', k.hair, LIMB, [[0, 0.9, -0.044, 0.084, 0.03], [0, 0.99, -0.05, 0.098, 0.04]]),
   ];
 
   for (const [, s] of SIDES) {
-    parts.push(part('Head', P(s * 0.02 * H, 0.945 * H, 0.045 * H), P(s * 0.02 * H, 0.945 * H, 0.056 * H), 0.018, 0.008, 0.018, 0.008, k.eyes));
-  }
-
-  if (c.skirt) {
-    parts.push(part('Hips', P(0, 0.585 * H), P(0, 0.4 * H), 0.185, 0.115, 0.225, 0.155, k.top));
-    parts.push(part('Head', P(0, 0.99 * H, -0.03 * H), P(0, 0.72 * H, -0.06 * H), 0.105, 0.05, 0.1, 0.035, k.hair));
-    for (const [, s] of SIDES) {
-      parts.push(part('Head', P(s * 0.045 * H, 0.96 * H, 0.01 * H), P(s * 0.047 * H, 0.82 * H, 0.005 * H), 0.02, 0.035, 0.018, 0.03, k.hair));
-    }
-  } else {
-    parts.push(part('Hips', P(0, 0.585 * H), P(0, 0.47 * H), 0.15, 0.1, 0.165, 0.11, k.top));
-    parts.push(part('Head', P(0, 0.99 * H, -0.035 * H), P(0, 0.9 * H, -0.045 * H), 0.095, 0.04, 0.095, 0.04, k.hair));
-  }
-
-  for (const [side, s] of SIDES) {
-    const hand = j[`${side}Hand`];
-    parts.push(part(`${side}UpperArm`, j[`${side}UpperArm`], j[`${side}LowerArm`], 0.058, 0.055, 0.045, 0.042, k.top));
-    if (!c.skirt) {
-      parts.push(part(`${side}UpperArm`, P(j[`${side}UpperArm`].x - s * 0.01 * H, j[`${side}UpperArm`].y), P(j[`${side}UpperArm`].x + s * 0.05 * H, j[`${side}UpperArm`].y), 0.08, 0.075, 0.075, 0.07, k.accent));
-    }
-    parts.push(part(`${side}LowerArm`, j[`${side}LowerArm`], hand, 0.045, 0.042, 0.034, 0.03, k.top));
-    parts.push(part(`${side}Hand`, hand, P(hand.x + s * 0.085 * H, hand.y), 0.045, 0.02, 0.04, 0.016, c.skirt ? k.skin : k.accent));
-    parts.push(part(`${side}UpperLeg`, j[`${side}UpperLeg`], j[`${side}LowerLeg`], 0.078, 0.08, 0.052, 0.055, k.legs));
-    parts.push(part(`${side}LowerLeg`, j[`${side}LowerLeg`], P(j[`${side}LowerLeg`].x, 0.05 * H), 0.052, 0.055, 0.036, 0.04, c.skirt ? k.legs : k.feet));
-    parts.push(part(`${side}Foot`, P(j[`${side}Foot`].x, 0.03 * H, -0.03 * H), P(j[`${side}Foot`].x, 0.02 * H, 0.105 * H), 0.048, 0.06, 0.042, 0.035, k.feet));
+    parts.push(
+      vertical('Head', k.eyes, BOX, [[0.02, 0.944, 0.052, 0.019, 0.006], [0.02, 0.951, 0.052, 0.019, 0.006]], s),
+      vertical('Head', k.skin, BOX, [[0.046, 0.922, -0.006, 0.01, 0.024], [0.046, 0.955, -0.006, 0.01, 0.03]], s),
+      vertical('Head', k.hair, BOX, [[0.044, 0.925, 0.014, 0.012, 0.028], [0.046, 0.972, 0.01, 0.012, 0.04]], s),
+      // Brazos: hombrera, bíceps, antebrazo con puño y mano con pulgar.
+      arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.1, 0.806, 0, 0.078, 0.082], [0.135, 0.81, 0, 0.082, 0.086], [0.175, 0.805, 0, 0.066, 0.07]], s),
+      arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.115, 0.805, 0, 0.066, 0.068], [0.2, 0.805, 0, 0.058, 0.058], [0.292, 0.805, 0, 0.047, 0.047]], s),
+      arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.top, LIMB, [[0.285, 0.805, 0, 0.05, 0.05], [0.33, 0.805, 0, 0.053, 0.053], [0.43, 0.805, 0, 0.037, 0.037]], s),
+      arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.accent, LIMB, [[0.408, 0.805, 0, 0.043, 0.043], [0.446, 0.805, 0, 0.043, 0.043]], s),
+      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, 0.445, 1),
+      // Piernas: muslo, pantorrilla y zapato.
+      vertical(`${s === 1 ? 'Left' : 'Right'}UpperLeg`, k.legs, LIMB, [[0.052, 0.5, 0, 0.088, 0.095], [0.054, 0.42, 0.004, 0.078, 0.085], [0.052, 0.27, 0, 0.056, 0.062]], s),
+      vertical(`${s === 1 ? 'Left' : 'Right'}LowerLeg`, k.legs, LIMB, [[0.052, 0.276, 0.002, 0.056, 0.06], [0.052, 0.2, -0.006, 0.058, 0.066], [0.052, 0.07, 0, 0.04, 0.045]], s),
+      forward(`${s === 1 ? 'Left' : 'Right'}Foot`, k.feet, LIMB, [[0.052, 0.03, -0.035, 0.05, 0.056], [0.052, 0.025, 0.05, 0.056, 0.046], [0.052, 0.016, 0.115, 0.046, 0.026]], s),
+    );
   }
   return parts;
 }
 
-function taperedBoxTriangles({ a, b, w0, d0, w1, d1 }) {
-  const dir = b.clone().sub(a).normalize();
-  const ref = Math.abs(dir.y) > 0.9 ? Z : Y;
-  const u = dir.clone().cross(ref).normalize();
-  const v = u.clone().cross(dir).normalize();
-  const ring = (center, w, d) =>
-    [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ].map(([su, sv]) => center.clone().addScaledVector(u, (su * w) / 2).addScaledVector(v, (sv * d) / 2));
-  const r0 = ring(a, w0, d0);
-  const r1 = ring(b, w1, d1);
-  const quads = [
-    [r0[0], r0[1], r0[2], r0[3]],
-    [r1[0], r1[1], r1[2], r1[3]],
+function ellaParts(c) {
+  const H = c.height;
+  const k = c.colors;
+  const vertical = (...args) => makePart(H, [X, Z], ...args);
+  const arm = (...args) => makePart(H, [Z, Y], ...args);
+  const forward = (...args) => makePart(H, [X, Y], ...args);
+
+  const parts = [
+    vertical('Hips', k.legs, LIMB, [[0, 0.47, 0, 0.12, 0.09], [0, 0.54, 0, 0.15, 0.1]]),
+    // Vestido: cintura estrecha, busto, cadera marcada y falda en campana hasta arriba de la rodilla.
+    vertical('Hips', k.top, CLOTH, [[0, 0.605, 0, 0.112, 0.08], [0, 0.545, 0.002, 0.174, 0.12], [0, 0.45, 0.004, 0.218, 0.158], [0, 0.35, 0.006, 0.252, 0.192]]),
+    vertical('Spine', k.top, LIMB, [[0, 0.595, 0, 0.106, 0.077], [0, 0.68, 0.002, 0.12, 0.084]]),
+    vertical('Chest', k.top, LIMB, [[0, 0.675, 0.002, 0.122, 0.086], [0, 0.712, 0.013, 0.14, 0.108], [0, 0.748, 0.016, 0.15, 0.12], [0, 0.775, 0.006, 0.162, 0.1], [0, 0.795, 0, 0.17, 0.082]]),
+    // Escote y hombros descubiertos, que bajan en pendiente hacia el cuello.
+    vertical('Chest', k.skin, LIMB, [[0, 0.79, -0.002, 0.168, 0.076], [0, 0.812, -0.004, 0.13, 0.066], [0, 0.84, -0.004, 0.062, 0.05]]),
+    // Cuello más largo y fino.
+    vertical('Neck', k.skin, LIMB, [[0, 0.828, 0, 0.042, 0.045], [0, 0.886, 0.003, 0.038, 0.042]]),
+    // Cabeza más pequeña, rostro en V con mentón fino.
+    vertical('Head', k.skin, FACE, [
+      [0, 0.868, 0.03, 0.018, 0.024],
+      [0, 0.89, 0.014, 0.058, 0.07],
+      [0, 0.93, 0.004, 0.075, 0.09],
+      [0, 0.97, 0, 0.08, 0.096],
+      [0, 0.998, -0.003, 0.073, 0.088],
+      [0, 1.01, -0.004, 0.05, 0.064],
+    ]),
+    vertical('Head', k.skin, BOX, [[0, 0.914, 0.052, 0.01, 0.01], [0, 0.936, 0.05, 0.008, 0.003]]),
+    vertical('Head', k.lips, BOX, [[0, 0.894, 0.05, 0.02, 0.006], [0, 0.901, 0.051, 0.024, 0.006]]),
+    // Pelo largo: casquete con flequillo, melena que cae por la espalda y mechones enmarcando la cara.
+    vertical('Head', k.hair, LIMB, [[0, 0.945, -0.006, 0.094, 0.108], [0, 0.995, -0.005, 0.095, 0.108], [0, 1.026, -0.01, 0.07, 0.085]]),
+    vertical('Head', k.hair, LIMB, [[0, 0.958, 0.036, 0.086, 0.04], [0, 1.008, 0.028, 0.076, 0.05]]),
+    vertical('Head', k.hair, CLOTH, [[0, 1.0, -0.04, 0.096, 0.05], [0, 0.86, -0.056, 0.112, 0.05], [0, 0.72, -0.064, 0.122, 0.034]]),
   ];
-  for (let i = 0; i < 4; i++) {
-    const n = (i + 1) % 4;
-    quads.push([r0[i], r0[n], r1[n], r1[i]]);
+
+  for (const [, s] of SIDES) {
+    parts.push(
+      vertical('Head', k.eyes, BOX, [[0.018, 0.932, 0.05, 0.018, 0.006], [0.018, 0.941, 0.05, 0.02, 0.006]], s),
+      vertical('Head', k.hair, LIMB, [[0.043, 0.975, 0.008, 0.02, 0.05], [0.047, 0.9, 0.006, 0.024, 0.045], [0.048, 0.845, 0.004, 0.02, 0.034]], s),
+      // Brazos finos con manga corta.
+      arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.098, 0.803, 0, 0.054, 0.056], [0.145, 0.803, 0, 0.05, 0.051]], s),
+      arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.skin, LIMB, [[0.1, 0.805, 0, 0.051, 0.055], [0.19, 0.805, 0, 0.044, 0.044], [0.278, 0.805, 0, 0.036, 0.036]], s),
+      arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.skin, LIMB, [[0.272, 0.805, 0, 0.037, 0.037], [0.32, 0.805, 0, 0.039, 0.039], [0.428, 0.805, 0, 0.026, 0.026]], s),
+      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, 0.425, 0.78),
+      // Piernas largas y finas, tobillos delgados, zapato de punta con tacón.
+      vertical(`${s === 1 ? 'Left' : 'Right'}UpperLeg`, k.legs, LIMB, [[0.055, 0.5, 0, 0.078, 0.085], [0.056, 0.42, 0.004, 0.068, 0.075], [0.054, 0.272, 0, 0.045, 0.05]], s),
+      vertical(`${s === 1 ? 'Left' : 'Right'}LowerLeg`, k.legs, LIMB, [[0.054, 0.28, 0.002, 0.045, 0.05], [0.054, 0.2, -0.006, 0.046, 0.054], [0.054, 0.075, 0, 0.027, 0.031]], s),
+      forward(`${s === 1 ? 'Left' : 'Right'}Foot`, k.feet, LIMB, [[0.054, 0.046, -0.03, 0.034, 0.04], [0.054, 0.028, 0.05, 0.04, 0.03], [0.054, 0.012, 0.106, 0.022, 0.014]], s),
+      vertical(`${s === 1 ? 'Left' : 'Right'}Foot`, k.feet, BOX, [[0.054, 0.0, -0.028, 0.016, 0.018], [0.054, 0.032, -0.03, 0.022, 0.026]], s),
+    );
   }
-  const center = a.clone().add(b).multiplyScalar(0.5);
+  return parts;
+}
+
+// Palma, dedos juntos y pulgar hacia adelante (en pose T la palma mira hacia abajo). `size` escala la mano.
+function handParts(arm, bone, color, s, wrist, size) {
+  const n = (v) => v * size;
+  return [
+    arm(bone, color, BOX, [[wrist, 0.805, 0, n(0.042), n(0.02)], [wrist + n(0.05), 0.805, 0.002, n(0.048), n(0.022)]], s),
+    arm(bone, color, BOX, [[wrist + n(0.05), 0.805, 0.002, n(0.046), n(0.018)], [wrist + n(0.09), 0.805, 0, n(0.04), n(0.012)]], s),
+    arm(bone, color, BOX, [[wrist + n(0.01), 0.805, n(0.022), n(0.012), n(0.014)], [wrist + n(0.045), 0.805, n(0.038), n(0.01), n(0.011)]], s),
+  ];
+}
+
+const bodyParts = (c) => (c.build === 'ella' ? ellaParts(c) : elParts(c));
+
+function loftTriangles({ sections, wAxis, dAxis, shape }) {
+  const rings = sections.map(({ c, w, d }) => shape.map(([pu, pv]) => c.clone().addScaledVector(wAxis, (pu * w) / 2).addScaledVector(dAxis, (pv * d) / 2)));
   const triangles = [];
-  for (const [q0, q1, q2, q3] of quads) {
-    for (const tri of [
-      [q0, q1, q2],
-      [q0, q2, q3],
-    ]) {
-      const normal = tri[1].clone().sub(tri[0]).cross(tri[2].clone().sub(tri[0]));
-      const outward = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3).sub(center);
-      triangles.push(normal.dot(outward) < 0 ? [tri[0], tri[2], tri[1]] : tri);
+  // Cada triángulo se orienta hacia afuera respecto del eje de la pieza en ese tramo.
+  const push = (tri, inside) => {
+    const normal = tri[1].clone().sub(tri[0]).cross(tri[2].clone().sub(tri[0]));
+    const outward = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3).sub(inside);
+    triangles.push(normal.dot(outward) < 0 ? [tri[0], tri[2], tri[1]] : tri);
+  };
+  for (let r = 0; r < rings.length - 1; r++) {
+    const inside = sections[r].c.clone().add(sections[r + 1].c).multiplyScalar(0.5);
+    const [a, b] = [rings[r], rings[r + 1]];
+    for (let i = 0; i < shape.length; i++) {
+      const n = (i + 1) % shape.length;
+      push([a[i], a[n], b[n]], inside);
+      push([a[i], b[n], b[i]], inside);
     }
+  }
+  // Tapas: se orientan alejándose de la sección vecina.
+  const caps = [
+    [0, 1],
+    [rings.length - 1, rings.length - 2],
+  ];
+  for (const [end, neighbor] of caps) {
+    const ring = rings[end];
+    const inside = sections[neighbor].c;
+    for (let i = 1; i < ring.length - 1; i++) push([ring[0], ring[i], ring[i + 1]], inside);
   }
   return triangles;
 }
@@ -327,9 +434,9 @@ function buildCharacter(c) {
   const skinIndices = [];
   const skinWeights = [];
   const color = new THREE.Color();
-  for (const p of bodyParts(c, joints)) {
+  for (const p of bodyParts(c)) {
     color.set(p.color);
-    for (const tri of taperedBoxTriangles(p)) {
+    for (const tri of loftTriangles(p)) {
       for (const vertex of tri) {
         positions.push(vertex.x, vertex.y, vertex.z);
         colors.push(color.r, color.g, color.b);

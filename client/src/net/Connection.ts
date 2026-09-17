@@ -48,6 +48,8 @@ export class Connection {
   seat: Seat | null = null;
   connected: [boolean, boolean] = [false, false];
   room: string | null = null;
+  // Hasta la primera bienvenida no se sabe en qué fase está la sala.
+  welcomed = false;
   phase: RoomPhase = 'lobby';
   chat: ChatMessage[] = [];
   reports: [PeerReport | null, PeerReport | null] = [null, null];
@@ -193,6 +195,7 @@ export class Connection {
         break;
       case 'welcome':
         this.status = 'online';
+        this.welcomed = true;
         this.seat = message.seat;
         this.room = message.room;
         this.phase = message.phase;
