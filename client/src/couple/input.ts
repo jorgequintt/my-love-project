@@ -10,6 +10,8 @@ const KEYMAPS: [KeyMap, KeyMap] = [
 
 const CONTROL_CODES = new Set(KEYMAPS.flatMap((m) => [m.up, m.down, m.left, m.right, ...m.hand]));
 
+const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+
 export class InputState {
   touchTarget: 0 | 1 = 1;
   touchMove: Vec2 = { x: 0, z: 0 };
@@ -30,7 +32,8 @@ export class InputState {
 
   attach() {
     const down = (e: KeyboardEvent) => {
-      if (!CONTROL_CODES.has(e.code)) return;
+      // Escribiendo en el chat, las teclas son texto, no movimiento.
+      if (!CONTROL_CODES.has(e.code) || isTyping(e)) return;
       e.preventDefault();
       this.keys.add(e.code);
       const player = KEYMAPS.findIndex((m) => m.hand.includes(e.code));
@@ -41,7 +44,10 @@ export class InputState {
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', clear);
+    // Al empezar a escribir se sueltan las teclas que estuvieran apretadas, para que nadie siga caminando solo.
+    window.addEventListener('focusin', clear);
     return () => {
+      window.removeEventListener('focusin', clear);
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', clear);

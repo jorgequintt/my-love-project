@@ -8,7 +8,7 @@ export function HostExperienceSection({ net }: { net: Connection }) {
   useConnection(net);
   return (
     <Section title="Ella">
-      <PartnerStatus net={net} compact />
+      <PartnerStatus net={net} compact onDark />
     </Section>
   );
 }

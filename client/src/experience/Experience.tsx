@@ -9,8 +9,9 @@ import type { Connection } from '../net/Connection';
 import type { ModelUrls } from '../session/preload';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { HandButton, Joystick } from '../ui/TouchControls';
-import { COLORS, PALETTE, alpha } from '../ui/theme';
-import { BaseScene } from './BaseScene';
+import { COLORS } from '../ui/theme';
+import { GardenScene } from '../garden/GardenScene';
+import { ExperienceChat } from './ExperienceChat';
 
 export type ExperienceStats = { fps: number | null };
 
@@ -115,7 +116,7 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
   return (
     <>
       <Canvas dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
-        <BaseScene />
+        <GardenScene />
         <FpsProbe stats={stats} />
         <Suspense fallback={null}>
           <Couple
@@ -166,6 +167,7 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
         </DevPanel>
       )}
 
+      {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {onClose && <CloseButton onClose={onClose} />}
       {!danceActive && <Joystick input={input} />}
       <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
@@ -219,6 +221,8 @@ function FpsProbe({ stats }: { stats: ExperienceStats }) {
 }
 
 const CONFIRM_MS = 3000;
+// Fila de botones de arriba: Dev a la izquierda; chat y Cerrar a la derecha.
+const TOP_BAR = 'max(12px, env(safe-area-inset-top))';
 
 // Dos toques para cerrar: un toque accidental no debe sacar a los dos de la experiencia.
 function CloseButton({ onClose }: { onClose: () => void }) {
@@ -238,13 +242,15 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 
 const closeButton = (confirming: boolean): CSSProperties => ({
   position: 'fixed',
-  top: 'max(12px, env(safe-area-inset-top))',
-  right: 16,
+  top: TOP_BAR,
+  // A la izquierda del botón del chat.
+  right: 16 + 38 + 8,
   zIndex: 3,
+  height: 34,
   font: '600 13px system-ui, sans-serif',
   padding: '7px 12px',
   borderRadius: 8,
-  border: `1px solid ${alpha(PALETTE.cream, 0.5)}`,
-  background: confirming ? COLORS.accent : COLORS.overlay,
-  color: confirming ? COLORS.onAccent : COLORS.text,
+  border: `1px solid ${COLORS.overlayLine}`,
+  background: confirming ? COLORS.candle : COLORS.overlay,
+  color: confirming ? COLORS.onCandle : COLORS.overlayText,
 });

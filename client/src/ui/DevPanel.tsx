@@ -3,7 +3,7 @@ import { MAIN_ROOM, NET_PRESETS, type NetPreset, type RoomSummary } from '@share
 import type { Connection, ConnectionStatus } from '../net/Connection';
 import { serverHttpUrl } from '../net/server';
 import { useConnection } from '../net/useConnection';
-import { COLORS, PALETTE, alpha } from './theme';
+import { COLORS, ON_DARK, PALETTE, alpha } from './theme';
 
 const OPEN_KEY = 'devPanelOpen';
 const DEFAULT_ROOMS = [MAIN_ROOM, 'dev', 'prueba'];
@@ -148,8 +148,9 @@ export function Segmented<T extends string | number>({ options, value, onChange 
   );
 }
 
-const ACCENT = COLORS.accent;
-const TEXT = COLORS.text;
+// Panel oscuro sobre la escena: acento vela y texto claro.
+const ACCENT = COLORS.candle;
+const TEXT = ON_DARK.text;
 
 const toggleButton = (open: boolean): CSSProperties => ({
   position: 'fixed',
@@ -161,7 +162,7 @@ const toggleButton = (open: boolean): CSSProperties => ({
   borderRadius: 8,
   border: `1px dashed ${ACCENT}`,
   background: open ? ACCENT : COLORS.overlay,
-  color: open ? COLORS.onAccent : ACCENT,
+  color: open ? COLORS.onCandle : ACCENT,
 });
 
 const panel: CSSProperties = {
@@ -181,19 +182,19 @@ const panel: CSSProperties = {
   color: TEXT,
 };
 
-const section: CSSProperties = { borderTop: `1px solid ${COLORS.line}`, paddingTop: 8, marginTop: 8 };
+const section: CSSProperties = { borderTop: `1px solid ${ON_DARK.line}`, paddingTop: 8, marginTop: 8 };
 const sectionTitle: CSSProperties = { margin: '0 0 6px', font: '600 11px system-ui, sans-serif', letterSpacing: '0.08em', textTransform: 'uppercase', color: ACCENT };
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 32 };
 export const note: CSSProperties = { margin: '4px 0 0', fontSize: 12, opacity: 0.65 };
 const checkbox: CSSProperties = { width: 18, height: 18, accentColor: ACCENT };
-const segmented: CSSProperties = { display: 'flex', borderRadius: 8, overflow: 'hidden', border: `1px solid ${COLORS.muted}` };
+const segmented: CSSProperties = { display: 'flex', borderRadius: 8, overflow: 'hidden', border: `1px solid ${ON_DARK.muted}` };
 const textInput: CSSProperties = {
   width: 140,
   font: '13px system-ui, sans-serif',
   padding: '5px 8px',
   borderRadius: 6,
-  border: `1px solid ${COLORS.muted}`,
-  background: COLORS.surface,
+  border: `1px solid ${ON_DARK.muted}`,
+  background: alpha(PALETTE.pink, 0.08),
   color: TEXT,
 };
 
@@ -202,7 +203,7 @@ const segment = (active: boolean): CSSProperties => ({
   padding: '6px 10px',
   border: 'none',
   background: active ? TEXT : 'transparent',
-  color: active ? COLORS.onAccent : TEXT,
+  color: active ? COLORS.onCandle : TEXT,
 });
 
 export const actionButton = (active: boolean): CSSProperties => ({
@@ -212,5 +213,5 @@ export const actionButton = (active: boolean): CSSProperties => ({
   borderRadius: 8,
   border: `1px solid ${ACCENT}`,
   background: active ? ACCENT : 'transparent',
-  color: active ? COLORS.onAccent : ACCENT,
+  color: active ? COLORS.onCandle : ACCENT,
 });

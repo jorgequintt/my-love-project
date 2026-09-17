@@ -2,7 +2,7 @@ import { Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
 import { CharacterRig } from '../characters/CharacterRig';
-import { COLORS, PALETTE } from '../ui/theme';
+import { COLORS } from '../ui/theme';
 import { BaseScene } from './BaseScene';
 
 // Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
@@ -68,7 +68,7 @@ const chip = (active: boolean): CSSProperties => ({
   font: '600 14px system-ui, sans-serif',
   padding: '8px 14px',
   borderRadius: 20,
-  border: `1px solid ${COLORS.line}`,
-  background: active ? PALETTE.candle : COLORS.overlay,
-  color: active ? COLORS.onAccent : COLORS.text,
+  border: `1px solid ${COLORS.overlayLine}`,
+  background: active ? COLORS.candle : COLORS.overlay,
+  color: active ? COLORS.onCandle : COLORS.overlayText,
 });

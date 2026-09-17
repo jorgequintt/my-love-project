@@ -95,7 +95,7 @@ const dot = (on: boolean): CSSProperties => ({
   width: 8,
   height: 8,
   borderRadius: '50%',
-  background: on ? COLORS.ok : alpha(PALETTE.cream, 0.3),
+  background: on ? COLORS.ok : alpha(PALETTE.pink, 0.3),
 });
 const logout: CSSProperties = {
   position: 'absolute',

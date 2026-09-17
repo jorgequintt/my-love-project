@@ -1,14 +1,16 @@
 import type { CSSProperties } from 'react';
 
-// Paleta «Vela y vino»: una noche cálida, íntima. Toda la experiencia sale de estos colores.
+// Paleta «Crepúsculo»: el violeta y el rosa de la ilustración de Jorge a la hora en que cae la tarde,
+// con la vela como luz cálida y el vino de la paleta anterior. Todo sale de estos colores.
 export const PALETTE = {
-  night: '#171011', // fondo más profundo
-  sky: '#3b2328', // cielo, vino oscuro
-  ground: '#2a1b1e', // suelo
-  cream: '#f3e6d6', // texto y luz
-  muted: '#a8928a', // texto secundario
-  candle: '#e6b77e', // acento: luz de vela
-  wine: '#b5596a', // acento secundario
+  dusk: '#241a30', // fondo de la app, lo más oscuro
+  violet: '#45345c', // cielo alto (el violeta de la ilustración)
+  rose: '#d9a9c8', // horizonte (el rosa de la ilustración)
+  ground: '#33273f', // suelo
+  pink: '#f2dbe8', // texto
+  mauve: '#ab97b3', // texto secundario
+  candle: '#eab48f', // acento: luz de vela, entre durazno y rosa
+  wine: '#b5596a', // vestido de Ella
 };
 
 // `#rrggbb` con transparencia, para superficies y bordes derivados de la paleta.
@@ -18,22 +20,34 @@ export function alpha(hex: string, opacity: number) {
 }
 
 export const COLORS = {
-  night: PALETTE.night,
-  sky: PALETTE.sky,
-  text: PALETTE.cream,
-  muted: PALETTE.muted,
+  background: PALETTE.dusk,
+  text: PALETTE.pink,
+  muted: PALETTE.mauve,
   accent: PALETTE.candle,
-  wine: PALETTE.wine,
-  // Texto sobre el acento.
-  onAccent: PALETTE.night,
-  surface: alpha(PALETTE.cream, 0.06),
-  line: alpha(PALETTE.cream, 0.14),
-  // Fondos translúcidos sobre la escena 3D.
-  overlay: alpha(PALETTE.night, 0.55),
-  panel: alpha(PALETTE.night, 0.92),
-  ok: '#a9c79a',
+  onAccent: PALETTE.dusk,
+  candle: PALETTE.candle,
+  onCandle: PALETTE.dusk,
+  surface: alpha(PALETTE.pink, 0.06),
+  line: alpha(PALETTE.pink, 0.14),
+  // Controles sobre la escena y panel de desarrollo.
+  overlay: alpha(PALETTE.dusk, 0.55),
+  overlayText: PALETTE.pink,
+  overlayLine: alpha(PALETTE.pink, 0.45),
+  panel: alpha(PALETTE.dusk, 0.94),
+  ok: '#a6d6ae',
   warn: PALETTE.candle,
-  bad: '#e2786b',
+  bad: '#f19a9a',
+};
+
+// Colores sobre los paneles oscuros. Con una interfaz oscura coinciden con los de siempre;
+// se mantienen aparte para que una paleta clara no tenga que tocar el panel de desarrollo.
+export const ON_DARK = {
+  text: PALETTE.pink,
+  muted: alpha(PALETTE.pink, 0.6),
+  line: alpha(PALETTE.pink, 0.14),
+  ok: COLORS.ok,
+  warn: COLORS.warn,
+  bad: COLORS.bad,
 };
 
 export const SERIF = 'Georgia, "Times New Roman", serif';
@@ -47,7 +61,7 @@ export const screen: CSSProperties = {
   boxSizing: 'border-box',
   paddingTop: 'env(safe-area-inset-top)',
   paddingBottom: 'env(safe-area-inset-bottom)',
-  background: `linear-gradient(180deg, ${COLORS.sky} 0%, ${COLORS.night} 100%)`,
+  background: `linear-gradient(180deg, ${PALETTE.violet} 0%, ${PALETTE.dusk} 100%)`,
   color: COLORS.text,
   font: `15px ${SANS}`,
 };

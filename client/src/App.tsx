@@ -21,6 +21,9 @@ const OFFLINE = new URLSearchParams(location.search).has('offline');
 // ?modelos: visor de los personajes, para trabajar en ellos. Solo para desarrollo.
 const MODEL_VIEWER = new URLSearchParams(location.search).has('modelos');
 const ModelViewer = lazy(() => import('./experience/ModelViewer').then((module) => ({ default: module.ModelViewer })));
+// ?assets: galería de los assets del jardín. Solo para desarrollo.
+const ASSET_GALLERY = new URLSearchParams(location.search).has('assets');
+const AssetGallery = lazy(() => import('./garden/AssetGallery').then((module) => ({ default: module.AssetGallery })));
 
 function roomFromUrl() {
   return new URLSearchParams(location.search).get('room') ?? MAIN_ROOM;
@@ -47,6 +50,13 @@ export function App() {
     if (OFFLINE || session) void preloader.start();
   }, [preloader, session]);
 
+  if (ASSET_GALLERY) {
+    return (
+      <Suspense fallback={null}>
+        <AssetGallery />
+      </Suspense>
+    );
+  }
   if (MODEL_VIEWER) {
     return (
       <Suspense fallback={null}>

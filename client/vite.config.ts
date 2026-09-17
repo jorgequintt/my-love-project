@@ -14,6 +14,6 @@ export default defineConfig({
   },
   // Los módulos de three/examples se preempaquetan junto con three para no cargar dos copias.
   optimizeDeps: {
-    include: ['three', 'three/examples/jsm/utils/SkeletonUtils.js'],
+    include: ['three', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js'],
   },
 });

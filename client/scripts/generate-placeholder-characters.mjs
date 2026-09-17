@@ -59,15 +59,15 @@ const CHARACTERS = [
     dancerRole: 'lead',
     shoulderHalf: 0.115,
     hipHalf: 0.052,
-    // Paleta «Vela y vino»: piel cálida y pálida; él en vino apagado y oscuro, ella en vino claro.
+    // Paleta «Crepúsculo»: piel pálida; él en violeta ciruela, como las siluetas de la ilustración; ella de vino.
     colors: {
-      skin: 0xecd5c0,
-      top: 0x5a3338,
-      accent: 0x70434a,
-      legs: 0x241719,
-      feet: 0x140d0e,
-      hair: 0x1a1112,
-      eyes: 0x120c0d,
+      skin: 0xf0d6c8,
+      top: 0x4f3d68,
+      accent: 0x654f80,
+      legs: 0x2a2036,
+      feet: 0x1b1524,
+      hair: 0x1f1829,
+      eyes: 0x1a1424,
     },
   },
   {
@@ -83,11 +83,11 @@ const CHARACTERS = [
     colors: {
       skin: 0xf0d9c4,
       top: 0xb5596a,
-      legs: 0x3a2226,
-      feet: 0x1e1314,
-      hair: 0x2a1a17,
-      eyes: 0x120c0d,
-      lips: 0x93404f,
+      legs: 0x45345c,
+      feet: 0x2e2340,
+      hair: 0x2b2036,
+      eyes: 0x1a1424,
+      lips: 0x8a3550,
     },
   },
 ];

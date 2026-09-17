@@ -7,12 +7,13 @@ type Props = {
   seat: Seat | null;
   canSend: boolean;
   onSend: (text: string) => void;
-  onTyping: (typing: boolean) => void;
+  onTyping?: (typing: boolean) => void;
+  autoFocus?: boolean;
 };
 
 const time = (at: number) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
-export function Chat({ messages, seat, canSend, onSend, onTyping }: Props) {
+export function Chat({ messages, seat, canSend, onSend, onTyping, autoFocus }: Props) {
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
 
@@ -67,8 +68,9 @@ export function Chat({ messages, seat, canSend, onSend, onTyping }: Props) {
           maxLength={CHAT_MAX_LENGTH}
           placeholder={canSend ? 'Escribe un mensaje' : 'Conectando…'}
           enterKeyHint="send"
-          onFocus={() => onTyping(true)}
-          onBlur={() => onTyping(false)}
+          autoFocus={autoFocus}
+          onFocus={() => onTyping?.(true)}
+          onBlur={() => onTyping?.(false)}
         />
         {/* Sin esto, tocar Enviar quita el foco: el teclado se cierra y la pantalla salta antes del clic. */}
         <button
@@ -110,8 +112,8 @@ const bubble = (mine: boolean): CSSProperties => ({
   borderRadius: 16,
   borderBottomRightRadius: mine ? 4 : 16,
   borderBottomLeftRadius: mine ? 16 : 4,
-  background: mine ? alpha(PALETTE.candle, 0.9) : alpha(PALETTE.cream, 0.1),
-  color: mine ? COLORS.onAccent : COLORS.text,
+  background: mine ? alpha(PALETTE.candle, 0.92) : alpha(PALETTE.pink, 0.1),
+  color: mine ? COLORS.onCandle : COLORS.text,
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
   lineHeight: 1.35,

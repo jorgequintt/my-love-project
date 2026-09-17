@@ -82,7 +82,7 @@ const beatRing: CSSProperties = {
   position: 'absolute',
   inset: -6,
   borderRadius: '50%',
-  border: `2px solid ${COLORS.accent}`,
+  border: `2px solid ${COLORS.candle}`,
   opacity: 0,
   pointerEvents: 'none',
 };
@@ -102,7 +102,7 @@ const joystickBase: CSSProperties = {
   height: JOYSTICK_RADIUS * 2 + 32,
   borderRadius: '50%',
   background: COLORS.overlay,
-  border: `1px solid ${alpha(PALETTE.cream, 0.35)}`,
+  border: `1px solid ${COLORS.overlayLine}`,
   display: 'grid',
   placeItems: 'center',
 };
@@ -111,7 +111,7 @@ const joystickKnob: CSSProperties = {
   width: 52,
   height: 52,
   borderRadius: '50%',
-  background: alpha(PALETTE.cream, 0.85),
+  background: alpha(PALETTE.pink, 0.85),
   pointerEvents: 'none',
 };
 
@@ -124,7 +124,7 @@ const handButton = (pressed: boolean): CSSProperties => ({
   display: 'grid',
   placeItems: 'center',
   font: '600 16px system-ui, sans-serif',
-  color: pressed ? COLORS.onAccent : COLORS.text,
-  background: pressed ? COLORS.accent : COLORS.overlay,
-  border: `1px solid ${alpha(PALETTE.cream, 0.6)}`,
+  color: pressed ? COLORS.onCandle : COLORS.overlayText,
+  background: pressed ? COLORS.candle : COLORS.overlay,
+  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
 });

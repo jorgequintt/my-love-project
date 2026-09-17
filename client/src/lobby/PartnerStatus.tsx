@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import type { ClientReport } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { describeBrowser, describeDevice } from '../session/deviceInfo';
-import { COLORS } from '../ui/theme';
+import { COLORS, ON_DARK } from '../ui/theme';
 
 // Sin reporte en este tiempo, su página probablemente está congelada (app en segundo plano, pantalla bloqueada).
 const SILENT_AFTER_MS = 6000;
@@ -43,7 +43,8 @@ export function partnerReadiness(net: Connection) {
 }
 
 // Lo que Él ve del teléfono de ella: conexión, descarga, audio y el aparato en sí.
-export function PartnerStatus({ net, compact = false }: { net: Connection; compact?: boolean }) {
+// onDark: dentro del panel de desarrollo, que es oscuro.
+export function PartnerStatus({ net, compact = false, onDark = false }: { net: Connection; compact?: boolean; onDark?: boolean }) {
   const now = useNow();
   const partner = net.partner;
   if (partner === null) return null;
@@ -53,7 +54,7 @@ export function PartnerStatus({ net, compact = false }: { net: Connection; compa
   const lines: Line[] = [['Conexión', connected ? 'conectada' : 'desconectada', connected ? 'ok' : 'bad']];
   if (!stored) {
     lines.push(['Reporte', 'todavía no ha entrado', 'plain']);
-    return <StatusLines lines={lines} />;
+    return <StatusLines lines={lines} onDark={onDark} />;
   }
 
   const { report } = stored;
@@ -81,16 +82,17 @@ export function PartnerStatus({ net, compact = false }: { net: Connection; compa
     if (d.cores || d.memoryGb) lines.push(['Hardware', [d.cores && `${d.cores} núcleos`, d.memoryGb && `${d.memoryGb} GB`].filter(Boolean).join(' · '), 'plain']);
     if (d.network) lines.push(['Red', d.network, 'plain']);
   }
-  return <StatusLines lines={lines} />;
+  return <StatusLines lines={lines} onDark={onDark} />;
 }
 
-function StatusLines({ lines }: { lines: Line[] }) {
+function StatusLines({ lines, onDark }: { lines: Line[]; onDark: boolean }) {
+  const colors = onDark ? ON_DARK : COLORS;
   return (
     <dl style={list}>
       {lines.map(([label, value, tone]) => (
         <div key={label} style={row}>
-          <dt style={term}>{label}</dt>
-          <dd style={{ ...definition, color: tone === 'plain' ? COLORS.text : COLORS[tone] }}>{value}</dd>
+          <dt style={{ ...term, color: colors.muted }}>{label}</dt>
+          <dd style={{ ...definition, color: tone === 'plain' ? colors.text : colors[tone] }}>{value}</dd>
         </div>
       ))}
     </dl>
@@ -99,5 +101,5 @@ function StatusLines({ lines }: { lines: Line[] }) {
 
 const list: CSSProperties = { margin: 0, display: 'grid', gap: 3, fontSize: 13 };
 const row: CSSProperties = { display: 'flex', gap: 10 };
-const term: CSSProperties = { flex: '0 0 76px', color: COLORS.muted };
+const term: CSSProperties = { flex: '0 0 76px' };
 const definition: CSSProperties = { margin: 0, flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' };

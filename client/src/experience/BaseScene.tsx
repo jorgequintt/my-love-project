@@ -1,22 +1,70 @@
 import { useMemo } from 'react';
-import { PolarGridHelper } from 'three';
+import { BackSide, Color, PolarGridHelper, ShaderMaterial } from 'three';
 import { BASE_MAP } from '@shared/maps.ts';
 import { PALETTE } from '../ui/theme';
 
-// Grilla apenas más clara que el suelo, con un tinte de vino; luz cálida de vela.
-const GRID_MAJOR = '#5e3a40';
-const GRID_MINOR = '#462c31';
+// Rejilla apenas más clara que el suelo, para percibir el avance al caminar.
+const GRID_MAJOR = '#51405f';
+const GRID_MINOR = '#44354f';
+const SKY_RADIUS = 300;
 
-// Mapa básico: una explanada circular bajo un cielo de noche color vino. La rejilla deja ver el avance al caminar.
+// Cielo de crepúsculo: violeta arriba, rosa en el horizonte con un resplandor de vela justo encima.
+// La niebla tiene el mismo rosa, así el suelo lejano se funde con el horizonte.
+function createSkyMaterial() {
+  return new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    uniforms: {
+      top: { value: new Color(PALETTE.violet) },
+      horizon: { value: new Color(PALETTE.rose) },
+      glow: { value: new Color(PALETTE.candle) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 top;
+      uniform vec3 horizon;
+      uniform vec3 glow;
+      varying vec3 vWorld;
+      void main() {
+        float y = normalize(vWorld - cameraPosition).y;
+        vec3 color = mix(horizon, top, smoothstep(0.0, 0.45, y));
+        color = mix(color, glow, 0.28 * (1.0 - smoothstep(0.0, 0.12, abs(y - 0.02))));
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  });
+}
+
+// Cielo, niebla y luces del crepúsculo: comunes a la experiencia y a los visores.
+export function SkyAndLights({ fogNear = 25, fogFar = 110 }: { fogNear?: number; fogFar?: number }) {
+  const sky = useMemo(createSkyMaterial, []);
+  return (
+    <>
+      <color attach="background" args={[PALETTE.rose]} />
+      <fog attach="fog" args={[PALETTE.rose, fogNear, fogFar]} />
+      <mesh material={sky} renderOrder={-1} frustumCulled={false}>
+        <sphereGeometry args={[SKY_RADIUS, 32, 16]} />
+      </mesh>
+      <hemisphereLight args={['#f2c9dc', PALETTE.ground, 1.4]} />
+      <directionalLight position={[6, 10, 4]} intensity={1.6} color="#f3c29a" />
+    </>
+  );
+}
+
+// Explanada lisa con rejilla, para los visores de modelos.
 export function BaseScene() {
   const grid = useMemo(() => new PolarGridHelper(BASE_MAP.radius, 16, 8, 96, GRID_MAJOR, GRID_MINOR), []);
 
   return (
     <>
-      <color attach="background" args={[PALETTE.sky]} />
-      <fog attach="fog" args={[PALETTE.sky, 25, 110]} />
-      <hemisphereLight args={['#f0cdb4', PALETTE.ground, 1.4]} />
-      <directionalLight position={[6, 10, 4]} intensity={1.6} color="#f6d6aa" />
+      <SkyAndLights />
       <mesh rotation-x={-Math.PI / 2}>
         <circleGeometry args={[BASE_MAP.radius + 60, 96]} />
         <meshLambertMaterial color={PALETTE.ground} />
