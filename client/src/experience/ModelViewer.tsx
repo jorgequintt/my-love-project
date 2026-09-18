@@ -39,7 +39,7 @@ function Characters({ pose }: { pose: Pose }) {
 
 // ?modelos=el o ?modelos=ella acerca la cámara a la cara de cada uno.
 const FOCUS = new URLSearchParams(location.search).get('modelos');
-const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.58 } : FOCUS === 'ella' ? { x: 0.45, y: 1.45 } : null;
+const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.67 } : FOCUS === 'ella' ? { x: 0.45, y: 1.52 } : null;
 
 export function ModelViewer() {
   const [pose, setPose] = useState<Pose>('quietos');
