@@ -1,0 +1,65 @@
+import type { AssetType } from './types.ts';
+
+export type AssetCategory = 'Árboles' | 'Arbustos y setos' | 'Flores y pasto' | 'Agua' | 'Estructuras' | 'Luces y detalles';
+
+export type CatalogEntry = {
+  label: string;
+  category: AssetCategory;
+  // Radio del obstáculo para caminar, por unidad de escala. null: se atraviesa (pasto, flores).
+  collide: number | null;
+  // Tamaño con que se colocan: se elige al azar entre estos valores.
+  scale: [number, number];
+  // Separación típica al pintar con el pincel, en metros.
+  spacing: number;
+};
+
+export const VARIANTS = 3;
+
+export const CATALOG: Record<AssetType, CatalogEntry> = {
+  'tree-round': { label: 'Árbol', category: 'Árboles', collide: 0.3, scale: [0.85, 1.25], spacing: 4 },
+  'tree-pine': { label: 'Pino', category: 'Árboles', collide: 0.3, scale: [0.85, 1.3], spacing: 3.5 },
+  'tree-blossom': { label: 'Árbol en flor', category: 'Árboles', collide: 0.3, scale: [0.85, 1.3], spacing: 4 },
+  bush: { label: 'Arbusto', category: 'Arbustos y setos', collide: 0.55, scale: [0.7, 1.3], spacing: 1.6 },
+  'bush-flowering': { label: 'Arbusto con flores', category: 'Arbustos y setos', collide: 0.55, scale: [0.7, 1.3], spacing: 1.6 },
+  rock: { label: 'Roca', category: 'Arbustos y setos', collide: 0.5, scale: [0.25, 0.8], spacing: 1.2 },
+  grass: { label: 'Pasto', category: 'Flores y pasto', collide: null, scale: [0.55, 1.05], spacing: 0.35 },
+  'flower-rose': { label: 'Flor rosa', category: 'Flores y pasto', collide: null, scale: [0.8, 1.25], spacing: 0.3 },
+  'flower-candle': { label: 'Flor vela', category: 'Flores y pasto', collide: null, scale: [0.8, 1.25], spacing: 0.3 },
+  'flower-pink': { label: 'Flor pálida', category: 'Flores y pasto', collide: null, scale: [0.8, 1.25], spacing: 0.3 },
+  'flower-lavender': { label: 'Flor lavanda', category: 'Flores y pasto', collide: null, scale: [0.8, 1.25], spacing: 0.3 },
+  'flower-wine': { label: 'Flor vino', category: 'Flores y pasto', collide: null, scale: [0.8, 1.25], spacing: 0.3 },
+  reeds: { label: 'Juncos', category: 'Agua', collide: null, scale: [0.7, 1.2], spacing: 0.4 },
+  lily: { label: 'Nenúfar', category: 'Agua', collide: null, scale: [0.7, 1.2], spacing: 0.8 },
+  bench: { label: 'Banco', category: 'Estructuras', collide: 0.75, scale: [1, 1], spacing: 2 },
+  lantern: { label: 'Farolito', category: 'Luces y detalles', collide: 0.12, scale: [1, 1], spacing: 2 },
+
+  // Repertorio de parque.
+  willow: { label: 'Sauce', category: 'Árboles', collide: 0.35, scale: [0.85, 1.3], spacing: 5 },
+  cypress: { label: 'Ciprés', category: 'Árboles', collide: 0.22, scale: [0.8, 1.4], spacing: 2.2 },
+  topiary: { label: 'Arbusto recortado', category: 'Arbustos y setos', collide: 0.5, scale: [0.7, 1.4], spacing: 1.6 },
+  lavender: { label: 'Lavanda', category: 'Flores y pasto', collide: null, scale: [0.8, 1.3], spacing: 0.4 },
+  rosebush: { label: 'Rosal', category: 'Arbustos y setos', collide: 0.45, scale: [0.7, 1.3], spacing: 1.4 },
+  fern: { label: 'Helecho', category: 'Flores y pasto', collide: null, scale: [0.7, 1.4], spacing: 0.6 },
+  hedge: { label: 'Seto (2 m)', category: 'Arbustos y setos', collide: 1.05, scale: [0.8, 1.2], spacing: 2 },
+  'hedge-arch': { label: 'Arco de seto', category: 'Arbustos y setos', collide: 1.4, scale: [0.9, 1.2], spacing: 3 },
+  fountain: { label: 'Fuente', category: 'Estructuras', collide: 1.8, scale: [0.8, 1.2], spacing: 5 },
+  gazebo: { label: 'Kiosco', category: 'Estructuras', collide: 2.7, scale: [0.9, 1.2], spacing: 8 },
+  pergola: { label: 'Pérgola con enredadera', category: 'Estructuras', collide: 1.25, scale: [0.9, 1.3], spacing: 3.5 },
+  'picnic-table': { label: 'Mesa de picnic', category: 'Estructuras', collide: 1, scale: [0.9, 1.1], spacing: 3 },
+  swing: { label: 'Columpio', category: 'Estructuras', collide: 1.1, scale: [0.9, 1.2], spacing: 4 },
+  fence: { label: 'Valla (2 m)', category: 'Estructuras', collide: 1, scale: [0.9, 1.1], spacing: 2 },
+  pier: { label: 'Muelle', category: 'Agua', collide: null, scale: [0.9, 1.2], spacing: 4 },
+  rowboat: { label: 'Bote', category: 'Agua', collide: 1.1, scale: [0.9, 1.1], spacing: 4 },
+  'stepping-stone': { label: 'Piedra de paso', category: 'Agua', collide: null, scale: [0.7, 1.3], spacing: 0.8 },
+  pedestal: { label: 'Pedestal', category: 'Estructuras', collide: 0.5, scale: [0.8, 1.3], spacing: 3 },
+  birdbath: { label: 'Pila de pájaros', category: 'Estructuras', collide: 0.45, scale: [0.9, 1.2], spacing: 2.5 },
+  'picnic-blanket': { label: 'Manta de picnic', category: 'Luces y detalles', collide: null, scale: [0.9, 1.2], spacing: 3 },
+  'paper-lantern': { label: 'Farol de papel', category: 'Luces y detalles', collide: 0.1, scale: [0.8, 1.3], spacing: 2 },
+  'string-lights': { label: 'Guirnalda de luces', category: 'Luces y detalles', collide: null, scale: [0.9, 1.3], spacing: 4 },
+  candles: { label: 'Velas', category: 'Luces y detalles', collide: null, scale: [0.8, 1.4], spacing: 0.6 },
+};
+
+export const ASSET_TYPES = Object.keys(CATALOG) as AssetType[];
+
+// Nenúfares flotan sobre el agua.
+export const ASSET_ELEVATION: Partial<Record<AssetType, number>> = { lily: 0.02, 'stepping-stone': 0.02 };

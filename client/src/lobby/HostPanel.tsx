@@ -35,7 +35,10 @@ export function HostPanel({ net }: { net: Connection }) {
           <PartnerStatus net={net} />
         </div>
       )}
-      <button style={{ ...primaryButton(online), width: '100%', marginTop: 10 }} disabled={!online} onClick={() => net.send({ type: 'launch' })}>
+      <a style={{ ...linkButton, marginTop: 10 }} href="?editor" target="_blank" rel="noreferrer">
+        Abrir el editor del jardín
+      </a>
+      <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch' })}>
         {allReady ? 'Lanzar experiencia' : readiness.connected ? 'Lanzar aunque no esté lista' : 'Lanzar sin ella'}
       </button>
     </section>
@@ -55,6 +58,16 @@ const header: CSSProperties = {
   color: COLORS.accent,
   font: `600 13px ${SANS}`,
   textAlign: 'left',
+};
+const linkButton: CSSProperties = {
+  display: 'block',
+  textAlign: 'center',
+  font: `600 13px ${SANS}`,
+  padding: '8px 12px',
+  borderRadius: 10,
+  border: `1px solid ${COLORS.line}`,
+  color: COLORS.text,
+  textDecoration: 'none',
 };
 const checkList: CSSProperties = { display: 'flex', gap: 10, fontWeight: 400, fontSize: 12 };
 const body: CSSProperties = { marginTop: 10 };

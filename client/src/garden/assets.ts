@@ -50,6 +50,12 @@ export const GARDEN_COLORS = {
   cattail: '#5a3e3a',
   lily: '#3e5849',
   water: '#3b3053',
+  stone: '#6b6274',
+  stoneDark: '#4c4556',
+  vine: '#3f5341',
+  paper: '#f6e3ea',
+  cloth: '#8e4258',
+  clothLight: '#c98aa2',
 };
 
 export const FLOWER_HEX: Record<FlowerColor, string> = {
@@ -70,7 +76,7 @@ type PieceOptions = {
 };
 
 // Deja la geometría sin índices y con color por cara: cada triángulo, su propio tono.
-function piece(geometry: BufferGeometry, color: ColorRepresentation, random: Random, { jitter = 0, vary = 0.06 }: PieceOptions = {}) {
+export function piece(geometry: BufferGeometry, color: ColorRepresentation, random: Random, { jitter = 0, vary = 0.06 }: PieceOptions = {}) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   flat.deleteAttribute('uv');
   flat.deleteAttribute('normal');
@@ -100,11 +106,11 @@ function piece(geometry: BufferGeometry, color: ColorRepresentation, random: Ran
   return flat;
 }
 
-const place = (geometry: BufferGeometry, x: number, y: number, z: number, rotation = new Quaternion(), scale = new Vector3(1, 1, 1)) =>
+export const place = (geometry: BufferGeometry, x: number, y: number, z: number, rotation = new Quaternion(), scale = new Vector3(1, 1, 1)) =>
   geometry.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), rotation, scale));
 
 // Une las piezas y calcula normales planas (una por cara, porque no hay vértices compartidos).
-function bake(pieces: BufferGeometry[]) {
+export function bake(pieces: BufferGeometry[]) {
   const merged = mergeGeometries(pieces);
   merged.computeVertexNormals();
   merged.computeBoundingSphere();
@@ -112,7 +118,7 @@ function bake(pieces: BufferGeometry[]) {
 }
 
 // Hoja de pasto o junco: un triángulo del color de la base a una punta más clara, un poco inclinado hacia afuera.
-function blade(random: Random, height: number, width: number, angle: number, lean: number, base: string, tip: string) {
+export function blade(random: Random, height: number, width: number, angle: number, lean: number, base: string, tip: string) {
   const out = new Vector3(Math.cos(angle), 0, Math.sin(angle));
   const side = new Vector3(-out.z, 0, out.x).multiplyScalar(width / 2);
   const top = out.clone().multiplyScalar(lean * height).setY(height);
@@ -124,8 +130,8 @@ function blade(random: Random, height: number, width: number, angle: number, lea
   return geometry;
 }
 
-const tilt = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle);
-const around = (random: Random) => random() * Math.PI * 2;
+export const tilt = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle);
+export const around = (random: Random) => random() * Math.PI * 2;
 
 export function roundTree(random: Random) {
   const pieces = [

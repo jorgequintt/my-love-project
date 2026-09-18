@@ -28,7 +28,8 @@ import {
   type Side,
 } from '@shared/simulation.ts';
 import type { SongPlayer } from './SongPlayer';
-import { BASE_MAP } from '@shared/maps.ts';
+import type { WorldDoc } from '@shared/world/types.ts';
+import { spawnOf, worldCollision } from '@shared/world/world.ts';
 import { IDLE_INPUT } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
@@ -71,6 +72,9 @@ type Props = {
   danceActive: boolean;
   // Direcciones de los modelos ya descargados en la sala de espera.
   models: { el: string; ella: string };
+  world: WorldDoc;
+  // Cada cuadro, después de mover a la pareja: para detectar zonas sin servidor.
+  onFrame?: (state: CoupleState) => void;
   net: Connection | null;
   // Aquí se engancharán las últimas palabras.
   onDanceFinished?: () => void;
@@ -78,16 +82,16 @@ type Props = {
   beatRingRef: RefObject<HTMLDivElement | null>;
 };
 
-export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, beatRingRef }: Props) {
+export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, beatRingRef, world: doc, onFrame }: Props) {
   const el = useGLTF(models.el);
   const ella = useGLTF(models.ella);
   const rigs = useMemo<Rigs>(() => [new CharacterRig(el), new CharacterRig(ella)], [el, ella]);
   const params = useMemo(() => [rigs[0].bodyParams(WALK_SPEED), rigs[1].bodyParams(WALK_SPEED)] as const, [rigs]);
   const state = useMemo(() => {
-    const spawn = BASE_MAP.spawn();
+    const spawn = spawnOf(doc);
     return createCouple(spawn.leader, spawn.follower, spawn.yaw);
-  }, []);
-  const world = useMemo(() => BASE_MAP.world(), []);
+  }, [doc]);
+  const world = useMemo(() => worldCollision(doc), [doc]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
   // Un snapshot de una visita anterior a la experiencia no dice nada de dónde están ahora: se ignora.
@@ -190,6 +194,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
+    onFrame?.(state);
 
     // Sin noticias del otro: se vuelve fantasma y el mundo pierde color.
     // Antes del primer snapshot todavía no hay noticias que perder; solo cuenta si el otro está desconectado.

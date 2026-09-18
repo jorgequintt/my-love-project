@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
 import { createDance, dancePhase, expirePulses, formationAt, partnerPoses, PLACEHOLDER_SONG, registerPress, type DanceState } from '../../shared/src/dance.ts';
-import { BASE_MAP } from '../../shared/src/maps.ts';
+import type { WorldDoc } from '../../shared/src/world/types.ts';
+import { spawnOf, worldCollision, ZoneTracker } from '../../shared/src/world/world.ts';
+import { getWorld } from './worldStore.ts';
 import {
   CHAT_MAX_LENGTH,
   DANCE_LEAD_MS,
@@ -10,6 +12,7 @@ import {
   PRESS_ARRIVAL_GRACE_S,
   SNAPSHOT_EVERY_TICKS,
   TICK_RATE,
+  ZONE_LEAD_MS,
   type BodySnapshot,
   type ChatMessage,
   type ClientMessage,
@@ -67,7 +70,9 @@ export class Room {
   private readonly seats: [Client | null, Client | null] = [null, null];
   private readonly inputs: [BodyInput, BodyInput] = [IDLE_INPUT, IDLE_INPUT];
   private params: [BodyParams, BodyParams] = DEFAULT_BODY_PARAMS;
-  private readonly world: World = BASE_MAP.world();
+  private doc: WorldDoc = getWorld();
+  private world: World = worldCollision(this.doc);
+  private readonly zones = new ZoneTracker();
   private state: CoupleState;
   private phase: RoomPhase = 'lobby';
   private readonly chat: ChatMessage[];
@@ -113,6 +118,7 @@ export class Room {
       reports: ([0, 1] as const).flatMap((s) => this.reportMessage(s) ?? []),
       dance: this.dance?.message ?? null,
       successes: this.dance ? [...this.dance.state.successes] : [],
+      worldRevision: this.doc.revision,
     });
     this.broadcastPresence();
   }
@@ -176,6 +182,24 @@ export class Room {
     }
   }
 
+  // Jorge guardó cambios en el editor. En plena experiencia se aplican en el próximo lanzamiento,
+  // para que el mundo no cambie bajo sus pies.
+  setWorld(doc: WorldDoc) {
+    this.pendingWorld = doc;
+    if (this.phase === 'lobby') this.applyPendingWorld();
+    this.broadcast({ type: 'worldChanged', revision: doc.revision });
+  }
+
+  private pendingWorld: WorldDoc | null = null;
+
+  private applyPendingWorld() {
+    if (!this.pendingWorld) return;
+    this.doc = this.pendingWorld;
+    this.world = worldCollision(this.doc);
+    this.pendingWorld = null;
+    this.state = this.spawn();
+  }
+
   dispose() {
     clearInterval(this.timer);
   }
@@ -183,7 +207,9 @@ export class Room {
   private setPhase(phase: RoomPhase) {
     if (phase === this.phase) return;
     this.phase = phase;
-    // Cada lanzamiento empieza desde el principio.
+    // Cada lanzamiento empieza desde el principio, con el mundo más reciente.
+    this.applyPendingWorld();
+    this.zones.reset();
     this.dance = null;
     this.state = this.spawn();
     this.inputs[0] = this.inputs[1] = IDLE_INPUT;
@@ -219,7 +245,7 @@ export class Room {
   }
 
   private spawn() {
-    const spawn = BASE_MAP.spawn();
+    const spawn = spawnOf(this.doc);
     return createCouple(spawn.leader, spawn.follower, spawn.yaw);
   }
 
@@ -230,6 +256,10 @@ export class Room {
       this.announcePulses();
     } else {
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world);
+      for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
+        this.broadcast({ type: 'zone', zoneId: zone.id, startsAt: performance.now() + ZONE_LEAD_MS });
+        console.log(`[sala ${this.id}] zona «${zone.name}»`);
+      }
     }
 
     this.tick++;

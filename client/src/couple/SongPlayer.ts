@@ -35,6 +35,11 @@ export class SongPlayer {
     if (this.context.state !== 'running') void this.context.resume();
   }
 
+  // El mismo contexto de audio sirve para los sonidos de los eventos: ya está desbloqueado.
+  get audioContext() {
+    return this.context;
+  }
+
   get audioState() {
     return this.context ? (this.context.state as 'suspended' | 'running' | 'closed' | 'interrupted') : 'locked';
   }

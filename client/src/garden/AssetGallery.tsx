@@ -1,90 +1,76 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
-import { Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, type BufferGeometry } from 'three';
-import { createRandom } from '@shared/random.ts';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
+import { ASSET_TYPES, CATALOG, VARIANTS } from '@shared/world/catalog.ts';
+import { DEFAULT_ATMOSPHERE } from '@shared/world/world.ts';
 import { SkyAndLights } from '../experience/BaseScene';
 import { COLORS, PALETTE } from '../ui/theme';
-import { bench, blossomTree, bush, flower, grassTuft, lanternLight, lanternPost, lilyPad, pineTree, reeds, rock, roundTree } from './assets';
+import { LiveAtmosphere } from '../world/atmosphere';
+import { assetGeometry, BUILDERS } from '../world/builders';
 
-// Galería de desarrollo (?assets): cada asset del jardín en fila, con sus variantes, para revisarlos de cerca.
-type Entry = { label: string; build: () => BufferGeometry[]; thin?: boolean; glow?: () => BufferGeometry };
+// Galería de desarrollo (?assets): todo el repertorio, con sus tres variantes, para revisarlo de cerca.
+const COLUMNS = 4;
+const SPACING = 7.5;
 
 export function AssetGallery() {
   const { group, labels } = useMemo(buildGallery, []);
+  const atmosphere = useMemo(() => new LiveAtmosphere({ ...DEFAULT_ATMOSPHERE, fogNear: 70, fogFar: 220 }), []);
   useEffect(
     () => () =>
       group.traverse((object) => {
-        (object as Mesh).geometry?.dispose();
+        // Las geometrías de los assets se comparten con la escena; solo se liberan las de las luces.
+        if (object instanceof Mesh && object.userData.own) object.geometry.dispose();
       }),
     [group],
   );
 
   return (
     <>
-      <Canvas dpr={[1, 2]} camera={{ fov: 40, position: [0, 15, 26] }}>
-        <SkyAndLights fogNear={40} fogFar={120} />
+      <Canvas dpr={[1, 2]} camera={{ fov: 42, position: [0, 24, 34] }}>
+        <SkyAndLights atmosphere={atmosphere} />
         <mesh rotation-x={-Math.PI / 2}>
-          <circleGeometry args={[70, 48]} />
+          <circleGeometry args={[140, 48]} />
           <meshLambertMaterial color="#364040" />
         </mesh>
         <primitive object={group} />
         {labels.map(({ label, x, z }) => (
-          <Html key={label} position={[x, 0, z + 1.6]} center style={labelStyle}>
+          <Html key={label} position={[x, 0.1, z + 2.9]} center style={labelStyle}>
             {label}
           </Html>
         ))}
-        <OrbitControls target={[0, 1, -13]} maxPolarAngle={Math.PI / 2 - 0.05} />
+        <OrbitControls target={[0, 1, -20]} maxPolarAngle={Math.PI / 2 - 0.05} maxDistance={160} />
       </Canvas>
-      <p style={hint}>Arrastra para girar · pellizca o rueda para acercar</p>
+      <p style={hint}>Arrastra para girar · rueda para acercar</p>
     </>
   );
 }
 
 function buildGallery() {
-  const random = createRandom('galeria');
-  const three = (make: (r: typeof random) => BufferGeometry) => () => [make(random), make(random), make(random)];
-  const entries: Entry[] = [
-    { label: 'Árbol', build: three(roundTree) },
-    { label: 'Pino', build: three(pineTree) },
-    { label: 'Árbol en flor', build: three(blossomTree) },
-    { label: 'Arbusto', build: three((r) => bush(r, false)) },
-    { label: 'Arbusto con flores', build: three((r) => bush(r, true)) },
-    { label: 'Rocas', build: three(rock) },
-    { label: 'Pasto', build: three(grassTuft), thin: true },
-    { label: 'Juncos', build: three(reeds), thin: true },
-    { label: 'Flores', build: () => (['rose', 'candle', 'pink', 'lavender', 'wine'] as const).map((c) => flower(random, c)), thin: true },
-    { label: 'Nenúfares', build: () => [lilyPad(random, false), lilyPad(random, true)], thin: true },
-    { label: 'Banco', build: () => [bench(random)] },
-    { label: 'Farolito', build: () => [lanternPost(random)], glow: lanternLight },
-  ];
-
   const solid = new MeshLambertMaterial({ vertexColors: true });
   const thin = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
   const glow = new MeshBasicMaterial({ color: PALETTE.candle });
   const group = new Group();
   const labels: { label: string; x: number; z: number }[] = [];
-  const columns = 3;
-  entries.forEach((entry, index) => {
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    const cx = (column - (columns - 1) / 2) * 9;
-    const cz = -row * 9;
-    const geometries = entry.build();
-    const small = !['Árbol', 'Pino', 'Árbol en flor'].includes(entry.label);
-    const spacing = small ? 1.1 : 2.6;
-    geometries.forEach((geometry, i) => {
-      const mesh = new Mesh(geometry, entry.thin ? thin : solid);
-      mesh.position.set(cx + (i - (geometries.length - 1) / 2) * spacing * (geometries.length > 3 ? 0.55 : 1), 0, cz);
-      if (small) mesh.scale.setScalar(entry.label === 'Banco' || entry.label === 'Farolito' ? 1 : 2);
+
+  ASSET_TYPES.forEach((type, index) => {
+    const column = index % COLUMNS;
+    const row = Math.floor(index / COLUMNS);
+    const cx = (column - (COLUMNS - 1) / 2) * SPACING;
+    const cz = -row * SPACING;
+    for (let variant = 0; variant < VARIANTS; variant++) {
+      const mesh = new Mesh(assetGeometry(type, variant), BUILDERS[type].thin ? thin : solid);
+      mesh.position.set(cx + (variant - 1) * 2, 0, cz);
       group.add(mesh);
-      if (entry.glow) {
-        const light = new Mesh(entry.glow(), glow);
+      const glowPart = BUILDERS[type].glow;
+      if (glowPart) {
+        const light = new Mesh(glowPart(), glow);
+        light.userData.own = true;
         light.position.copy(mesh.position);
         group.add(light);
       }
-    });
-    labels.push({ label: entry.label, x: cx, z: cz });
+    }
+    labels.push({ label: CATALOG[type].label, x: cx, z: cz });
   });
   return { group, labels };
 }

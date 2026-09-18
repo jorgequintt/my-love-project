@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { MAIN_ROOM, ROLE_SEAT, SERVER_PORT, type ClientMessage, type LoginResponse, type RoomSummary } from '../../shared/src/protocol.ts';
 import { hasPasswords, login, verifyToken } from './auth.ts';
+import { getWorld, MEDIA_MAX_BYTES, onWorldChange, readMedia, saveMedia, saveWorld } from './worldStore.ts';
 import { Client, Room } from './Room.ts';
 
 // Una sala vacía se conserva un rato: si los dos recargan a la vez, no pierden dónde estaban.
@@ -55,20 +57,70 @@ function handle(client: Client, message: ClientMessage) {
 }
 
 // El cliente se sirve desde otro puerto: otro origen.
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET, POST' };
-
-const json = (response: ServerResponse, body: unknown, status = 200) => {
-  response.writeHead(status, { 'content-type': 'application/json', ...CORS });
-  response.end(JSON.stringify(body));
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'content-type, authorization, x-filename, x-base-revision',
+  'access-control-allow-methods': 'GET, POST, PUT',
 };
 
-async function readBody(request: IncomingMessage, limit = 4096) {
-  let body = '';
-  for await (const chunk of request) {
-    body += chunk;
-    if (body.length > limit) throw new Error('cuerpo demasiado grande');
+// Respuestas grandes (el mundo) viajan comprimidas: pesan cuatro veces menos por la red de Cuba.
+const json = (response: ServerResponse, body: unknown, status = 200, request?: IncomingMessage) => {
+  const text = JSON.stringify(body);
+  if (request && text.length > 2048 && String(request.headers['accept-encoding'] ?? '').includes('gzip')) {
+    response.writeHead(status, { 'content-type': 'application/json', 'content-encoding': 'gzip', vary: 'accept-encoding', ...CORS });
+    return response.end(gzipSync(text));
   }
-  return body;
+  response.writeHead(status, { 'content-type': 'application/json', ...CORS });
+  response.end(text);
+};
+
+async function readBytes(request: IncomingMessage, limit: number) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > limit) throw new Error('cuerpo demasiado grande');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+const readBody = async (request: IncomingMessage, limit = 4096) => (await readBytes(request, limit)).toString('utf8');
+
+// El token viaja en la cabecera, o en la URL cuando lo pide una etiqueta <img> o <audio>, que no pueden mandar cabeceras.
+function roleOf(request: IncomingMessage, url: URL) {
+  const header = request.headers.authorization;
+  return verifyToken(header?.startsWith('Bearer ') ? header.slice(7) : url.searchParams.get('token'));
+}
+
+const WORLD_MAX_BYTES = 8 * 1024 * 1024;
+
+async function handleWorldSave(request: IncomingMessage, response: ServerResponse) {
+  let value: unknown;
+  try {
+    value = JSON.parse(await readBody(request, WORLD_MAX_BYTES));
+  } catch {
+    return json(response, { error: 'El documento no se pudo leer.' }, 400);
+  }
+  const base = request.headers['x-base-revision'];
+  const result = saveWorld(value, typeof base === 'string' ? Number(base) : null);
+  if (!result.ok) return json(response, { error: result.error }, result.status);
+  console.log(`[mundo] guardado, versión ${result.doc.revision}`);
+  return json(response, { revision: result.doc.revision, updatedAt: result.doc.updatedAt });
+}
+
+async function handleMediaUpload(request: IncomingMessage, response: ServerResponse) {
+  let data: Buffer;
+  try {
+    data = await readBytes(request, MEDIA_MAX_BYTES);
+  } catch {
+    return json(response, { error: 'El archivo pesa demasiado (máximo 15 MB).' }, 413);
+  }
+  const name = decodeURIComponent(String(request.headers['x-filename'] ?? 'archivo'));
+  const media = saveMedia(data, String(request.headers['content-type'] ?? ''), name);
+  if (!media) return json(response, { error: 'Formato no admitido. Usa JPG, PNG, WebP, MP3, M4A, AAC o WAV.' }, 415);
+  console.log(`[mundo] archivo subido: ${media.name} (${Math.round(media.bytes / 1024)} KB)`);
+  return json(response, media);
 }
 
 async function handleLogin(request: IncomingMessage, response: ServerResponse) {
@@ -97,6 +149,24 @@ async function handleLogin(request: IncomingMessage, response: ServerResponse) {
 
 const http = createServer((request, response) => {
   if (request.method === 'OPTIONS') return response.writeHead(204, CORS).end();
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  if (url.pathname === '/world' || url.pathname.startsWith('/media')) {
+    const role = roleOf(request, url);
+    if (!role) return json(response, { error: 'Sin autorización.' }, 401);
+    if (url.pathname === '/world' && request.method === 'GET') return json(response, getWorld(), 200, request);
+    if (url.pathname.startsWith('/media/') && request.method === 'GET') {
+      const media = readMedia(url.pathname.slice('/media/'.length));
+      if (!media) return response.writeHead(404, CORS).end();
+      // El nombre es el hash del contenido: nunca cambia, se puede guardar para siempre.
+      response.writeHead(200, { 'content-type': media.contentType, 'cache-control': 'private, max-age=31536000, immutable', ...CORS });
+      return response.end(media.data);
+    }
+    // Modificar el mundo es solo de Él.
+    if (role !== 'el') return json(response, { error: 'Solo Él puede editar el mundo.' }, 403);
+    if (url.pathname === '/world' && request.method === 'PUT') return void handleWorldSave(request, response);
+    if (url.pathname === '/media' && request.method === 'POST') return void handleMediaUpload(request, response);
+    return response.writeHead(404, CORS).end();
+  }
   if (request.url === '/login' && request.method === 'POST') return void handleLogin(request, response);
   if (request.url === '/health') return json(response, { ok: true, rooms: rooms.size });
   if (request.url === '/rooms') {
@@ -134,6 +204,11 @@ sockets.on('connection', (socket) => {
       }
     }, EMPTY_ROOM_TTL_MS);
   });
+});
+
+// Cuando Jorge guarda en el editor, cada sala toma el mundo nuevo.
+onWorldChange((doc) => {
+  for (const room of rooms.values()) room.setWorld(doc);
 });
 
 http.listen(SERVER_PORT, '0.0.0.0', () => {

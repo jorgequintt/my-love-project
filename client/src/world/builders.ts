@@ -1,0 +1,103 @@
+import type { BufferGeometry } from 'three';
+import { createRandom, type Random } from '@shared/random.ts';
+import { VARIANTS } from '@shared/world/catalog.ts';
+import type { AssetType } from '@shared/world/types.ts';
+import { bench, blossomTree, bush, flower, grassTuft, lanternLight, lanternPost, lilyPad, pineTree, reeds, rock, roundTree } from '../garden/assets';
+import {
+  birdbath,
+  candles,
+  candlesGlow,
+  cypress,
+  fence,
+  fern,
+  fountain,
+  gazebo,
+  hedge,
+  hedgeArch,
+  lavender,
+  paperLantern,
+  paperLanternGlow,
+  pedestal,
+  pergola,
+  picnicBlanket,
+  picnicTable,
+  pier,
+  rosebush,
+  rowboat,
+  steppingStone,
+  stringLightHalos,
+  stringLights,
+  stringLightsGlow,
+  swing,
+  topiary,
+  willow,
+} from '../garden/park';
+
+type Builder = {
+  build: (random: Random, variant: number) => BufferGeometry;
+  // Hojas planas que se ven por los dos lados.
+  thin?: boolean;
+  // Partes que brillan sin recibir luz (la llama, el foco), y dónde va su halo suave.
+  glow?: () => BufferGeometry;
+  halos?: () => [number, number, number][];
+};
+
+// Cómo se construye cada tipo de asset.
+export const BUILDERS: Record<AssetType, Builder> = {
+  'tree-round': { build: roundTree },
+  'tree-pine': { build: pineTree },
+  'tree-blossom': { build: blossomTree },
+  bush: { build: (r) => bush(r, false) },
+  'bush-flowering': { build: (r) => bush(r, true) },
+  rock: { build: rock },
+  grass: { build: grassTuft, thin: true },
+  reeds: { build: reeds, thin: true },
+  lily: { build: (r, v) => lilyPad(r, v === VARIANTS - 1), thin: true },
+  'flower-rose': { build: (r) => flower(r, 'rose'), thin: true },
+  'flower-candle': { build: (r) => flower(r, 'candle'), thin: true },
+  'flower-pink': { build: (r) => flower(r, 'pink'), thin: true },
+  'flower-lavender': { build: (r) => flower(r, 'lavender'), thin: true },
+  'flower-wine': { build: (r) => flower(r, 'wine'), thin: true },
+  bench: { build: bench },
+  lantern: { build: lanternPost, glow: lanternLight, halos: () => [[0, 1.4, 0]] },
+
+  // Repertorio de parque.
+  willow: { build: willow },
+  cypress: { build: cypress },
+  topiary: { build: topiary },
+  lavender: { build: lavender, thin: true },
+  rosebush: { build: rosebush },
+  fern: { build: fern, thin: true },
+  hedge: { build: hedge },
+  'hedge-arch': { build: hedgeArch },
+  fountain: { build: fountain },
+  gazebo: { build: gazebo },
+  pergola: { build: pergola },
+  'picnic-table': { build: picnicTable },
+  swing: { build: swing },
+  fence: { build: fence },
+  pier: { build: pier },
+  rowboat: { build: rowboat },
+  'stepping-stone': { build: steppingStone },
+  pedestal: { build: pedestal },
+  birdbath: { build: birdbath },
+  'picnic-blanket': { build: picnicBlanket },
+  'paper-lantern': { build: paperLantern, glow: paperLanternGlow, halos: () => [[0, 1.32, 0]] },
+  'string-lights': { build: stringLights, glow: stringLightsGlow, halos: stringLightHalos },
+  candles: { build: candles, glow: candlesGlow, halos: () => [[0, 0.3, 0]] },
+};
+
+const cache = new Map<string, BufferGeometry>();
+
+// Las variantes salen de una semilla por tipo: el mismo mundo se ve igual en cualquier teléfono y en el editor.
+// Se comparten entre montajes; nunca se descartan (son pocas y pequeñas).
+export function assetGeometry(type: AssetType, variant: number) {
+  const key = `${type}:${variant}`;
+  let geometry = cache.get(key);
+  if (!geometry) {
+    const random = createRandom(`asset:${type}:${variant}`);
+    geometry = BUILDERS[type].build(random, variant);
+    cache.set(key, geometry);
+  }
+  return geometry;
+}

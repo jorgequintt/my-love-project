@@ -2,15 +2,21 @@ import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { Canvas, useFrame } from '@react-three/fiber';
 import { PLACEHOLDER_SONG } from '@shared/dance.ts';
 import type { DanceStartMessage } from '@shared/protocol.ts';
+import type { WorldDoc } from '@shared/world/types.ts';
+import { ZoneTracker } from '@shared/world/world.ts';
+import type { CoupleState } from '@shared/simulation.ts';
 import { Couple } from '../couple/Couple';
 import { InputState } from '../couple/input';
 import type { SongPlayer } from '../couple/SongPlayer';
 import type { Connection } from '../net/Connection';
-import type { ModelUrls } from '../session/preload';
+import { EventDirector } from '../events/director';
+import { EffectsLayer, EventOverlay } from '../events/EventOverlay';
+import type { MediaCache, ModelUrls } from '../session/preload';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { HandButton, Joystick } from '../ui/TouchControls';
 import { COLORS } from '../ui/theme';
-import { GardenScene } from '../garden/GardenScene';
+import { LiveAtmosphere } from '../world/atmosphere';
+import { WorldScene } from '../world/WorldScene';
 import { ExperienceChat } from './ExperienceChat';
 
 export type ExperienceStats = { fps: number | null };
@@ -19,6 +25,8 @@ type Props = {
   net: Connection | null;
   song: SongPlayer;
   models: ModelUrls;
+  world: WorldDoc;
+  media: MediaCache;
   stats: ExperienceStats;
   // Él (o el modo sin servidor) tiene las herramientas de desarrollo.
   devTools: boolean;
@@ -30,13 +38,35 @@ type Props = {
   onSceneReady?: () => void;
 };
 
-export function Experience({ net, song, models, stats, devTools, devSections, onClose, onSceneReady }: Props) {
+export function Experience({ net, song, models, world, media, stats, devTools, devSections, onClose, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
   const [danceActive, setDanceActive] = useState(false);
   const beatRingRef = useRef<HTMLDivElement>(null);
+  const atmosphere = useMemo(() => new LiveAtmosphere(world.atmosphere), [world]);
+  const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
+  const zones = useMemo(() => new ZoneTracker(), [world]);
+
+  // Eventos de las zonas. En red los decide el servidor, con la hora de inicio para que empiecen a la vez;
+  // sin servidor se detectan aquí, cada cuadro.
+  useEffect(() => {
+    director.sounds.prepare();
+    if (!net) return () => director.stopAll();
+    const unsubscribe = net.onMessage((message) => {
+      if (message.type !== 'zone') return;
+      const zone = world.zones.find((z) => z.id === message.zoneId);
+      if (zone) director.play(zone, performance.now() + (message.startsAt - net.serverNow()));
+    });
+    return () => {
+      unsubscribe();
+      director.stopAll();
+    };
+  }, [director, net, world]);
+  const detectZones = net ? undefined : (state: CoupleState) => {
+    for (const zone of zones.update(world.zones, state.bodies, state.holding)) director.play(zone);
+  };
 
   const toggleDance = () => {
     song.unlock();
@@ -116,7 +146,8 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
   return (
     <>
       <Canvas dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
-        <GardenScene />
+        <WorldScene doc={world} atmosphere={atmosphere} />
+        <EffectsLayer effects={director.effects} />
         <FpsProbe stats={stats} />
         <Suspense fallback={null}>
           <Couple
@@ -124,6 +155,8 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
             input={input}
             song={song}
             models={models}
+            world={world}
+            onFrame={detectZones}
             danceConfig={PLACEHOLDER_SONG}
             danceActive={danceActive}
             showSkeleton={showSkeleton}
@@ -167,6 +200,7 @@ export function Experience({ net, song, models, stats, devTools, devSections, on
         </DevPanel>
       )}
 
+      <EventOverlay overlay={director.overlay} />
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {onClose && <CloseButton onClose={onClose} />}
       {!danceActive && <Joystick input={input} />}

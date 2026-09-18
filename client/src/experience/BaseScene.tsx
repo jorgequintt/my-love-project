@@ -1,5 +1,8 @@
-import { useMemo } from 'react';
-import { BackSide, Color, PolarGridHelper, ShaderMaterial } from 'three';
+import { useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { BackSide, Color, Fog, PolarGridHelper, ShaderMaterial, type DirectionalLight, type HemisphereLight } from 'three';
+import { DEFAULT_ATMOSPHERE } from '@shared/world/world.ts';
+import { LiveAtmosphere } from '../world/atmosphere';
 import { BASE_MAP } from '@shared/maps.ts';
 import { PALETTE } from '../ui/theme';
 
@@ -15,9 +18,9 @@ function createSkyMaterial() {
     side: BackSide,
     depthWrite: false,
     uniforms: {
-      top: { value: new Color(PALETTE.violet) },
-      horizon: { value: new Color(PALETTE.rose) },
-      glow: { value: new Color(PALETTE.candle) },
+      top: { value: new Color() },
+      horizon: { value: new Color() },
+      glow: { value: new Color() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -42,18 +45,46 @@ function createSkyMaterial() {
   });
 }
 
-// Cielo, niebla y luces del crepúsculo: comunes a la experiencia y a los visores.
-export function SkyAndLights({ fogNear = 25, fogFar = 110 }: { fogNear?: number; fogFar?: number }) {
+// Cielo, niebla y luces: comunes a la experiencia, el editor y los visores. Se leen cada cuadro de `atmosphere`,
+// así un evento puede cambiar el cielo sin volver a montar nada.
+export function SkyAndLights({ atmosphere }: { atmosphere?: LiveAtmosphere }) {
+  const live = useMemo(() => atmosphere ?? new LiveAtmosphere(DEFAULT_ATMOSPHERE), [atmosphere]);
   const sky = useMemo(createSkyMaterial, []);
+  const scene = useThree((state) => state.scene);
+  const hemisphere = useRef<HemisphereLight>(null);
+  const sun = useRef<DirectionalLight>(null);
+
+  useFrame(() => {
+    live.update();
+    const a = live.current;
+    sky.uniforms.top.value.copy(a.skyTop);
+    sky.uniforms.horizon.value.copy(a.skyHorizon);
+    sky.uniforms.glow.value.copy(a.skyGlow);
+    if (scene.fog instanceof Fog) {
+      scene.fog.color.copy(a.skyHorizon);
+      scene.fog.near = a.fogNear;
+      scene.fog.far = a.fogFar;
+    }
+    if (scene.background instanceof Color) scene.background.copy(a.skyHorizon);
+    if (hemisphere.current) {
+      hemisphere.current.color.copy(a.ambientColor);
+      hemisphere.current.intensity = a.ambientIntensity;
+    }
+    if (sun.current) {
+      sun.current.color.copy(a.sunColor);
+      sun.current.intensity = a.sunIntensity;
+    }
+  });
+
   return (
     <>
       <color attach="background" args={[PALETTE.rose]} />
-      <fog attach="fog" args={[PALETTE.rose, fogNear, fogFar]} />
+      <fog attach="fog" args={[PALETTE.rose, DEFAULT_ATMOSPHERE.fogNear, DEFAULT_ATMOSPHERE.fogFar]} />
       <mesh material={sky} renderOrder={-1} frustumCulled={false}>
         <sphereGeometry args={[SKY_RADIUS, 32, 16]} />
       </mesh>
-      <hemisphereLight args={['#f2c9dc', PALETTE.ground, 1.4]} />
-      <directionalLight position={[6, 10, 4]} intensity={1.6} color="#f3c29a" />
+      <hemisphereLight ref={hemisphere} args={['#f2c9dc', PALETTE.ground, 1.4]} />
+      <directionalLight ref={sun} position={[6, 10, 4]} intensity={1.6} color="#f3c29a" />
     </>
   );
 }

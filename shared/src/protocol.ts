@@ -137,7 +137,12 @@ export type WelcomeMessage = {
   reports: ReportMessage[];
   dance: DanceStartMessage | null;
   successes: number[];
+  // Versión del mundo en el servidor: si no coincide con la descargada, hay que volver a descargarlo.
+  worldRevision: number;
 };
+
+// Una zona se activó. startsAt: hora del servidor (ms) en que empieza el evento, igual para los dos.
+export type ZoneMessage = { type: 'zone'; zoneId: string; startsAt: number };
 
 export type ServerMessage =
   | WelcomeMessage
@@ -146,6 +151,8 @@ export type ServerMessage =
   | { type: 'presence'; connected: [boolean, boolean] }
   | SnapshotMessage
   | { type: 'phase'; phase: RoomPhase }
+  | { type: 'worldChanged'; revision: number }
+  | ZoneMessage
   | { type: 'chat'; message: ChatMessage }
   | ReportMessage
   | DanceStartMessage
@@ -153,6 +160,9 @@ export type ServerMessage =
   | PulseMessage;
 
 export const IDLE_INPUT: BodyInput = { move: { x: 0, z: 0 }, offerHand: false };
+
+// Antelación con que el servidor agenda un evento de zona, para que empiece a la vez en los dos teléfonos.
+export const ZONE_LEAD_MS = 400;
 
 // Respuesta de POST /login.
 export type LoginResponse = { role: Role; token: string } | { error: string };

@@ -1,21 +1,35 @@
 // Todo lo que la experiencia necesita se descarga en la sala de espera, mientras chatean.
 // Durante la experiencia no se descarga nada más.
 
+import type { WorldDoc } from '@shared/world/types.ts';
+import { worldFromGarden } from '@shared/world/world.ts';
+import { referencedMedia } from '../world/media';
+import { fetchWorld, mediaUrl } from '../world/api';
+
 export type ExperienceModule = typeof import('../experience/Experience');
 export type ModelUrls = { el: string; ella: string };
 export type PreloadState = { progress: number; stage: string; done: boolean; error: string | null };
+// Fotos como URL local (blob) y audio ya descargado, listo para decodificar.
+export type MediaCache = { images: Record<string, string>; audio: Record<string, ArrayBuffer> };
 
 const MODEL_SOURCES: ModelUrls = { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
-// Parte de la barra que corresponde al código de la escena; el resto se reparte por bytes entre los modelos.
-const CODE_WEIGHT = 0.35;
+// Reparto de la barra: código de la escena, personajes, y el mundo con sus fotos y sonidos (por bytes).
+const CODE_WEIGHT = 0.2;
+const MODELS_WEIGHT = 0.2;
+const WORLD_WEIGHT = 1 - CODE_WEIGHT - MODELS_WEIGHT;
 const RETRY_DELAY_MS = 4000;
 
 export class Preloader {
   state: PreloadState = { progress: 0, stage: 'esperando', done: false, error: null };
   module: ExperienceModule | null = null;
   models: ModelUrls | null = null;
+  world: WorldDoc | null = null;
+  readonly media: MediaCache = { images: {}, audio: {} };
+  // Sin token (modo sin servidor) el mundo es el jardín generado.
+  private token: string | null = null;
   private readonly listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
+  private worldFresh = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -26,8 +40,16 @@ export class Preloader {
 
   getState = () => this.state;
 
-  start() {
+  start(token: string | null) {
+    this.token = token;
     this.running ??= this.run();
+    return this.running;
+  }
+
+  // Jorge guardó cambios en el editor: se descarga el mundo nuevo y lo que le falte.
+  refreshWorld() {
+    this.worldFresh = false;
+    this.running = (this.running ?? Promise.resolve()).then(() => this.run());
     return this.running;
   }
 
@@ -49,10 +71,11 @@ export class Preloader {
   private async load() {
     let codeDone = this.module ? 1 : 0;
     const modelBytes = { el: [0, 0], ella: [0, 0] } as Record<keyof ModelUrls, [number, number]>;
+    let worldProgress = this.worldFresh ? 1 : 0;
     const report = (stage: string) => {
       const [loaded, total] = Object.values(modelBytes).reduce(([l, t], [ml, mt]) => [l + ml, t + mt], [0, 0]);
       const models = this.models ? 1 : total > 0 ? loaded / total : 0;
-      this.set({ ...this.state, stage, progress: CODE_WEIGHT * codeDone + (1 - CODE_WEIGHT) * models });
+      this.set({ ...this.state, done: false, stage, progress: CODE_WEIGHT * codeDone + MODELS_WEIGHT * models + WORLD_WEIGHT * worldProgress });
     };
 
     if (!this.module) {
@@ -71,6 +94,26 @@ export class Preloader {
         }),
       );
       this.models = Object.fromEntries(entries) as ModelUrls;
+    }
+    if (!this.worldFresh) {
+      report('jardín');
+      const world = this.token ? await fetchWorld(this.token) : worldFromGarden();
+      // Solo se descargan las fotos y sonidos que usan los eventos, y solo los que falten.
+      const pending = referencedMedia(world).filter((m) => !this.media.images[m.id] && !this.media.audio[m.id]);
+      const totalBytes = pending.reduce((sum, m) => sum + m.bytes, 0) || 1;
+      const loadedBytes: Record<string, number> = {};
+      for (const media of pending) {
+        const blob = await fetchWithProgress(mediaUrl(this.token!, media.id), (loaded) => {
+          loadedBytes[media.id] = loaded;
+          worldProgress = 0.1 + (0.9 * Object.values(loadedBytes).reduce((a, b) => a + b, 0)) / totalBytes;
+          report(media.kind === 'image' ? 'fotos' : 'sonidos');
+        });
+        if (media.kind === 'image') this.media.images[media.id] = URL.createObjectURL(blob);
+        else this.media.audio[media.id] = await blob.arrayBuffer();
+      }
+      this.world = world;
+      this.worldFresh = true;
+      worldProgress = 1;
     }
   }
 

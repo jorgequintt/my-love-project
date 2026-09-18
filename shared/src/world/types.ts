@@ -1,0 +1,113 @@
+import type { Vec2 } from '../simulation.ts';
+
+/**
+ * El mundo como documento: todo lo que Jorge arma a mano en el editor. El servidor lo guarda,
+ * los teléfonos lo descargan en la sala de espera y ambos lo usan igual (dibujo, colisiones, eventos).
+ */
+export const WORLD_FORMAT = 1;
+
+export type AssetType =
+  | 'tree-round'
+  | 'tree-pine'
+  | 'tree-blossom'
+  | 'bush'
+  | 'bush-flowering'
+  | 'rock'
+  | 'grass'
+  | 'reeds'
+  | 'lily'
+  | 'flower-rose'
+  | 'flower-candle'
+  | 'flower-pink'
+  | 'flower-lavender'
+  | 'flower-wine'
+  | 'bench'
+  | 'lantern'
+  // Repertorio de parque.
+  | 'willow'
+  | 'cypress'
+  | 'topiary'
+  | 'lavender'
+  | 'rosebush'
+  | 'fern'
+  | 'hedge'
+  | 'hedge-arch'
+  | 'fountain'
+  | 'gazebo'
+  | 'pergola'
+  | 'picnic-table'
+  | 'swing'
+  | 'fence'
+  | 'pier'
+  | 'rowboat'
+  | 'stepping-stone'
+  | 'pedestal'
+  | 'birdbath'
+  | 'picnic-blanket'
+  | 'paper-lantern'
+  | 'string-lights'
+  | 'candles';
+
+// Una copia de un asset. Claves cortas: un jardín tiene miles.
+// r: rotación en Y (radianes), s: escala, v: variante de geometría.
+export type Item = { id: string; x: number; z: number; r: number; s: number; v: number };
+
+export type Path = { id: string; points: Vec2[]; width: number };
+export type Pond = { id: string; x: number; z: number; radius: number };
+
+export type Atmosphere = {
+  skyTop: string;
+  skyHorizon: string;
+  skyGlow: string;
+  fogNear: number;
+  fogFar: number;
+  sunColor: string;
+  sunIntensity: number;
+  ambientColor: string;
+  ambientIntensity: number;
+};
+
+// Qué hace falta para que una zona se active.
+export type ZoneTrigger = 'hand-in-hand' | 'together' | 'anyone';
+
+/**
+ * Un momento del evento. `type` elige qué hace (texto, foto, sonido, cielo…); `at` es el segundo en que empieza,
+ * contado desde que se activa la zona, así varios momentos pueden superponerse o encadenarse.
+ * Los parámetros dependen del tipo; los tipos nuevos que inventemos solo necesitan otro `type`.
+ */
+export type EventAction = { id: string; type: string; at: number; params: Record<string, unknown> };
+
+export type Zone = {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  trigger: ZoneTrigger;
+  // Una vez por experiencia, o cada vez que vuelven a entrar.
+  repeat: boolean;
+  actions: EventAction[];
+};
+
+// Archivos subidos (fotos, audio). `id` es el nombre del archivo en el servidor.
+export type MediaRef = { id: string; name: string; kind: 'image' | 'audio'; bytes: number };
+
+export type WorldDoc = {
+  format: typeof WORLD_FORMAT;
+  revision: number;
+  updatedAt: number;
+  spawn: { x: number; z: number; yaw: number };
+  walkRadius: number;
+  atmosphere: Atmosphere;
+  objects: Partial<Record<AssetType, Item[]>>;
+  paths: Path[];
+  ponds: Pond[];
+  zones: Zone[];
+  media: MediaRef[];
+};
+
+export function newId(prefix = '') {
+  return `${prefix}${Date.now().toString(36).slice(-5)}${Math.floor(Math.random() * 36 ** 4)
+    .toString(36)
+    .padStart(4, '0')}`;
+}

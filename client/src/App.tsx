@@ -21,6 +21,10 @@ const OFFLINE = new URLSearchParams(location.search).has('offline');
 // ?modelos: visor de los personajes, para trabajar en ellos. Solo para desarrollo.
 const MODEL_VIEWER = new URLSearchParams(location.search).has('modelos');
 const ModelViewer = lazy(() => import('./experience/ModelViewer').then((module) => ({ default: module.ModelViewer })));
+// ?editor: el editor del jardín, solo para Él.
+const EDITOR_MODE = new URLSearchParams(location.search).has('editor');
+const Editor = lazy(() => import('./editor/Editor').then((module) => ({ default: module.Editor })));
+
 // ?assets: galería de los assets del jardín. Solo para desarrollo.
 const ASSET_GALLERY = new URLSearchParams(location.search).has('assets');
 const AssetGallery = lazy(() => import('./garden/AssetGallery').then((module) => ({ default: module.AssetGallery })));
@@ -47,7 +51,8 @@ export function App() {
 
   // La sala de espera y el ingreso cargan primero; la escena y los modelos se descargan detrás.
   useEffect(() => {
-    if (OFFLINE || session) void preloader.start();
+    if (OFFLINE) void preloader.start(null);
+    else if (session) void preloader.start(session.token);
   }, [preloader, session]);
 
   if (ASSET_GALLERY) {
@@ -65,6 +70,21 @@ export function App() {
     );
   }
   if (OFFLINE) return <OfflineExperience preloader={preloader} song={song} />;
+
+  if (EDITOR_MODE && session) {
+    return (
+      <EditorRoute
+        session={session}
+        song={song}
+        preloader={preloader}
+        onExit={() => {
+          const url = new URL(location.href);
+          url.searchParams.delete('editor');
+          location.href = url.toString();
+        }}
+      />
+    );
+  }
 
   if (!session) {
     return (
@@ -108,16 +128,30 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   }, [net.status, onLogout]);
 
   // La vista que corresponde según el servidor, y la que está en pantalla. Entre una y otra baja la cortina.
-  const experienceLoaded = preload.done && preloader.module !== null && preloader.models !== null;
-  const target: View = !net.welcomed ? 'loading' : net.phase === 'lobby' ? 'lobby' : experienceLoaded ? 'experience' : 'loading';
+  const experienceLoaded = preload.done && preloader.module !== null && preloader.models !== null && preloader.world !== null;
   const [shown, setShown] = useState<View>('loading');
+  // Ya dentro de la experiencia, una descarga de fondo (un mundo nuevo guardado en el editor) no la interrumpe.
+  const target: View = !net.welcomed ? 'loading' : net.phase === 'lobby' ? 'lobby' : experienceLoaded || shown === 'experience' ? 'experience' : 'loading';
   const [sceneReady, setSceneReady] = useState(false);
   const curtainDown = target !== shown || shown === 'loading' || (shown === 'experience' && !sceneReady);
+  // El mundo con que se entra queda fijo durante la experiencia, aunque Jorge guarde cambios en el editor.
+  const [experienceWorld, setExperienceWorld] = useState(preloader.world);
   const swapView = () => {
     if (target === shown) return;
     setSceneReady(false);
+    if (target === 'experience') setExperienceWorld(preloader.world);
     setShown(target);
   };
+
+  // Jorge guardó cambios en el editor: se descarga el mundo nuevo (y sus fotos y sonidos) para la próxima vez.
+  useEffect(
+    () =>
+      net.onMessage((message) => {
+        const outdated = (message.type === 'welcome' ? message.worldRevision : message.type === 'worldChanged' ? message.revision : null) ?? null;
+        if (outdated !== null && preloader.world && outdated !== preloader.world.revision) void preloader.refreshWorld();
+      }),
+    [net, preloader],
+  );
   useReporter({ net, preloader, song, stats, view: shown === 'experience' ? 'experience' : 'lobby', ready });
 
   let curtainMessage: string | null = null;
@@ -153,6 +187,8 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         net={net}
         song={song}
         models={preloader.models!}
+        world={experienceWorld ?? preloader.world!}
+        media={preloader.media}
         stats={stats}
         devTools={host}
         onClose={host ? () => net.send({ type: 'endExperience' }) : undefined}
@@ -191,15 +227,31 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   );
 }
 
+// El editor necesita lo mismo que la experiencia (escena, personajes) más el mundo y sus archivos.
+function EditorRoute({ session, song, preloader, onExit }: { session: Session; song: SongPlayer; preloader: Preloader; onExit: () => void }) {
+  const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
+  if (session.role !== 'el') {
+    return <Screen style={{ justifyContent: 'center', alignItems: 'center', paddingInline: 24, textAlign: 'center' }}>El editor del jardín es de Él.</Screen>;
+  }
+  if (!preload.done || !preloader.module || !preloader.models || !preloader.world) {
+    return <Screen style={{ justifyContent: 'center', alignItems: 'center' }}>{`Cargando el jardín ${Math.round(preload.progress * 100)}%`}</Screen>;
+  }
+  return (
+    <Suspense fallback={null}>
+      <Editor token={session.token} song={song} preloader={preloader} onExit={onExit} />
+    </Suspense>
+  );
+}
+
 function OfflineExperience({ preloader, song }: { preloader: Preloader; song: SongPlayer }) {
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
   const [sceneReady, setSceneReady] = useState(false);
-  const loaded = preload.done && preloader.module !== null && preloader.models !== null;
+  const loaded = preload.done && preloader.module !== null && preloader.models !== null && preloader.world !== null;
   const Experience = loaded ? preloader.module!.Experience : null;
   return (
     <>
-      {Experience && <Experience net={null} song={song} models={preloader.models!} stats={stats} devTools onSceneReady={() => setSceneReady(true)} />}
+      {Experience && <Experience net={null} song={song} models={preloader.models!} world={preloader.world!} media={preloader.media} stats={stats} devTools onSceneReady={() => setSceneReady(true)} />}
       <Curtain visible={!sceneReady} message={`Cargando ${Math.round(preload.progress * 100)}%`} />
     </>
   );

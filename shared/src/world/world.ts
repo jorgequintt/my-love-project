@@ -1,0 +1,129 @@
+import { PALETTE_DUSK } from './palette.ts';
+import { getGardenLayout } from '../garden.ts';
+import type { Obstacle, World } from '../simulation.ts';
+import { CATALOG } from './catalog.ts';
+import { WORLD_FORMAT, type AssetType, type Atmosphere, type Item, type WorldDoc, type Zone } from './types.ts';
+
+export const DEFAULT_ATMOSPHERE: Atmosphere = {
+  skyTop: PALETTE_DUSK.violet,
+  skyHorizon: PALETTE_DUSK.rose,
+  skyGlow: PALETTE_DUSK.candle,
+  fogNear: 18,
+  fogFar: 80,
+  sunColor: '#f3c29a',
+  sunIntensity: 1.6,
+  ambientColor: '#f2c9dc',
+  ambientIntensity: 1.4,
+};
+
+const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals) / 10 ** decimals;
+
+// El jardín generado por semilla, convertido en documento: el punto de partida del editor.
+export function worldFromGarden(): WorldDoc {
+  const layout = getGardenLayout();
+  const objects: WorldDoc['objects'] = {};
+  let counter = 0;
+  const add = (type: AssetType, placement: { x: number; z: number; spin: number; scale: number; variant: number }) => {
+    const item: Item = { id: (counter++).toString(36), x: round(placement.x), z: round(placement.z), r: round(placement.spin), s: round(placement.scale), v: placement.variant };
+    (objects[type] ??= []).push(item);
+  };
+  for (const tree of layout.trees) add(`tree-${tree.kind}`, tree);
+  for (const bush of layout.bushes) add(bush.flowering ? 'bush-flowering' : 'bush', bush);
+  for (const rock of layout.rocks) add('rock', rock);
+  for (const grass of layout.grass) add('grass', grass);
+  for (const reed of layout.reeds) add('reeds', reed);
+  for (const lily of layout.lilies) add('lily', lily);
+  for (const flower of layout.flowers) add(`flower-${flower.color}`, flower);
+  for (const bench of layout.benches) add('bench', bench);
+  for (const lantern of layout.lanterns) add('lantern', lantern);
+
+  const spawn = layout.spawn;
+  return {
+    format: WORLD_FORMAT,
+    revision: 0,
+    updatedAt: 0,
+    spawn: { x: round((spawn.leader.x + spawn.follower.x) / 2), z: round(spawn.leader.z), yaw: spawn.yaw },
+    walkRadius: layout.world.boundsRadius ?? 30,
+    atmosphere: DEFAULT_ATMOSPHERE,
+    objects,
+    paths: [
+      { id: 'sendero', points: layout.path.map((p) => ({ ...p })), width: 1.4 },
+      { id: 'ramal', points: layout.pondPath.map((p) => ({ ...p })), width: 1.4 },
+    ],
+    ponds: [{ id: 'estanque', ...layout.pond }],
+    zones: [],
+    media: [],
+  };
+}
+
+// Obstáculos para caminar: troncos, arbustos, rocas, bancos, farolitos y el agua.
+export function worldCollision(doc: WorldDoc): World {
+  const obstacles: Obstacle[] = [];
+  for (const [type, items] of Object.entries(doc.objects) as [AssetType, Item[]][]) {
+    const radius = CATALOG[type].collide;
+    if (radius === null) continue;
+    for (const item of items) {
+      if (type === 'rock' && item.s < 0.45) continue;
+      if (type === 'bench') {
+        obstacles.push({ kind: 'box', x: item.x, z: item.z, halfWidth: 0.75, halfDepth: 0.3, angle: item.r });
+        continue;
+      }
+      obstacles.push({ kind: 'circle', x: item.x, z: item.z, radius: radius * item.s });
+    }
+  }
+  for (const pond of doc.ponds) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
+  return { obstacles, boundsRadius: doc.walkRadius };
+}
+
+export function spawnOf(doc: WorldDoc) {
+  const { x, z, yaw } = doc.spawn;
+  // Lado a lado: él a la izquierda de la pareja (según hacia dónde miran), ella a la derecha.
+  const lx = Math.cos(yaw) * 0.4;
+  const lz = -Math.sin(yaw) * 0.4;
+  return { leader: { x: x + lx, z: z + lz }, follower: { x: x - lx, z: z - lz }, yaw };
+}
+
+export function insideZone(zone: Zone, x: number, z: number) {
+  return Math.hypot(x - zone.x, z - zone.z) <= zone.radius;
+}
+
+type BodyAt = { pos: { x: number; z: number } };
+
+// Zonas cuyas condiciones se cumplen ahora mismo.
+export function satisfiedZones(zones: readonly Zone[], bodies: readonly [BodyAt, BodyAt], holding: boolean) {
+  const result: string[] = [];
+  for (const zone of zones) {
+    const inside = bodies.map((b) => insideZone(zone, b.pos.x, b.pos.z));
+    const ok = zone.trigger === 'anyone' ? inside[0] || inside[1] : inside[0] && inside[1] && (zone.trigger === 'together' || holding);
+    if (ok) result.push(zone.id);
+  }
+  return result;
+}
+
+/**
+ * Lleva la cuenta de qué zonas ya se activaron. Una zona se activa al empezar a cumplirse su condición;
+ * las que se repiten vuelven a activarse solo después de salir y volver a entrar.
+ */
+export class ZoneTracker {
+  private inside = new Set<string>();
+  private fired = new Set<string>();
+
+  update(zones: readonly Zone[], bodies: readonly [BodyAt, BodyAt], holding: boolean) {
+    const now = satisfiedZones(zones, bodies, holding);
+    const triggered: Zone[] = [];
+    for (const id of now) {
+      if (this.inside.has(id)) continue;
+      const zone = zones.find((z) => z.id === id)!;
+      if (this.fired.has(id) && !zone.repeat) continue;
+      this.fired.add(id);
+      triggered.push(zone);
+    }
+    this.inside = new Set(now);
+    return triggered;
+  }
+
+  reset() {
+    this.inside.clear();
+    this.fired.clear();
+  }
+}
