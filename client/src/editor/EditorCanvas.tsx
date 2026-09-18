@@ -26,6 +26,7 @@ import type { LiveAtmosphere } from '../world/atmosphere';
 import { assetGeometry } from '../world/builders';
 import { WorldScene, type LayerData } from '../world/WorldScene';
 import { createItem, placed, removeItems, updateItems, updateZone, withItems, type DocChange, type ItemRef, type Selection, type Tool } from './model';
+import { CANVAS_COLOR } from '../experience/BaseScene';
 
 export type BrushSettings = { types: AssetType[]; radius: number; density: number };
 export type EraseFilter = 'small' | 'all' | 'brush';
@@ -50,7 +51,7 @@ type Props = {
 
 export function EditorCanvas(props: Props) {
   return (
-    <Canvas dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 800, position: [0, 30, 38] }} onContextMenu={(e) => e.preventDefault()}>
+    <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 800, position: [0, 30, 38] }} onContextMenu={(e) => e.preventDefault()}>
       <EditorScene {...props} />
     </Canvas>
   );

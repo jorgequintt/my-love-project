@@ -4,7 +4,7 @@ import { Html, OrbitControls } from '@react-three/drei';
 import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import { ASSET_TYPES, CATALOG, VARIANTS } from '@shared/world/catalog.ts';
 import { DEFAULT_ATMOSPHERE } from '@shared/world/world.ts';
-import { SkyAndLights } from '../experience/BaseScene';
+import { SkyAndLights, CANVAS_COLOR } from '../experience/BaseScene';
 import { COLORS, PALETTE } from '../ui/theme';
 import { LiveAtmosphere } from '../world/atmosphere';
 import { assetGeometry, BUILDERS } from '../world/builders';
@@ -27,7 +27,7 @@ export function AssetGallery() {
 
   return (
     <>
-      <Canvas dpr={[1, 2]} camera={{ fov: 42, position: [0, 24, 34] }}>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 42, position: [0, 24, 34] }}>
         <SkyAndLights atmosphere={atmosphere} />
         <mesh rotation-x={-Math.PI / 2}>
           <circleGeometry args={[140, 48]} />

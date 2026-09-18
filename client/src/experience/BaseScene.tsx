@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BackSide, Color, Fog, PolarGridHelper, ShaderMaterial, type DirectionalLight, type HemisphereLight } from 'three';
+import { BackSide, Color, CustomToneMapping, Fog, PolarGridHelper, ShaderChunk, ShaderMaterial, type DirectionalLight, type HemisphereLight } from 'three';
 import { DEFAULT_ATMOSPHERE } from '@shared/world/world.ts';
 import { LiveAtmosphere } from '../world/atmosphere';
 import { BASE_MAP } from '@shared/maps.ts';
@@ -11,8 +11,44 @@ const GRID_MAJOR = '#51405f';
 const GRID_MINOR = '#44354f';
 const SKY_RADIUS = 300;
 
+/**
+ * Ajustes de color, iguales en todas las vistas.
+ *
+ * `flat` apaga el mapeo de tonos ACES que react-three-fiber aplica por omisión. Está pensado para
+ * render fotográfico y aquí solo apagaba la paleta: el rosa #d9a9c8 del editor llegaba a la pantalla
+ * como #ba96ad, y el violeta #45345c como #23163a. En su lugar va el realce de abajo.
+ */
+export const CANVAS_COLOR = { flat: true } as const;
+
+/**
+ * Realce de color. Es el único retoque de color de todo el motor, y tiene una sola perilla.
+ *
+ * Con la paleta llegando entera, en un teléfono —pantalla chica y casi siempre con luz alrededor—
+ * la escena se lee lavada. Esto sube la saturación alrededor del gris de cada píxel, sin tocar su
+ * claridad: los violetas y el vino ganan cuerpo y el rosa del horizonte no se aclara.
+ *
+ * 1 = el color exacto de la paleta. Subirlo tiñe más; bajarlo apaga.
+ */
+export const COLOR_BOOST = 1.25;
+
+// Va en el último paso del render, por donde ya pasan todos los materiales y el cielo: no cuesta un
+// render extra, son tres operaciones por píxel. Se aplica antes del paso a sRGB, en luz lineal.
+ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  /* glsl */ `
+    vec3 CustomToneMapping( vec3 color ) {
+      color *= toneMappingExposure;
+      float grey = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+      return max( mix( vec3( grey ), color, ${COLOR_BOOST.toFixed(4)} ), 0.0 );
+    }
+  `,
+);
+
 // Cielo de crepúsculo: violeta arriba, rosa en el horizonte con un resplandor de vela justo encima.
 // La niebla tiene el mismo rosa, así el suelo lejano se funde con el horizonte.
+//
+// El color sale por los mismos dos pasos finales que cualquier material de three — el mapeo de tonos y
+// el paso a sRGB — porque si no, el mismo rosa se ve de un color en el cielo y de otro en la niebla.
 function createSkyMaterial() {
   return new ShaderMaterial({
     side: BackSide,
@@ -40,6 +76,8 @@ function createSkyMaterial() {
         vec3 color = mix(horizon, top, smoothstep(0.0, 0.45, y));
         color = mix(color, glow, 0.28 * (1.0 - smoothstep(0.0, 0.12, abs(y - 0.02))));
         gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -51,6 +89,11 @@ export function SkyAndLights({ atmosphere }: { atmosphere?: LiveAtmosphere }) {
   const live = useMemo(() => atmosphere ?? new LiveAtmosphere(DEFAULT_ATMOSPHERE), [atmosphere]);
   const sky = useMemo(createSkyMaterial, []);
   const scene = useThree((state) => state.scene);
+  const gl = useThree((state) => state.gl);
+  // react-three-fiber fija el mapeo de tonos al crear el lienzo; el realce se pone después.
+  useEffect(() => {
+    gl.toneMapping = CustomToneMapping;
+  }, [gl]);
   const hemisphere = useRef<HemisphereLight>(null);
   const sun = useRef<DirectionalLight>(null);
 

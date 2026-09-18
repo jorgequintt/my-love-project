@@ -3,7 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
 import { CharacterRig } from '../characters/CharacterRig';
 import { COLORS } from '../ui/theme';
-import { BaseScene } from './BaseScene';
+import { BaseScene, CANVAS_COLOR } from './BaseScene';
 
 // Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
 const MODELS = { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
@@ -45,7 +45,7 @@ export function ModelViewer() {
   const [pose, setPose] = useState<Pose>('quietos');
   return (
     <>
-      <Canvas dpr={[1, 2]} camera={{ fov: 35, position: CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0.9] : [0, 1.3, 3.6] }}>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 35, position: CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0.9] : [0, 1.3, 3.6] }}>
         <BaseScene />
         <Suspense fallback={null}>
           <Characters pose={pose} />

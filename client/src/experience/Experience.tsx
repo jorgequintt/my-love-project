@@ -18,6 +18,7 @@ import { COLORS } from '../ui/theme';
 import { LiveAtmosphere } from '../world/atmosphere';
 import { WorldScene } from '../world/WorldScene';
 import { ExperienceChat } from './ExperienceChat';
+import { CANVAS_COLOR } from './BaseScene';
 
 export type ExperienceStats = { fps: number | null };
 
@@ -145,7 +146,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
 
   return (
     <>
-      <Canvas dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
         <WorldScene doc={world} atmosphere={atmosphere} />
         <EffectsLayer effects={director.effects} />
         <FpsProbe stats={stats} />
