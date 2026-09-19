@@ -46,7 +46,7 @@ const water = new MeshPhongMaterial({ color: GARDEN_COLORS.water, specular: new 
 const glow = new MeshBasicMaterial({ color: PALETTE.candle });
 let halo: SpriteMaterial | null = null;
 const haloMaterial = () =>
-  (halo ??= new SpriteMaterial({ map: haloTexture(), color: PALETTE.candle, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
+  (halo ??= new SpriteMaterial({ map: haloTexture(), color: PALETTE.candle, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
 // Las geometrías que brillan también se comparten entre todas las copias.
 const glowCache = new Map<string, BufferGeometry>();
 function glowGeometry(type: AssetType, build: () => BufferGeometry) {
@@ -157,7 +157,7 @@ function buildLayer(type: AssetType, items: Item[]) {
         const cos = Math.cos(item.r);
         const sin = Math.sin(item.r);
         sprite.position.set(item.x + (hx * cos + hz * sin) * item.s, hy * item.s, item.z + (-hx * sin + hz * cos) * item.s);
-        sprite.scale.setScalar(1.3 * item.s);
+        sprite.scale.setScalar(1.5 * item.s);
         sprite.raycast = () => {};
         group.add(sprite);
       }
@@ -293,4 +293,3 @@ function haloTexture() {
   context.fillRect(0, 0, 64, 64);
   return new CanvasTexture(canvas);
 }
-

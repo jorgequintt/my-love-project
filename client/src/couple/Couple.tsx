@@ -25,7 +25,6 @@ import {
   stepCouple,
   type BodyInput,
   type CoupleState,
-  type Side,
 } from '@shared/simulation.ts';
 import type { SongPlayer } from './SongPlayer';
 import type { WorldDoc } from '@shared/world/types.ts';
@@ -289,35 +288,44 @@ function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   });
 }
 
-// Slow dance hold: his hands on her waist, her hands on his shoulders.
+/**
+ * Abrazo de vals. Él lleva la mano derecha a la espalda de ella, bajo el omóplato, y ella apoya la
+ * izquierda en el brazo de él; las otras dos se toman y se sostienen afuera, a la altura del hombro
+ * de él. Eso es el «marco» del vals, y lo que lo distingue del slow dance —donde las cuatro manos se
+ * quedaban sobre el cuerpo del otro— es que los codos van abiertos, no colgando.
+ */
 function updateDanceArmGoals([el, ella]: Rigs) {
   el.basis(elForward, elLeft);
   ella.basis(ellaForward, ellaLeft);
 
-  // Facing each other, his right side meets her left side.
-  const waistHands: [Side, number][] = [
-    ['Right', 1],
-    ['Left', -1],
-  ];
-  for (const [side, towardHerSide] of waistHands) {
-    ella.boneWorld('Spine', target);
-    target
-      .addScaledVector(ellaLeft, towardHerSide * 0.075 * ella.height)
-      .addScaledVector(ellaForward, -0.015 * ella.height);
-    el.setArmGoal(side, target, 1, 'embrace');
+  // Mirándose de frente, el lado izquierdo de él coincide con el derecho de ella: ahí van las manos
+  // tomadas, afuera del hombro y un poco por encima de él.
+  el.shoulderWorld('Left', shoulderA);
+  ella.shoulderWorld('Right', shoulderB);
+  hold.lerpVectors(shoulderA, shoulderB, 0.5).addScaledVector(elLeft, 0.16 * el.height);
+  hold.y += 0.05 * el.height;
+  // Cada mano se corre un poco hacia su propio hombro, para que no queden una dentro de la otra.
+  for (const [rig, side, shoulder] of [
+    [el, 'Left', shoulderA],
+    [ella, 'Right', shoulderB],
+  ] as const) {
+    toward.set(shoulder.x - hold.x, 0, shoulder.z - hold.z);
+    if (toward.lengthSq() > 1e-8) toward.normalize();
+    target.copy(hold).addScaledVector(toward, 0.025);
+    rig.setArmGoal(side, target, 1, 'frame');
   }
 
-  for (const [side, hisShoulder] of [
-    ['Left', 'RightUpperArm'],
-    ['Right', 'LeftUpperArm'],
-  ] as const) {
-    el.boneWorld(hisShoulder, target);
-    target
-      .addScaledVector(elForward, 0.03 * el.height)
-      .addScaledVector(elLeft, (hisShoulder === 'LeftUpperArm' ? -1 : 1) * 0.02 * el.height);
-    target.y += 0.01 * el.height;
-    ella.setArmGoal(side, target, 1, 'embrace');
-  }
+  // Su mano derecha, abierta sobre la espalda de ella.
+  ella.boneWorld('Chest', target);
+  target.addScaledVector(ellaLeft, 0.06 * ella.height).addScaledVector(ellaForward, -0.055 * ella.height);
+  target.y += 0.045 * ella.height;
+  el.setArmGoal('Right', target, 1, 'embrace');
+
+  // Su mano izquierda, apoyada en el brazo de él, justo debajo del hombro.
+  el.boneWorld('RightUpperArm', target);
+  target.addScaledVector(elForward, -0.025 * el.height).addScaledVector(elLeft, -0.015 * el.height);
+  target.y -= 0.01 * el.height;
+  ella.setArmGoal('Left', target, 1, 'frame');
 }
 
 function updateBeatRing(ring: RefObject<HTMLDivElement | null>, c: DanceConfig, now: number) {

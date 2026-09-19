@@ -37,8 +37,10 @@ type Builder = {
   build: (random: Random, variant: number) => BufferGeometry;
   // Hojas planas que se ven por los dos lados.
   thin?: boolean;
-  // Partes que brillan sin recibir luz (la llama, el foco), y dónde va su halo suave.
+  // Partes que brillan sin recibir luz (la llama, el foco).
   glow?: () => BufferGeometry;
+  // Partes que brillan sin recibir luz (la llama, el foco), y dónde va su halo suave. Los mismos
+  // puntos sirven, sin usarse, para una luz real (`WorldLights.tsx`, deshabilitada por ahora).
   halos?: () => [number, number, number][];
 };
 

@@ -15,6 +15,7 @@ import type { MediaCache, ModelUrls } from '../session/preload';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { HandButton, Joystick } from '../ui/TouchControls';
 import { COLORS } from '../ui/theme';
+import { Vignette } from '../ui/Vignette';
 import { LiveAtmosphere } from '../world/atmosphere';
 import { WorldScene } from '../world/WorldScene';
 import { ExperienceChat } from './ExperienceChat';
@@ -166,6 +167,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
           {onSceneReady && <SceneReady net={net} onReady={onSceneReady} />}
         </Suspense>
       </Canvas>
+      <Vignette />
 
       {devTools && (
         <DevPanel>

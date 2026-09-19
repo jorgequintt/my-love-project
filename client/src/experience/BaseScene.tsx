@@ -74,7 +74,9 @@ function createSkyMaterial() {
       void main() {
         float y = normalize(vWorld - cameraPosition).y;
         vec3 color = mix(horizon, top, smoothstep(0.0, 0.45, y));
-        color = mix(color, glow, 0.28 * (1.0 - smoothstep(0.0, 0.12, abs(y - 0.02))));
+        // Con el cielo más oscuro (19 sep), este resplandor cálido pesa más para que siga leyéndose
+        // como el último brillo del atardecer y no se apague junto con el resto del cielo.
+        color = mix(color, glow, 0.4 * (1.0 - smoothstep(0.0, 0.12, abs(y - 0.02))));
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

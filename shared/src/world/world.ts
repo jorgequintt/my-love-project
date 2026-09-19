@@ -4,16 +4,28 @@ import type { Obstacle, World } from '../simulation.ts';
 import { CATALOG } from './catalog.ts';
 import { WORLD_FORMAT, type AssetType, type Atmosphere, type Item, type WorldDoc, type Zone } from './types.ts';
 
+// Entorno oscuro (19 sep): antes el cielo y la luz ambiente eran casi tan claros como de día, y los
+// farolitos y velas —que no reciben luz de la escena, brillan siempre con el mismo color— apenas se
+// notaban contra un fondo ya de por sí brillante. Bajando el cielo y las luces de la escena, esos
+// puntos de luz quedan igual de intensos que siempre pero ahora resaltan por contraste: es más barato
+// y con menos riesgo que un bloom real (un paso de render aparte, con su propio render target — hay
+// que probarlo con cuidado en el iPhone 7 antes de sumarlo; ver nota de rendimiento en Notion).
+//
+// Deshecho a medias (19 sep, mismo día): a Jorge le gustó el efecto de atardecer que salió de cruzar
+// el cielo oscuro con el resplandor cálido del horizonte, pero el suelo y el pasto quedaban demasiado
+// oscuros para caminar cómodo. El cielo (`skyTop`, `skyHorizon`, el resplandor) es justo lo que hace
+// el atardecer: se queda igual. Lo que se devuelve a medio camino es solo la luz que ilumina lo que
+// pisan —el sol y la ambiental—, para que el jardín se vea otra vez sin perder el cielo de noche.
 export const DEFAULT_ATMOSPHERE: Atmosphere = {
-  skyTop: PALETTE_DUSK.violet,
-  skyHorizon: PALETTE_DUSK.rose,
+  skyTop: PALETTE_DUSK.dusk,
+  skyHorizon: PALETTE_DUSK.roseDeep,
   skyGlow: PALETTE_DUSK.candle,
   fogNear: 18,
   fogFar: 80,
   sunColor: '#f3c29a',
-  sunIntensity: 1.6,
+  sunIntensity: 1.2,
   ambientColor: '#f2c9dc',
-  ambientIntensity: 1.4,
+  ambientIntensity: 0.9,
 };
 
 const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals) / 10 ** decimals;

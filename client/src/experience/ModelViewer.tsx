@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
+import { PLACEHOLDER_SONG, pulseDuration } from '@shared/dance.ts';
 import { CharacterRig } from '../characters/CharacterRig';
 import { COLORS } from '../ui/theme';
 import { BaseScene, CANVAS_COLOR } from './BaseScene';
@@ -20,7 +21,7 @@ function Characters({ pose }: { pose: Pose }) {
     rigs.forEach((rig, i) => {
       rig.root.position.set(i === 0 ? -0.45 : 0.45, 0, 0);
       if (pose === 'baile') {
-        const beats = clock.t / (60 / 72) / 4;
+        const beats = clock.t / pulseDuration(PLACEHOLDER_SONG);
         const pulse = Math.floor(beats);
         rig.animate({ mode: 'dance', barU: beats - pulse, pulse, stepping: true, stepIndex: pulse }, dt);
       } else {

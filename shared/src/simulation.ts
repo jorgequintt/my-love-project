@@ -37,7 +37,6 @@ const BODY_RADIUS = 0.22;
 const FOLLOWER_PULL_SHARE = 0.85;
 // Below full extension so arms still hang at an angle when the hold is fully stretched.
 const HOLD_REACH_FACTOR = 0.75;
-const SIDE_HYSTERESIS = 0.05;
 // Caminar de la mano como pareja: mientras él camina, ella tiende a ponerse a su lado, a esta distancia
 // entre centros (hombro con hombro, con las manos juntas colgando entre los dos).
 const SIDE_BY_SIDE_DISTANCE = 0.55;
@@ -45,11 +44,11 @@ const SIDE_BY_SIDE_DISTANCE = 0.55;
 // con él quieto, no hay tirón y ella se mueve libre dentro del alcance de la mano.
 const SIDE_BY_SIDE_RATE = 8;
 
+// Cada uno ofrece siempre la misma mano: Él la derecha, Ella la izquierda. No depende de dónde
+// esté parado el otro ni cambia mientras juegan — es quién es cada uno, no una postura del momento.
 export function createCouple(leaderPos: Vec2, followerPos: Vec2, yaw: number): CoupleState {
-  const body = (pos: Vec2): BodyState => ({ pos: { ...pos }, vel: { x: 0, z: 0 }, yaw, speed: 0, offering: false, handSide: 'Left' });
-  const state: CoupleState = { bodies: [body(leaderPos), body(followerPos)], holding: false };
-  chooseHandSides(state, 0);
-  return state;
+  const body = (pos: Vec2, handSide: Side): BodyState => ({ pos: { ...pos }, vel: { x: 0, z: 0 }, yaw, speed: 0, offering: false, handSide });
+  return { bodies: [body(leaderPos, 'Right'), body(followerPos, 'Left')], holding: false };
 }
 
 export function maxHoldDistance(params: readonly [BodyParams, BodyParams]) {
@@ -107,7 +106,6 @@ export function stepCouple(
   });
 
   if (state.holding) walkSideBySide(state, params, dt);
-  else chooseHandSides(state, SIDE_HYSTERESIS);
 
   const [leader, follower] = bodies;
   const maxDistance = maxHoldDistance(params);
@@ -207,16 +205,6 @@ function walkSideBySide(state: CoupleState, params: readonly [BodyParams, BodyPa
   const pull = 1 - Math.exp(-SIDE_BY_SIDE_RATE * leading * dt);
   follower.pos.x += (slotX - follower.pos.x) * pull;
   follower.pos.z += (slotZ - follower.pos.z) * pull;
-}
-
-function chooseHandSides(state: CoupleState, hysteresis: number) {
-  state.bodies.forEach((body, i) => {
-    const other = state.bodies[1 - i];
-    const dx = other.pos.x - body.pos.x;
-    const dz = other.pos.z - body.pos.z;
-    const lateral = dx * Math.cos(body.yaw) - dz * Math.sin(body.yaw);
-    if (Math.abs(lateral) > hysteresis) body.handSide = lateral > 0 ? 'Left' : 'Right';
-  });
 }
 
 function separateBodies(a: BodyState, b: BodyState) {

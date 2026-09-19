@@ -14,9 +14,9 @@ export type DanceConfig = {
 
 // Stand-in until the real song is in: set these from Fable's actual tempo and first downbeat.
 export const PLACEHOLDER_SONG: DanceConfig = {
-  bpm: 72,
-  beatsPerBar: 4,
-  beatsPerPress: 4,
+  bpm: 84,
+  beatsPerBar: 3,
+  beatsPerPress: 3,
   firstDownbeat: 0.5,
   countInPulses: 1,
   durationSeconds: 60,
@@ -45,8 +45,9 @@ export type DancePhase = {
 
 export type Formation = { center: Vec2; heading: number };
 
-const TURN_PER_STEP = Math.PI / 6;
-const SIDE_STEP = 0.06;
+// Cuánto giran y cuánto se cruzan en cada compás. Ocho compases completan una vuelta entera.
+const TURN_PER_BAR = Math.PI / 4;
+const SIDE_STEP = 0.46;
 export const DANCE_GAP = 0.34;
 
 export const pulseDuration = (c: DanceConfig) => (60 / c.bpm) * c.beatsPerPress;
@@ -109,7 +110,8 @@ export function dancePhase(state: DanceState, songTime: number): DancePhase {
   const barU = beats - pulse;
   const stepsBefore = state.successes.filter((n) => n < pulse).length;
   const stepping = state.pulses.get(pulse)?.success === true;
-  const eased = (1 - Math.cos(Math.PI * barU)) / 2;
+  // El grueso del paso ocurre en los tiempos uno y dos; el tres solo cierra.
+  const eased = 1 - (1 - barU) ** 2;
   return {
     pulse,
     barU: songTime < c.firstDownbeat ? 0 : barU,
@@ -120,11 +122,16 @@ export function dancePhase(state: DanceState, songTime: number): DancePhase {
   };
 }
 
-// Slow dance: each step sways the couple to one side and back, alternating sides, while they slowly turn.
+/**
+ * Vals de lado a lado: cada compás cruza a la pareja de un costado al otro y la hace girar un poco.
+ * Como el costado se alterna, bailan alrededor de un mismo punto en vez de recorrer la pista: nunca
+ * se alejan más de medio paso del centro del claro.
+ */
 export function formationAt(start: Formation, progress: number): Formation {
-  const heading = start.heading - progress * TURN_PER_STEP;
+  const heading = start.heading - progress * TURN_PER_BAR;
   const step = Math.floor(progress);
-  const side = (step % 2 === 0 ? 1 : -1) * SIDE_STEP * Math.sin(Math.PI * (progress - step));
+  const from = step % 2 === 0 ? -1 : 1;
+  const side = from * (1 - 2 * (progress - step)) * (SIDE_STEP / 2);
   return {
     center: {
       x: start.center.x + Math.cos(heading) * side,

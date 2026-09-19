@@ -23,7 +23,8 @@ const STEP_BLEND_RATE = 10;
 const GHOST_FADE = 0.72;
 
 // relaxed: elbow hangs down and back. embrace: elbow low and slightly out, reaching forward to a partner.
-export type ArmStyle = 'relaxed' | 'embrace';
+// frame: elbow held out to the side and barely below the shoulder — the waltz frame.
+export type ArmStyle = 'relaxed' | 'embrace' | 'frame';
 
 // Dance clips hold two units (one per press, alternating sides), so time comes from pulse/step parity.
 export type Motion =
@@ -177,7 +178,9 @@ export class CharacterRig {
       const outward = side === 'Left' ? 1 : -1;
       const h = this.height;
       this.shoulderWorld(side, shoulder);
-      if (arm.style === 'embrace') {
+      if (arm.style === 'frame') {
+        pole.copy(shoulder).addScaledVector(up, -0.1 * h).addScaledVector(left, 0.5 * h * outward);
+      } else if (arm.style === 'embrace') {
         pole.copy(shoulder).addScaledVector(up, -0.35 * h).addScaledVector(left, 0.15 * h * outward);
       } else {
         pole.copy(shoulder).addScaledVector(up, -0.3 * h).addScaledVector(forward, -0.25 * h).addScaledVector(left, 0.1 * h * outward);

@@ -358,31 +358,32 @@ function walkClip(c, j) {
   return new THREE.AnimationClip('Walk', 1, tracks);
 }
 
-// Slow dance clips: one clip unit per step (one press). The app sets their time from the song clock.
-// DanceStep covers two steps: first towards the lead's left, then back towards his right.
-const STEP_TIMES = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-const SWAY_TIMES = [0, 0.5, 1, 1.5, 2];
+// Clips del vals. Cada uno abarca dos compases: el primero hacia la izquierda de él, el segundo hacia
+// su derecha. Dentro de cada compás hay una llave por tiempo — uno, dos, tres — para que se sienta la
+// caída y la subida que hace que un vals parezca un vals: el cuerpo baja en el uno y sube hasta el tres.
+// La app pone su cuadro desde el reloj de la canción, nunca desde el tiempo transcurrido.
+const BAR_TIMES = [0, 1 / 3, 2 / 3, 1, 4 / 3, 5 / 3, 2];
 
-const SLOW_STEP = {
-  hipsX: [0, 0.004, 0.008, 0.004, 0, -0.004, -0.008, -0.004, 0],
-  hipsY: [-0.012, -0.02, -0.012, -0.016, -0.012, -0.02, -0.012, -0.016, -0.012],
-  lean: [0, -1.5, -2.5, -1.5, 0, 1.5, 2.5, 1.5, 0],
-  Left: { abduct: [0, 9, 6, 2, 0, 0, 6, 3, 0], knee: [6, 14, 6, 6, 6, 8, 6, 14, 6] },
-  Right: { abduct: [0, 0, -6, -3, 0, -9, -6, -2, 0], knee: [6, 8, 6, 14, 6, 14, 6, 6, 6] },
+const WALTZ_STEP = {
+  hipsX: [0, 0.007, 0.01, 0, -0.007, -0.01, 0],
+  hipsY: [-0.028, -0.016, -0.006, -0.028, -0.016, -0.006, -0.028],
+  lean: [0, -2.5, -3.5, 0, 2.5, 3.5, 0],
+  Left: { abduct: [0, 14, 8, 0, -4, -2, 0], knee: [14, 8, 4, 14, 10, 6, 14] },
+  Right: { abduct: [0, -4, -2, 0, -14, -8, 0], knee: [14, 10, 6, 14, 8, 4, 14] },
 };
 
-// Weight shifts from foot to foot without stepping.
-const SLOW_SWAY = {
-  hipsX: [0, 0.006, 0, -0.006, 0],
-  hipsY: [-0.012, -0.016, -0.012, -0.016, -0.012],
-  lean: [0, -1, 0, 1, 0],
-  Left: { abduct: [0, -1, 0, 1, 0], knee: [6, 4, 6, 9, 6] },
-  Right: { abduct: [0, -1, 0, 1, 0], knee: [6, 9, 6, 4, 6] },
+// Marcando el compás en el sitio, sin cruzar: la misma caída y subida, más pequeña.
+const WALTZ_SWAY = {
+  hipsX: [0, 0.004, 0.005, 0, -0.004, -0.005, 0],
+  hipsY: [-0.022, -0.014, -0.008, -0.022, -0.014, -0.008, -0.022],
+  lean: [0, -1.2, -1.8, 0, 1.2, 1.8, 0],
+  Left: { abduct: [0, 3, 2, 0, -1, -1, 0], knee: [11, 7, 5, 11, 8, 6, 11] },
+  Right: { abduct: [0, -1, -1, 0, -3, -2, 0], knee: [11, 8, 6, 11, 7, 5, 11] },
 };
 
 const legRotation = (thigh, abduct) => compose(rot(Z, abduct), rot(X, thigh));
 
-function slowDanceClip(c, j, name, times, pattern) {
+function waltzClip(c, j, name, times, pattern) {
   const H = c.height;
   const follow = c.dancerRole === 'follow';
   // Partners face each other, so the follow mirrors the lead: his left leg is matched by her right.
@@ -466,7 +467,7 @@ function buildCharacter(c) {
 
   return {
     root,
-    animations: [idleClip(joints), walkClip(c, joints), slowDanceClip(c, joints, 'DanceSway', SWAY_TIMES, SLOW_SWAY), slowDanceClip(c, joints, 'DanceStep', STEP_TIMES, SLOW_STEP)],
+    animations: [idleClip(joints), walkClip(c, joints), waltzClip(c, joints, 'DanceSway', BAR_TIMES, WALTZ_SWAY), waltzClip(c, joints, 'DanceStep', BAR_TIMES, WALTZ_STEP)],
     triangles: positions.length / 9,
   };
 }
