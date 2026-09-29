@@ -1,7 +1,7 @@
 import type { Seat } from '../protocol.ts';
 import { SIMON_LIMIT } from './simon.ts';
 
-export type MinigameId = 'simon' | 'dig' | 'rock';
+export type MinigameId = 'simon' | 'run' | 'dig' | 'rock';
 
 export type MinigameDef = {
   id: MinigameId;
@@ -29,6 +29,15 @@ export const MINIGAMES: readonly MinigameDef[] = [
     hideTimer: true,
     // Quien se queda sin vidas pierde y ahí se termina.
     endsOnFirstFinish: true,
+  },
+  {
+    id: 'run',
+    name: '¡Corre, corre!',
+    description: 'Corren solos, cada vez más rápido: ustedes solo saltan. Tocar una valla les quita velocidad; un salto perfecto, justo sobre la valla, les da un empujón. Gana quien llega primero.',
+    image: '',
+    limitSeconds: 90,
+    endsOnFirstFinish: true,
+    hideTimer: true,
   },
   {
     id: 'dig',

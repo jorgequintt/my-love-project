@@ -5,6 +5,7 @@ import { PLACEHOLDER_SONG, pulseDuration, pulseTime } from '../../shared/src/dan
 import { Digger, digFinish, rockBands, type Side } from '../../shared/src/minigames/dig.ts';
 import { minigameById } from '../../shared/src/minigames/catalog.ts';
 import { Mage, impactOf, rockFinish, rockProgress, rockSchedule } from '../../shared/src/minigames/rock.ts';
+import { RUN, Runner, hurdlesFor, runFinish, runProgress } from '../../shared/src/minigames/run.ts';
 import { Dancer, MOVES, SimonTimeline, phaseAt, readSimonProgress, simonFinish, simonProgress, type Move } from '../../shared/src/minigames/simon.ts';
 import {
   REPORT_HEARTBEAT_MS,
@@ -248,6 +249,45 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
         stop: halt,
         progress: (data: number[]) => readSimonProgress(data).stumbles.forEach((count, i) => count !== null && timeline.setStumbles(other, i, count)),
       };
+    }
+    if (start.game === 'run') {
+      const hurdles = hurdlesFor(start.seed);
+      const runner = new Runner(hurdles);
+      // Mira cada valla venir y salta cuando le parece que va a pasar a mitad del salto, con un error
+      // distinto cada vez (su precisión cambia de partida en partida: a veces gana); a veces se le pasa.
+      const precision = 0.06 + Math.random() * 0.08;
+      const gauss = () => Array.from({ length: 6 }, Math.random).reduce((a, b) => a + b) / Math.sqrt(0.5) - 3 / Math.sqrt(0.5);
+      let planned = -1;
+      let error = 0;
+      let skip = false;
+      let jumped = -1;
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        runner.end(Math.max(0, time()));
+        send({ type: 'minigameFinish', finish: runFinish(runner) });
+      };
+      loops.push(
+        setInterval(() => {
+          const t = time();
+          if (t < 0 || finished) return;
+          runner.advance(t);
+          const i = runner.outcomes.length;
+          if (i < hurdles.length && planned !== i) {
+            planned = i;
+            error = gauss() * precision;
+            skip = Math.random() < 0.03;
+          }
+          if (i < hurdles.length && !skip && jumped !== i && (hurdles[i] - runner.x) / runner.v - RUN.airTime / 2 + error <= 0) {
+            if (runner.jump(t)) jumped = i;
+          }
+          if (runner.done || t >= game.limitSeconds || cut) finish();
+        }, 10),
+        setInterval(() => {
+          if (time() >= 0) send({ type: 'minigameProgress', data: runProgress(runner) });
+        }, PROGRESS_EVERY_MS),
+      );
     }
     if (start.game === 'rock') {
       const schedule = rockSchedule(start.seed);
