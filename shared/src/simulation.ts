@@ -90,6 +90,9 @@ export function stepCouple(
   dt: number,
   world: World = OPEN_WORLD,
 ) {
+  // El primer cuadro de un Canvas recién montado puede llegar con dt = 0: la velocidad se calcula
+  // dividiendo por dt, y un 0/0 dejaría NaN para siempre (y a los personajes en pose T).
+  if (!(dt > 0)) return;
   const { bodies } = state;
   const previous = bodies.map((b) => ({ ...b.pos }));
   const blend = 1 - Math.exp(-ACCELERATION * dt);

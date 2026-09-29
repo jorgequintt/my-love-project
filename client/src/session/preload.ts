@@ -7,12 +7,18 @@ import { referencedMedia } from '../world/media';
 import { fetchWorld, mediaUrl } from '../world/api';
 
 export type ExperienceModule = typeof import('../experience/Experience');
-export type ModelUrls = { el: string; ella: string };
+// Los chibis son los mismos dos, con otras proporciones, para los minijuegos.
+export type ModelUrls = { el: string; ella: string; elChibi: string; ellaChibi: string };
 export type PreloadState = { progress: number; stage: string; done: boolean; error: string | null };
 // Fotos como URL local (blob) y audio ya descargado, listo para decodificar.
 export type MediaCache = { images: Record<string, string>; audio: Record<string, ArrayBuffer> };
 
-const MODEL_SOURCES: ModelUrls = { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
+const MODEL_SOURCES: ModelUrls = {
+  el: '/models/placeholder-el.glb',
+  ella: '/models/placeholder-ella.glb',
+  elChibi: '/models/placeholder-el-chibi.glb',
+  ellaChibi: '/models/placeholder-ella-chibi.glb',
+};
 // Reparto de la barra: código de la escena, personajes, y el mundo con sus fotos y sonidos (por bytes).
 const CODE_WEIGHT = 0.2;
 const MODELS_WEIGHT = 0.2;
@@ -70,7 +76,7 @@ export class Preloader {
 
   private async load() {
     let codeDone = this.module ? 1 : 0;
-    const modelBytes = { el: [0, 0], ella: [0, 0] } as Record<keyof ModelUrls, [number, number]>;
+    const modelBytes = Object.fromEntries(Object.keys(MODEL_SOURCES).map((key) => [key, [0, 0]])) as Record<keyof ModelUrls, [number, number]>;
     let worldProgress = this.worldFresh ? 1 : 0;
     const report = (stage: string) => {
       const [loaded, total] = Object.values(modelBytes).reduce(([l, t], [ml, mt]) => [l + ml, t + mt], [0, 0]);

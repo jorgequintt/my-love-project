@@ -7,7 +7,12 @@ import { COLORS } from '../ui/theme';
 import { BaseScene, CANVAS_COLOR } from './BaseScene';
 
 // Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
-const MODELS = { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
+// ?modelos=chibi muestra las versiones de los minijuegos.
+const FOCUS = new URLSearchParams(location.search).get('modelos');
+const CHIBI = FOCUS === 'chibi';
+const MODELS = CHIBI
+  ? { el: '/models/placeholder-el-chibi.glb', ella: '/models/placeholder-ella-chibi.glb' }
+  : { el: '/models/placeholder-el.glb', ella: '/models/placeholder-ella.glb' };
 type Pose = 'quietos' | 'caminar' | 'baile';
 
 function Characters({ pose }: { pose: Pose }) {
@@ -39,19 +44,18 @@ function Characters({ pose }: { pose: Pose }) {
 }
 
 // ?modelos=el o ?modelos=ella acerca la cámara a la cara de cada uno.
-const FOCUS = new URLSearchParams(location.search).get('modelos');
 const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.67 } : FOCUS === 'ella' ? { x: 0.45, y: 1.52 } : null;
 
 export function ModelViewer() {
   const [pose, setPose] = useState<Pose>('quietos');
   return (
     <>
-      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 35, position: CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0.9] : [0, 1.3, 3.6] }}>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 35, position: CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0.9] : CHIBI ? [0, 0.9, 3.4] : [0, 1.3, 3.6] }}>
         <BaseScene />
         <Suspense fallback={null}>
           <Characters pose={pose} />
         </Suspense>
-        <OrbitControls target={CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0] : [0, 0.95, 0]} enablePan={false} minDistance={0.3} maxDistance={8} />
+        <OrbitControls target={CLOSE_UP ? [CLOSE_UP.x, CLOSE_UP.y, 0] : CHIBI ? [0, 0.6, 0] : [0, 0.95, 0]} enablePan={false} minDistance={0.3} maxDistance={8} />
       </Canvas>
       <div style={bar}>
         {(['quietos', 'caminar', 'baile'] as const).map((option) => (

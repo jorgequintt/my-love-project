@@ -1,4 +1,6 @@
 import type { Formation } from './dance.ts';
+import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from './minigames/catalog.ts';
+import type { PortalState } from './portal.ts';
 import type { BodyInput, BodyParams, Side } from './simulation.ts';
 
 // Puesto 0 = Él (guía), puesto 1 = Ella. Coincide con el índice de cada cuerpo en la simulación.
@@ -94,13 +96,21 @@ export type ClientMessage =
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
   | { type: 'launch' }
   | { type: 'endExperience' }
+  // Solo Él, para probar: pone a los dos junto al portal de los minijuegos.
+  | { type: 'devToPortal' }
   | { type: 'input'; seq: number; input: BodyInput }
   | { type: 'ping'; id: number; sentAt: number }
   | { type: 'startDance' }
   | { type: 'stopDance' }
   // Segundo de la canción, medido con el reloj de audio del propio teléfono.
   | { type: 'press'; songTime: number }
-  | { type: 'netSim'; sim: NetSim };
+  | { type: 'netSim'; sim: NetSim }
+  // Solo tienen efecto con el portal abierto.
+  | { type: 'gameReady'; ready: boolean }
+  | { type: 'portalSelect'; game: MinigameId }
+  // Durante un minijuego: el progreso propio (para dibujar al otro) y el resultado final.
+  | { type: 'minigameProgress'; data: number[] }
+  | { type: 'minigameFinish'; finish: MinigameFinish };
 
 export type SnapshotMessage = {
   type: 'snapshot';
@@ -139,10 +149,21 @@ export type WelcomeMessage = {
   successes: number[];
   // Versión del mundo en el servidor: si no coincide con la descargada, hay que volver a descargarlo.
   worldRevision: number;
+  portal: PortalState;
+  minigame: MinigameStartMessage | null;
+  // Lo último que mandó cada uno en la partida en curso: al volver a mitad (p. ej. recargando), se sigue de ahí.
+  minigameProgress: [number[] | null, number[] | null];
+  stats: MinigameStats;
 };
 
 // Una zona se activó. startsAt: hora del servidor (ms) en que empieza el evento, igual para los dos.
 export type ZoneMessage = { type: 'zone'; zoneId: string; startsAt: number };
+
+export type PortalMessage = { type: 'portalState'; portal: PortalState };
+
+// startsAt: hora del servidor (ms) del «¡ya!». Lo compartido del juego sale de la semilla.
+export type MinigameStartMessage = { type: 'minigameStart'; game: MinigameId; seed: string; startsAt: number };
+export type MinigameEndMessage = { type: 'minigameEnd'; game: MinigameId; outcome: MinigameOutcome; stats: MinigameStats };
 
 export type ServerMessage =
   | WelcomeMessage
@@ -153,6 +174,12 @@ export type ServerMessage =
   | { type: 'phase'; phase: RoomPhase }
   | { type: 'worldChanged'; revision: number }
   | ZoneMessage
+  | PortalMessage
+  | MinigameStartMessage
+  | { type: 'minigameProgress'; seat: Seat; data: number[] }
+  // Alguien terminó en un juego que se corta con el primero: cada uno manda lo que alcanzó.
+  | { type: 'minigameStop' }
+  | MinigameEndMessage
   | { type: 'chat'; message: ChatMessage }
   | ReportMessage
   | DanceStartMessage
@@ -163,6 +190,13 @@ export const IDLE_INPUT: BodyInput = { move: { x: 0, z: 0 }, offerHand: false };
 
 // Antelación con que el servidor agenda un evento de zona, para que empiece a la vez en los dos teléfonos.
 export const ZONE_LEAD_MS = 400;
+
+// Antelación del «¡ya!»: cortina, montar la escena del juego y una cuenta regresiva de 3 s.
+export const MINIGAME_LEAD_MS = 5000;
+// Cuánto espera el servidor un resultado después del tope del juego, por si un corte lo retrasó.
+export const MINIGAME_GRACE_MS = 15000;
+// Tras el corte, cuánto espera el servidor el resultado del otro (y, si también llegó, su tiempo).
+export const MINIGAME_STOP_GRACE_MS = 4000;
 
 // Respuesta de POST /login.
 export type LoginResponse = { role: Role; token: string } | { error: string };

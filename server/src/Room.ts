@@ -3,13 +3,26 @@ import type { WebSocket } from 'ws';
 import { createDance, dancePhase, expirePulses, formationAt, partnerPoses, PLACEHOLDER_SONG, registerPress, type DanceState } from '../../shared/src/dance.ts';
 import type { WorldDoc } from '../../shared/src/world/types.ts';
 import { spawnOf, worldCollision, ZoneTracker } from '../../shared/src/world/world.ts';
+import { CLOSED_PORTAL, PORTAL, trackPortal, withGame, withReady, type PortalState } from '../../shared/src/portal.ts';
+import {
+  decide,
+  EMPTY_STATS,
+  minigameById,
+  recordOutcome,
+  type MinigameFinish,
+  type MinigameStats,
+} from '../../shared/src/minigames/catalog.ts';
 import { getWorld } from './worldStore.ts';
 import {
   CHAT_MAX_LENGTH,
   DANCE_LEAD_MS,
   DEFAULT_BODY_PARAMS,
   IDLE_INPUT,
+  MINIGAME_GRACE_MS,
+  MINIGAME_LEAD_MS,
+  MINIGAME_STOP_GRACE_MS,
   PRESS_ARRIVAL_GRACE_S,
+  SERVER_PORT,
   SNAPSHOT_EVERY_TICKS,
   TICK_RATE,
   ZONE_LEAD_MS,
@@ -18,6 +31,7 @@ import {
   type ClientMessage,
   type ClientReport,
   type DanceStartMessage,
+  type MinigameStartMessage,
   type ReportMessage,
   type RoomPhase,
   type Seat,
@@ -25,6 +39,7 @@ import {
 } from '../../shared/src/protocol.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { Link } from './link.ts';
+import { startPartnerBot } from './partnerBot.ts';
 
 export class Client {
   readonly socket: WebSocket;
@@ -43,6 +58,15 @@ export class Client {
     });
   }
 }
+
+type MinigameSession = {
+  message: MinigameStartMessage;
+  finishes: [MinigameFinish | null, MinigameFinish | null];
+  // Hora del servidor en que se deja de esperar tras el corte (juegos que terminan con el primero).
+  stopDeadline: number | null;
+  // El último progreso de cada uno, para devolvérselo si vuelve a entrar a mitad de partida.
+  progress: [number[] | null, number[] | null];
+};
 
 type DanceSession = {
   state: DanceState;
@@ -73,6 +97,9 @@ export class Room {
   private doc: WorldDoc = getWorld();
   private world: World = worldCollision(this.doc);
   private readonly zones = new ZoneTracker();
+  private portal: PortalState = CLOSED_PORTAL;
+  private minigame: MinigameSession | null = null;
+  private stats: MinigameStats;
   private state: CoupleState;
   private phase: RoomPhase = 'lobby';
   private readonly chat: ChatMessage[];
@@ -85,6 +112,7 @@ export class Room {
     this.id = id;
     this.state = this.spawn();
     this.chat = this.loadChat();
+    this.stats = this.loadStats();
     this.timer = setInterval(() => this.step(), 1000 / TICK_RATE);
   }
 
@@ -119,6 +147,10 @@ export class Room {
       dance: this.dance?.message ?? null,
       successes: this.dance ? [...this.dance.state.successes] : [],
       worldRevision: this.doc.revision,
+      portal: this.portal,
+      minigame: this.minigame?.message ?? null,
+      minigameProgress: this.minigame?.progress ?? [null, null],
+      stats: this.stats,
     });
     this.broadcastPresence();
   }
@@ -134,6 +166,8 @@ export class Room {
     if (client.seat === null) return;
     switch (message.type) {
       case 'input':
+        // Durante un minijuego los dos se quedan quietos junto al portal.
+        if (this.minigame) break;
         this.inputs[client.seat] = {
           move: { x: clampUnit(message.input?.move?.x), z: clampUnit(message.input?.move?.z) },
           offerHand: message.input?.offerHand === true,
@@ -163,12 +197,46 @@ export class Room {
           this.announcePulses();
         }
         break;
+      case 'gameReady':
+        if (!this.portal.open || this.minigame) break;
+        this.portal = withReady(this.portal, client.seat, message.ready === true);
+        this.broadcastPortal();
+        if (this.portal.ready[0] && this.portal.ready[1]) this.startMinigame();
+        break;
+      case 'portalSelect':
+        if (!this.portal.open || this.minigame || !minigameById(message.game)) break;
+        this.portal = withGame(this.portal, message.game);
+        this.broadcastPortal();
+        break;
+      case 'minigameProgress':
+        if (!this.minigame || !Array.isArray(message.data)) break;
+        this.minigame.progress[client.seat] = message.data.slice(0, 16).map((v) => finite(v));
+        this.seats[client.seat === 0 ? 1 : 0]?.send({ type: 'minigameProgress', seat: client.seat, data: this.minigame.progress[client.seat]! });
+        break;
+      case 'minigameFinish': {
+        const finish = message.finish;
+        if (!this.minigame || this.minigame.finishes[client.seat] || typeof finish !== 'object' || finish === null) break;
+        this.minigame.finishes[client.seat] = { score: finite(finish.score), label: String(finish.label ?? '').slice(0, 40), completed: finish.completed === true };
+        if (this.minigame.finishes[0] && this.minigame.finishes[1]) {
+          this.endMinigame();
+        } else if (minigameById(this.minigame.message.game)?.endsOnFirstFinish && this.minigame.stopDeadline === null) {
+          this.minigame.stopDeadline = performance.now() + MINIGAME_STOP_GRACE_MS;
+          this.broadcast({ type: 'minigameStop' });
+        }
+        break;
+      }
     }
     // Lo que cambia el rumbo de la experiencia solo lo decide Él.
     if (client.seat !== 0) return;
     switch (message.type) {
       case 'launch':
         this.setPhase('experience');
+        // Lanzar sin ella: entra una Ella bot que da la mano, siempre está lista y juega. Si la de verdad
+        // se conecta, ocupa su puesto y el bot se va solo.
+        if (!this.seats[1]) {
+          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${SERVER_PORT}`, leaveOnLobby: true });
+          console.log(`[sala ${this.id}] entra una Ella bot`);
+        }
         break;
       case 'endExperience':
         this.setPhase('lobby');
@@ -178,6 +246,15 @@ export class Room {
         break;
       case 'stopDance':
         this.stopDance();
+        break;
+      case 'devToPortal':
+        if (this.phase !== 'experience' || this.dance || this.minigame) break;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = { x: PORTAL.x + (i === 0 ? -0.3 : 0.3), z: PORTAL.z + 1 };
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+        });
+        console.log(`[sala ${this.id}] dev: los dos al portal`);
         break;
     }
   }
@@ -210,6 +287,8 @@ export class Room {
     // Cada lanzamiento empieza desde el principio, con el mundo más reciente.
     this.applyPendingWorld();
     this.zones.reset();
+    this.portal = CLOSED_PORTAL;
+    this.minigame = null;
     this.dance = null;
     this.state = this.spawn();
     this.inputs[0] = this.inputs[1] = IDLE_INPUT;
@@ -220,6 +299,60 @@ export class Room {
   private reportMessage(seat: Seat): ReportMessage | null {
     const stored = this.reports[seat];
     return stored && { type: 'report', seat, report: stored.report, ageMs: Date.now() - stored.receivedAt };
+  }
+
+  private startMinigame() {
+    this.minigame = {
+      message: {
+        type: 'minigameStart',
+        game: this.portal.game,
+        seed: Math.random().toString(36).slice(2, 10),
+        startsAt: performance.now() + MINIGAME_LEAD_MS,
+      },
+      finishes: [null, null],
+      stopDeadline: null,
+      progress: [null, null],
+    };
+    this.inputs[0] = this.inputs[1] = IDLE_INPUT;
+    // Al volver, el panel vuelve a preguntar: la revancha también se confirma.
+    this.portal = withReady(withReady(this.portal, 0, false), 1, false);
+    this.broadcastPortal();
+    this.broadcast(this.minigame.message);
+    console.log(`[sala ${this.id}] minijuego «${this.minigame.message.game}»`);
+  }
+
+  // Con los dos resultados, o al vencer el plazo con lo que haya llegado.
+  private endMinigame() {
+    if (!this.minigame) return;
+    const { game } = this.minigame.message;
+    const outcome = decide(this.minigame.finishes);
+    this.stats = recordOutcome(this.stats, game, outcome);
+    if (outcome.complete) this.saveStats();
+    this.minigame = null;
+    this.broadcast({ type: 'minigameEnd', game, outcome, stats: this.stats });
+    console.log(`[sala ${this.id}] fin de «${game}»: ${outcome.complete ? (outcome.winner === null ? 'empate' : `gana ${outcome.winner === 0 ? 'él' : 'ella'}`) : 'incompleto'}`);
+  }
+
+  private statsFile() {
+    return new URL(`stats-${encodeURIComponent(this.id)}.json`, DATA_DIR);
+  }
+
+  private loadStats(): MinigameStats {
+    try {
+      return existsSync(this.statsFile()) ? (JSON.parse(readFileSync(this.statsFile(), 'utf8')) as MinigameStats) : EMPTY_STATS;
+    } catch (error) {
+      console.error(`[sala ${this.id}] no se pudieron leer las estadísticas`, error);
+      return EMPTY_STATS;
+    }
+  }
+
+  private saveStats() {
+    try {
+      mkdirSync(DATA_DIR, { recursive: true });
+      writeFileSync(this.statsFile(), JSON.stringify(this.stats));
+    } catch (error) {
+      console.error(`[sala ${this.id}] no se pudieron guardar las estadísticas`, error);
+    }
   }
 
   private chatFile() {
@@ -251,7 +384,11 @@ export class Room {
 
   private step() {
     if (this.phase !== 'experience') return;
-    if (this.dance) {
+    if (this.minigame) {
+      const game = minigameById(this.minigame.message.game);
+      const deadline = this.minigame.stopDeadline ?? this.minigame.message.startsAt + (game?.limitSeconds ?? 0) * 1000 + MINIGAME_GRACE_MS;
+      if (performance.now() > deadline) this.endMinigame();
+    } else if (this.dance) {
       expirePulses(this.dance.state, this.songTime(), PRESS_ARRIVAL_GRACE_S);
       this.announcePulses();
     } else {
@@ -259,6 +396,11 @@ export class Room {
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
         this.broadcast({ type: 'zone', zoneId: zone.id, startsAt: performance.now() + ZONE_LEAD_MS });
         console.log(`[sala ${this.id}] zona «${zone.name}»`);
+      }
+      const portal = trackPortal(this.portal, this.state.bodies);
+      if (portal !== this.portal) {
+        this.portal = portal;
+        this.broadcastPortal();
       }
     }
 
@@ -319,6 +461,10 @@ export class Room {
 
   private broadcastPresence() {
     this.broadcast({ type: 'presence', connected: this.connected });
+  }
+
+  private broadcastPortal() {
+    this.broadcast({ type: 'portalState', portal: this.portal });
   }
 
   private broadcast(message: ServerMessage) {

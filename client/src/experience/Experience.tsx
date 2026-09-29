@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { PLACEHOLDER_SONG } from '@shared/dance.ts';
-import type { DanceStartMessage } from '@shared/protocol.ts';
+import { MINIGAMES } from '@shared/minigames/catalog.ts';
+import type { DanceStartMessage, Seat } from '@shared/protocol.ts';
 import type { WorldDoc } from '@shared/world/types.ts';
 import { ZoneTracker } from '@shared/world/world.ts';
 import type { CoupleState } from '@shared/simulation.ts';
@@ -12,13 +13,18 @@ import type { Connection } from '../net/Connection';
 import { EventDirector } from '../events/director';
 import { EffectsLayer, EventOverlay } from '../events/EventOverlay';
 import type { MediaCache, ModelUrls } from '../session/preload';
+import { MinigameHost } from '../minigames/MinigameHost';
+import { useMinigames } from '../minigames/useMinigames';
+import { Curtain } from '../ui/Curtain';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { HandButton, Joystick } from '../ui/TouchControls';
 import { COLORS } from '../ui/theme';
 import { Vignette } from '../ui/Vignette';
 import { LiveAtmosphere } from '../world/atmosphere';
+import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
 import { ExperienceChat } from './ExperienceChat';
+import { PortalPanel } from './PortalPanel';
 import { CANVAS_COLOR } from './BaseScene';
 
 export type ExperienceStats = { fps: number | null };
@@ -50,6 +56,16 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   const atmosphere = useMemo(() => new LiveAtmosphere(world.atmosphere), [world]);
   const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
   const zones = useMemo(() => new ZoneTracker(), [world]);
+  const games = useMinigames(net);
+  // Jardín o minijuego: entre uno y otro baja la cortina, y sube cuando la escena nueva ya se dibujó.
+  const target = games.session ? 'minigame' : 'world';
+  const [shown, setShown] = useState<'world' | 'minigame'>(target);
+  const [shownReady, setShownReady] = useState(false);
+  const swapView = () => {
+    if (target === shown) return;
+    setShownReady(false);
+    setShown(target);
+  };
 
   // Eventos de las zonas. En red los decide el servidor, con la hora de inicio para que empiecen a la vez;
   // sin servidor se detectan aquí, cada cuadro.
@@ -66,9 +82,15 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
       director.stopAll();
     };
   }, [director, net, world]);
-  const detectZones = net ? undefined : (state: CoupleState) => {
-    for (const zone of zones.update(world.zones, state.bodies, state.holding)) director.play(zone);
-  };
+  const detectZones = net
+    ? undefined
+    : (state: CoupleState) => {
+        for (const zone of zones.update(world.zones, state.bodies, state.holding)) director.play(zone);
+        games.trackLocal(state);
+      };
+
+  const audioContext = useMemo(() => () => song.audioContext, [song]);
+  const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
 
   const toggleDance = () => {
     song.unlock();
@@ -145,29 +167,64 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   // En línea cada cliente es una sola persona: solo tiene sentido fijar la propia mano.
   const handSeats = net ? [net.seat ?? 0] : ([0, 1] as const);
 
+  // Al recargar a mitad de un minijuego se entra directo a él: también es la primera escena, y la app
+  // espera este aviso para quitar su pantalla de carga.
+  const sceneReady = () => {
+    onSceneReady?.();
+    setShownReady(true);
+  };
+
   return (
     <>
-      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
-        <WorldScene doc={world} atmosphere={atmosphere} />
-        <EffectsLayer effects={director.effects} />
-        <FpsProbe stats={stats} />
-        <Suspense fallback={null}>
-          <Couple
-            net={net}
-            input={input}
-            song={song}
+      {shown === 'world' ? (
+        <>
+          <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
+            <WorldScene doc={world} atmosphere={atmosphere} />
+            <GamePortalMarker />
+            <EffectsLayer effects={director.effects} />
+            <FpsProbe stats={stats} />
+            <Suspense fallback={null}>
+              <Couple
+                net={net}
+                input={input}
+                song={song}
+                models={models}
+                world={world}
+                onFrame={detectZones}
+                danceConfig={PLACEHOLDER_SONG}
+                danceActive={danceActive}
+                showSkeleton={showSkeleton}
+                beatRingRef={beatRingRef}
+              />
+              <SceneReady net={net} onReady={sceneReady} />
+            </Suspense>
+          </Canvas>
+          <Vignette />
+          <EventOverlay overlay={director.overlay} />
+          {games.portal.open && !games.session && (
+            <PortalPanel portal={games.portal} stats={games.stats} seats={localSeats} onReady={games.setReady} onSelect={games.select} />
+          )}
+          {!danceActive && <Joystick input={input} />}
+          <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
+        </>
+      ) : (
+        games.session && (
+          <MinigameHost
+            session={games.session}
+            local={localSeats}
             models={models}
-            world={world}
-            onFrame={detectZones}
-            danceConfig={PLACEHOLDER_SONG}
-            danceActive={danceActive}
-            showSkeleton={showSkeleton}
-            beatRingRef={beatRingRef}
+            remote={games.remote}
+            outcome={games.outcome}
+            stats={games.stats}
+            onReport={games.report}
+            onFinish={games.finish}
+            stopped={games.stopped}
+            audio={audioContext}
+            onSceneReady={sceneReady}
+            onExit={games.exit}
           />
-          {onSceneReady && <SceneReady net={net} onReady={onSceneReady} />}
-        </Suspense>
-      </Canvas>
-      <Vignette />
+        )
+      )}
 
       {devTools && (
         <DevPanel>
@@ -200,14 +257,21 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
               {danceActive ? 'Terminar baile' : 'Empezar baile'}
             </button>
           </Section>
+          {!net && (
+            <Section title="Minijuegos">
+              {MINIGAMES.map((game) => (
+                <button key={game.id} style={actionButton(false)} onClick={() => games.startNow(game.id)} disabled={games.session !== null}>
+                  {game.name}
+                </button>
+              ))}
+            </Section>
+          )}
         </DevPanel>
       )}
 
-      <EventOverlay overlay={director.overlay} />
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {onClose && <CloseButton onClose={onClose} />}
-      {!danceActive && <Joystick input={input} />}
-      <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
+      <Curtain visible={target !== shown || !shownReady} coverKey={target} onCovered={swapView} />
     </>
   );
 }

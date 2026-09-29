@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type ClientReport,
   type DanceStartMessage,
+  type MinigameStartMessage,
   NET_PRESETS,
   type NetPreset,
   type PulseMessage,
@@ -11,6 +12,8 @@ import {
   type ServerMessage,
   type SnapshotMessage,
 } from '@shared/protocol.ts';
+import { EMPTY_STATS, type MinigameStats } from '@shared/minigames/catalog.ts';
+import { CLOSED_PORTAL, type PortalState } from '@shared/portal.ts';
 import type { BodyInput, BodyParams } from '@shared/simulation.ts';
 import { serverWsUrl } from './server';
 
@@ -61,6 +64,11 @@ export class Connection {
   snapshotReceivedAt = 0;
   dance: DanceStartMessage | null = null;
   readonly pulses: PulseMessage[] = [];
+  portal: PortalState = CLOSED_PORTAL;
+  // El minijuego en curso (null fuera de uno) y las estadísticas de la sala.
+  minigame: MinigameStartMessage | null = null;
+  minigameProgress: [number[] | null, number[] | null] = [null, null];
+  stats: MinigameStats = EMPTY_STATS;
 
   private socket: WebSocket | null = null;
   private readonly listeners = new Set<(message: ServerMessage) => void>();
@@ -210,6 +218,10 @@ export class Connection {
         // Al volver a mitad del baile, los pasos ya ganados llegan juntos en la bienvenida.
         this.pulses.length = 0;
         for (const pulse of message.successes) this.pulses.push({ type: 'pulse', pulse, offsets: [null, null], success: true });
+        this.portal = message.portal;
+        this.minigame = message.minigame;
+        this.minigameProgress = message.minigameProgress;
+        this.stats = message.stats;
         break;
       case 'pong': {
         // Se toma la muestra con menor ida y vuelta de las recientes: es la que menos error de reloj tiene.
@@ -249,6 +261,16 @@ export class Connection {
         break;
       case 'pulse':
         this.pulses.push(message);
+        break;
+      case 'portalState':
+        this.portal = message.portal;
+        break;
+      case 'minigameStart':
+        this.minigame = message;
+        break;
+      case 'minigameEnd':
+        this.minigame = null;
+        this.stats = message.stats;
         break;
     }
     for (const listener of this.listeners) listener(message);

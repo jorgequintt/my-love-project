@@ -1,26 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { ChatMessage } from '@shared/protocol.ts';
 import { Chat } from '../lobby/Chat';
 import type { Connection } from '../net/Connection';
 import { useConnection } from '../net/useConnection';
 import { Screen } from '../ui/Screen';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 
-// Cuánto se queda a la vista un mensaje que llega con el chat cerrado.
-const TOAST_MS = 6000;
-const MAX_TOASTS = 2;
-
-type Toast = { message: ChatMessage; leaving: boolean };
-
 /**
  * Chat dentro de la experiencia, sin tapar la escena: un botón pequeño arriba a la derecha.
- * Lo que escribe el otro aparece un momento bajo el botón y se desvanece; tocar el botón abre la conversación.
+ * Lo que se escribe aparece como burbuja sobre cada personaje (ver `ChatBubbles`); tocar el
+ * botón abre la conversación completa para revisar los últimos mensajes.
  */
 export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -28,11 +21,7 @@ export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
     () =>
       net.onMessage((message) => {
         if (message.type !== 'chat' || message.message.seat === net.seat || openRef.current) return;
-        const entry = message.message;
         setUnread((count) => count + 1);
-        setToasts((current) => [...current, { message: entry, leaving: false }].slice(-MAX_TOASTS));
-        window.setTimeout(() => setToasts((current) => current.map((t) => (t.message.id === entry.id ? { ...t, leaving: true } : t))), TOAST_MS);
-        window.setTimeout(() => setToasts((current) => current.filter((t) => t.message.id !== entry.id)), TOAST_MS + 600);
       }),
     [net],
   );
@@ -40,7 +29,6 @@ export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
   const show = () => {
     setOpen(true);
     setUnread(0);
-    setToasts([]);
   };
 
   return (
@@ -51,16 +39,6 @@ export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
         </svg>
         {unread > 0 && <span style={badge} />}
       </button>
-
-      {!open && toasts.length > 0 && (
-        <div style={{ ...toastStack, top: `calc(${top} + 48px)` }}>
-          {toasts.map(({ message, leaving }) => (
-            <div key={message.id} style={{ ...toast, opacity: leaving ? 0 : 1 }}>
-              {message.text}
-            </div>
-          ))}
-        </div>
-      )}
 
       {open && (
         <Screen style={{ background: 'transparent', zIndex: 4 }}>
@@ -103,30 +81,6 @@ const badge: CSSProperties = {
   height: 10,
   borderRadius: '50%',
   background: COLORS.candle,
-};
-
-const toastStack: CSSProperties = {
-  position: 'fixed',
-  right: 16,
-  zIndex: 3,
-  maxWidth: 'min(70vw, 300px)',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'flex-end',
-  gap: 6,
-  pointerEvents: 'none',
-};
-
-const toast: CSSProperties = {
-  padding: '7px 11px',
-  borderRadius: 14,
-  borderTopRightRadius: 4,
-  background: alpha(PALETTE.dusk, 0.7),
-  color: COLORS.overlayText,
-  font: `14px ${SANS}`,
-  lineHeight: 1.35,
-  overflowWrap: 'anywhere',
-  transition: 'opacity 600ms ease',
 };
 
 const sheet: CSSProperties = {

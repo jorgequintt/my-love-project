@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
+import { Html, useGLTF } from '@react-three/drei';
 import { Vector3 } from 'three';
 import { CharacterRig } from '../characters/CharacterRig';
 import {
@@ -32,6 +32,7 @@ import { spawnOf, worldCollision } from '@shared/world/world.ts';
 import { IDLE_INPUT } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
+import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 
 const WALK_SPEED = 1.25;
 // A la altura de los ojos y mirando apenas hacia arriba: los personajes abajo, el horizonte y el cielo encima.
@@ -42,8 +43,13 @@ const DANCE_POSE_RATE = 8;
 const GHOST_RATE = 4;
 const WORLD_GRAY = 0.75;
 const MAX_STEP = 1 / 20;
+// Cuánto se queda a la vista una burbuja de chat sobre la cabeza de un personaje.
+const BUBBLE_MS = 6000;
+// Sobre la cabeza; se suma a la altura del modelo, que es la del personaje que la lleva.
+const BUBBLE_HEIGHT = 0.3;
 
 type Rigs = readonly [CharacterRig, CharacterRig];
+type Bubble = { id: number; text: string } | null;
 
 type DanceSession = {
   dance: DanceState;
@@ -99,6 +105,20 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
+  const [bubbles, setBubbles] = useState<[Bubble, Bubble]>([null, null]);
+
+  useEffect(() => {
+    if (!net) return;
+    return net.onMessage((message) => {
+      if (message.type !== 'chat') return;
+      const { id, seat, text } = message.message;
+      setBubbles((current) => (seat === 0 ? [{ id, text }, current[1]] : [current[0], { id, text }]));
+      window.setTimeout(
+        () => setBubbles((current) => (current[seat]?.id === id ? (seat === 0 ? [null, current[1]] : [current[0], null]) : current)),
+        BUBBLE_MS,
+      );
+    });
+  }, [net]);
 
   useEffect(() => {
     if (!showSkeleton) return;
@@ -216,11 +236,35 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
 
   return (
     <>
-      <primitive object={rigs[0].root} />
-      <primitive object={rigs[1].root} />
+      <primitive object={rigs[0].root}>{bubbles[0] && <ChatBubble text={bubbles[0].text} height={rigs[0].height + BUBBLE_HEIGHT} />}</primitive>
+      <primitive object={rigs[1].root}>{bubbles[1] && <ChatBubble text={bubbles[1].text} height={rigs[1].height + BUBBLE_HEIGHT} />}</primitive>
     </>
   );
 }
+
+function ChatBubble({ text, height }: { text: string; height: number }) {
+  return (
+    <Html center position={[0, height, 0]} style={bubbleStyle} zIndexRange={[2, 0]}>
+      {text}
+    </Html>
+  );
+}
+
+const bubbleStyle: CSSProperties = {
+  width: 'max-content',
+  maxWidth: 180,
+  padding: '6px 10px',
+  borderRadius: 14,
+  background: alpha(PALETTE.dusk, 0.85),
+  border: `1px solid ${COLORS.overlayLine}`,
+  color: COLORS.overlayText,
+  font: `13px ${SANS}`,
+  lineHeight: 1.3,
+  textAlign: 'center',
+  overflowWrap: 'anywhere',
+  whiteSpace: 'pre-wrap',
+  pointerEvents: 'none',
+};
 
 function placeRig(rig: CharacterRig, state: CoupleState, index: number) {
   const body = state.bodies[index];

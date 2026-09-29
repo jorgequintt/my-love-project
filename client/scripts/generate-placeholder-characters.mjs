@@ -271,6 +271,83 @@ function handParts(arm, bone, color, s, wrist, size) {
 
 const bodyParts = (c) => (c.build === 'ella' ? ellaParts(c) : elParts(c));
 
+// Chibi: el mismo cuerpo y el mismo esqueleto, con otras proporciones (~2,5 cabezas de alto).
+// Cada pieza está pegada rígidamente a un hueso, así que basta con escalarla alrededor de su articulación
+// y recolocar las articulaciones en cadena. Escala por eje [x, y, z], en unidades del adulto.
+const TORSO = [1.15, 0.6, 1.15];
+const CHIBI_SCALE = {
+  Hips: TORSO,
+  Spine: TORSO,
+  Chest: TORSO,
+  LeftShoulder: TORSO,
+  RightShoulder: TORSO,
+  Neck: [1.3, 0.4, 1.3],
+  Head: [2.2, 2.2, 2.2],
+  UpperArm: [0.5, 1.2, 1.2],
+  LowerArm: [0.5, 1.2, 1.2],
+  Hand: [0.8, 1.3, 1.3],
+  UpperLeg: [1.1, 0.45, 1.1],
+  LowerLeg: [1.1, 0.45, 1.1],
+  Foot: [1.2, 1.2, 1.2],
+};
+// Lo que cuelga de la cabeza (el pelo largo de ella) crece menos hacia abajo, o le llegaría al suelo.
+const HEAD_BELOW = 1.2;
+// Ojos más grandes que el resto de la cara, como en cualquier chibi.
+const CHIBI_EYES = [0.9, 3.4];
+
+const scaleOf = (bone) => CHIBI_SCALE[bone] ?? CHIBI_SCALE[bone.replace(/^(Left|Right)/, '')];
+const axisIndex = (axis) => (axis.x ? 0 : axis.y ? 1 : 2);
+const lowestOf = (p, s) => s.c.y - (axisIndex(p.wAxis) === 1 ? s.w / 2 : axisIndex(p.dAxis) === 1 ? s.d / 2 : 0);
+const highestOf = (p, s) => s.c.y + (axisIndex(p.wAxis) === 1 ? s.w / 2 : axisIndex(p.dAxis) === 1 ? s.d / 2 : 0);
+
+function chibify(c, joints, parts) {
+  const out = {};
+  for (const [name, parent] of HIERARCHY) {
+    if (!parent) {
+      out[name] = joints[name].clone();
+      continue;
+    }
+    const [sx, sy, sz] = scaleOf(parent);
+    const d = joints[name].clone().sub(joints[parent]);
+    out[name] = out[parent].clone().add(P(d.x * sx, d.y * sy, d.z * sz));
+  }
+
+  const chibiParts = parts.map((p) => {
+    const scale = scaleOf(p.bone);
+    const eyes = p.color === c.colors.eyes;
+    const mean = p.sections.reduce((sum, s) => sum.add(s.c), P(0, 0, 0)).divideScalar(p.sections.length);
+    return {
+      ...p,
+      sections: p.sections.map((s) => {
+        const d = s.c.clone().sub(joints[p.bone]);
+        const sy = p.bone === 'Head' && d.y < 0 ? HEAD_BELOW : scale[1];
+        let center = out[p.bone].clone().add(P(d.x * scale[0], d.y * sy, d.z * scale[2]));
+        let w = s.w * scale[axisIndex(p.wAxis)];
+        const depth = s.d * scale[axisIndex(p.dAxis)];
+        if (eyes) {
+          const m = out[p.bone].clone().add(mean.clone().sub(joints[p.bone]).multiply(P(...scale)));
+          center = m.clone().add(center.clone().sub(m).multiply(P(1, CHIBI_EYES[1], 1)));
+          w *= CHIBI_EYES[0];
+        }
+        return { c: center, w, d: depth };
+      }),
+    };
+  });
+
+  // Con las piernas cortas los pies ya no tocan el suelo: se baja todo hasta apoyarlos.
+  let low = Infinity;
+  let high = -Infinity;
+  for (const p of chibiParts) {
+    for (const s of p.sections) {
+      low = Math.min(low, lowestOf(p, s));
+      high = Math.max(high, highestOf(p, s));
+    }
+  }
+  for (const j of Object.values(out)) j.y -= low;
+  for (const p of chibiParts) for (const s of p.sections) s.c.y -= low;
+  return { joints: out, parts: chibiParts, height: high - low };
+}
+
 function loftTriangles({ sections, wAxis, dAxis, shape }) {
   const rings = sections.map(({ c, w, d }) => shape.map(([pu, pv]) => c.clone().addScaledVector(wAxis, (pu * w) / 2).addScaledVector(dAxis, (pv * d) / 2)));
   const triangles = [];
@@ -413,7 +490,11 @@ function waltzClip(c, j, name, times, pattern) {
 }
 
 function buildCharacter(c) {
-  const joints = jointPositions(c);
+  let joints = jointPositions(c);
+  let parts = bodyParts(c);
+  let height = c.height;
+  if (c.chibi) ({ joints, parts, height } = chibify(c, joints, parts));
+  const sized = { ...c, height };
   const bones = {};
   for (const [name, parent] of HIERARCHY) {
     const bone = new THREE.Bone();
@@ -434,7 +515,7 @@ function buildCharacter(c) {
   const skinIndices = [];
   const skinWeights = [];
   const color = new THREE.Color();
-  for (const p of bodyParts(c)) {
+  for (const p of parts) {
     color.set(p.color);
     for (const tri of loftTriangles(p)) {
       for (const vertex of tri) {
@@ -459,7 +540,7 @@ function buildCharacter(c) {
 
   const root = new THREE.Group();
   root.name = c.name;
-  root.userData = { heightMeters: c.height };
+  root.userData = { heightMeters: height };
   root.add(bones.Hips);
   root.add(mesh);
   root.updateMatrixWorld(true);
@@ -467,14 +548,25 @@ function buildCharacter(c) {
 
   return {
     root,
-    animations: [idleClip(joints), walkClip(c, joints), waltzClip(c, joints, 'DanceSway', BAR_TIMES, WALTZ_SWAY), waltzClip(c, joints, 'DanceStep', BAR_TIMES, WALTZ_STEP)],
+    animations: [
+      idleClip(joints),
+      walkClip(sized, joints),
+      waltzClip(sized, joints, 'DanceSway', BAR_TIMES, WALTZ_SWAY),
+      waltzClip(sized, joints, 'DanceStep', BAR_TIMES, WALTZ_STEP),
+    ],
     triangles: positions.length / 9,
   };
 }
 
+// Las versiones chibi de los minijuegos: mismos colores y mismo esqueleto.
+CHARACTERS.push(...CHARACTERS.map((c) => ({ ...c, file: c.file.replace('.glb', '-chibi.glb'), name: `${c.name}Chibi`, chibi: true })));
+
+// Un argumento filtra por nombre de archivo (p. ej. `chibi`), para no pisar modelos retocados a mano.
+const only = process.argv[2];
+
 await mkdir(OUT_DIR, { recursive: true });
 const exporter = new GLTFExporter();
-for (const c of CHARACTERS) {
+for (const c of CHARACTERS.filter((c) => !only || c.file.includes(only))) {
   const { root, animations, triangles } = buildCharacter(c);
   const glb = await exporter.parseAsync(root, { binary: true, animations });
   await writeFile(new URL(c.file, OUT_DIR), Buffer.from(glb));

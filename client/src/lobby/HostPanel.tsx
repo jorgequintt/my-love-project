@@ -39,7 +39,7 @@ export function HostPanel({ net }: { net: Connection }) {
         Abrir el editor del jardín
       </a>
       <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch' })}>
-        {allReady ? 'Lanzar experiencia' : readiness.connected ? 'Lanzar aunque no esté lista' : 'Lanzar sin ella'}
+        {allReady ? 'Lanzar experiencia' : readiness.connected ? 'Lanzar aunque no esté lista' : 'Lanzar con una Ella bot'}
       </button>
     </section>
   );

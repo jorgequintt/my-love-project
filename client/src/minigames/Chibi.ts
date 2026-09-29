@@ -1,0 +1,144 @@
+import { Box3, Euler, Group, Quaternion, Vector3, type Material, type Mesh, type Object3D } from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { HUMANOID_BONES, resolveHumanoidBones, type HumanoidBoneName, type HumanoidBones } from '../characters/bones';
+import { solveTwoBoneIK } from '../characters/twoBoneIK';
+
+const DEG = Math.PI / 180;
+const GHOST_FADE = 0.72;
+const euler = new Euler();
+const delta = new Quaternion();
+const X = new Quaternion();
+const Z = new Quaternion();
+const AXIS_X = new Vector3(1, 0, 0);
+const AXIS_Z = new Vector3(0, 0, 1);
+
+/**
+ * Un personaje chibi para los minijuegos. Sin animaciones grabadas: cada juego lo posa por código,
+ * cada cuadro, partiendo de la pose de reposo del modelo (pose T en los maniquíes).
+ */
+export class Chibi {
+  readonly root = new Group();
+  readonly bones: HumanoidBones;
+  readonly height: number;
+  private readonly rest = new Map<HumanoidBoneName, Quaternion>();
+  private readonly restHipsY: number;
+  private readonly materials: Material[] = [];
+  private ghost = 0;
+  private golden = false;
+
+  constructor(source: { scene: Object3D }, scale = 1) {
+    const model = cloneSkinned(source.scene);
+    this.root.add(model);
+    this.root.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(model);
+    this.height = (bounds.max.y - bounds.min.y) * scale;
+    this.root.scale.setScalar(scale);
+    this.bones = resolveHumanoidBones(model);
+    for (const name of HUMANOID_BONES) this.rest.set(name, this.bones[name].quaternion.clone());
+    this.restHipsY = this.bones.Hips.position.y;
+    model.traverse((object) => {
+      const mesh = object as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = (mesh.material as Material).clone();
+      mesh.frustumCulled = false;
+      this.materials.push(mesh.material as Material);
+    });
+  }
+
+  // Vuelve todos los huesos al reposo; cada juego arma su pose encima.
+  reset() {
+    for (const name of HUMANOID_BONES) this.bones[name].quaternion.copy(this.rest.get(name)!);
+    this.bones.Hips.position.set(0, this.restHipsY, 0);
+  }
+
+  // Agacharse: las rodillas se doblan y la cadera baja, para que los pies sigan en el suelo.
+  // En unidades del modelo (antes de la escala del chibi).
+  dropHips(amount: number) {
+    this.bones.Hips.position.y = this.restHipsY - amount;
+  }
+
+  // Lleva la mano a un punto del mundo (p. ej. el mango de la pala); el codo apunta hacia `pole`.
+  // Hay que llamarlo después de posar el cuerpo, que es de donde cuelga el brazo.
+  reach(side: 'Left' | 'Right', target: Vector3, pole: Vector3) {
+    this.root.updateMatrixWorld(true);
+    solveTwoBoneIK(this.bones[`${side}UpperArm`], this.bones[`${side}LowerArm`], this.bones[`${side}Hand`], target, pole, 1);
+  }
+
+  // Giro en grados sobre el reposo del hueso, en el orden X, Y, Z.
+  turn(bone: HumanoidBoneName, x: number, y = 0, z = 0) {
+    delta.setFromEuler(euler.set(x * DEG, y * DEG, z * DEG));
+    this.bones[bone].quaternion.copy(this.rest.get(bone)!).multiply(delta);
+  }
+
+  /**
+   * Brazo desde la pose T: `down` lo baja hacia el costado y `swing` lo lleva adelante (negativo) o
+   * atrás (positivo). Es la misma composición con que se hicieron las animaciones de los maniquíes.
+   */
+  arm(side: 'Left' | 'Right', down: number, swing: number, elbow = 8) {
+    const s = side === 'Left' ? 1 : -1;
+    X.setFromAxisAngle(AXIS_X, swing * DEG);
+    Z.setFromAxisAngle(AXIS_Z, -s * down * DEG);
+    this.bones[`${side}UpperArm`].quaternion.copy(this.rest.get(`${side}UpperArm`)!).multiply(X.multiply(Z));
+    this.turn(`${side}LowerArm`, 0, -s * elbow, 0);
+  }
+
+  /**
+   * Baile de victoria: saltitos, brazos arriba que se turnan y la cabeza que se mece. Devuelve cuánto
+   * subirlo (en unidades del mundo) para el saltito; el juego se lo suma a la altura del personaje.
+   */
+  celebrate(now: number) {
+    const beat = now / 190;
+    const swap = Math.sin(beat);
+    this.arm('Left', -70 + 25 * swap, -15, 20 + 20 * Math.max(0, swap));
+    this.arm('Right', -70 - 25 * swap, -15, 20 + 20 * Math.max(0, -swap));
+    this.turn('Spine', 0, 12 * Math.sin(beat / 2), 6 * swap);
+    this.turn('Head', -12, 0, 12 * Math.sin(beat + 1));
+    return 0.12 * this.height * Math.abs(Math.sin(beat));
+  }
+
+  // Derrota: hombros caídos, cabeza gacha y un suspiro lento.
+  sulk(now: number) {
+    const sigh = Math.sin(now / 900);
+    this.arm('Left', 82, 5, 10);
+    this.arm('Right', 82, 5, 10);
+    this.turn('Spine', 18 + 4 * sigh);
+    this.turn('Head', 28 + 4 * sigh, 0, 0);
+  }
+
+  // Todo el cuerpo (y lo que lleve puesto) con otro material, p. ej. oro; `null` lo devuelve a su color.
+  setSkin(material: Material | null) {
+    const on = material !== null;
+    if (on === this.golden) return;
+    this.golden = on;
+    this.root.traverse((object) => {
+      const mesh = object as Mesh;
+      if (!mesh.isMesh || object.userData.keepMaterial) return;
+      if (material) {
+        object.userData.ownMaterial ??= mesh.material;
+        mesh.material = material;
+      } else if (object.userData.ownMaterial) {
+        mesh.material = object.userData.ownMaterial as Material;
+      }
+    });
+  }
+
+  // Dónde está la cabeza, en el espacio del personaje (unidades del modelo): para sombreros y estrellitas.
+  headLocal(out: Vector3) {
+    this.root.updateMatrixWorld(true);
+    return this.root.worldToLocal(this.bones.Head.getWorldPosition(out));
+  }
+
+  // 0 = presente, 1 = fantasma: sin noticias de esa persona.
+  setGhost(amount: number) {
+    if (Math.abs(amount - this.ghost) < 0.01) return;
+    const wasTransparent = this.ghost > 0.01;
+    this.ghost = amount;
+    const transparent = amount > 0.01;
+    for (const material of this.materials) {
+      material.transparent = transparent;
+      material.opacity = 1 - GHOST_FADE * amount;
+      material.depthWrite = amount < 0.5;
+      if (transparent !== wasTransparent) material.needsUpdate = true;
+    }
+  }
+}

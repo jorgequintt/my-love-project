@@ -14,7 +14,7 @@ export const GARDEN_SEED = 'jardin-crepusculo';
 export const GARDEN_RADIUS = 40;
 // Hasta dónde se puede caminar. Más allá, el bosque.
 export const WALK_RADIUS = 30;
-export const CLEARING_RADIUS = 7;
+export const CLEARING_RADIUS = 12;
 
 export type TreeKind = 'round' | 'pine' | 'blossom';
 export type FlowerColor = 'rose' | 'candle' | 'pink' | 'lavender' | 'wine';
@@ -130,14 +130,16 @@ function generateGarden(): GardenLayout {
     return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
   };
 
-  // Árboles: pocos y sueltos cerca del claro, cada vez más juntos hacia el borde, donde forman un bosque.
+  // Árboles: un anillo de bosque cercano y denso justo pasando el claro, para que se sienta
+  // como un pequeño jardín en un claro de bosque, no como un prado que se pierde de vista.
+  const TREELINE_START = CLEARING_RADIUS + 3;
   const trunkSpots: Vec2[] = [];
   const treeSpots = scatter(
-    170,
-    6000,
-    inDisc(10, GARDEN_RADIUS + 8),
-    (x, z) => fromCenter(x, z) > 10 && nearPath(x, z) > 3 && fromPond(x, z) > POND.radius + 3 && fromSpawn(x, z) > 5,
-    (x, z) => (fromCenter(x, z) > 27 ? 3.3 : 7),
+    210,
+    7000,
+    inDisc(TREELINE_START, GARDEN_RADIUS + 8),
+    (x, z) => fromCenter(x, z) > TREELINE_START && nearPath(x, z) > 3 && fromPond(x, z) > POND.radius + 3 && fromSpawn(x, z) > 5,
+    (x, z) => (fromCenter(x, z) > TREELINE_START + 10 ? 3 : 6.5),
     trunkSpots,
   );
   for (const { x, z } of treeSpots) {
@@ -149,13 +151,13 @@ function generateGarden(): GardenLayout {
     trees.push({ ...placement(x, z, scale, 3), kind });
     if (r < WALK_RADIUS + 3) obstacles.push({ kind: 'circle', x, z, radius: 0.3 * scale });
   }
-  // Un árbol en flor grande junto al claro, con un banco a su sombra.
-  trees.push({ x: 7.5, z: -5.5, scale: 1.45, spin: 0.6, variant: 0, kind: 'blossom' });
-  obstacles.push({ kind: 'circle', x: 7.5, z: -5.5, radius: 0.45 });
+  // Un árbol en flor grande justo pasando el claro, con un banco a su sombra.
+  trees.push({ x: 10.5, z: -7.7, scale: 1.45, spin: 0.6, variant: 0, kind: 'blossom' });
+  obstacles.push({ kind: 'circle', x: 10.5, z: -7.7, radius: 0.45 });
 
   const benches: Placement[] = [
     // Mirando al claro bajo el árbol en flor, y mirando al estanque.
-    { x: 5.4, z: -3.6, scale: 1, spin: Math.atan2(-5.4, 3.6), variant: 0 },
+    { x: 7.6, z: -5, scale: 1, spin: Math.atan2(-7.6, 5), variant: 0 },
     { x: -10.4, z: -4.6, scale: 1, spin: Math.atan2(POND.x + 10.4, POND.z + 4.6), variant: 0 },
   ];
   for (const bench of benches) {
