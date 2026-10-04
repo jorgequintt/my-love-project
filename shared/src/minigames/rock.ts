@@ -6,39 +6,86 @@ import type { MinigameFinish } from './catalog.ts';
 // El oro dura lo que se mantenga el botón: al soltarlo se vuelve a la normalidad al instante.
 export const ROCK_LIMIT = 90;
 export const MANA_MAX = 100;
-// Transformarse cuesta un poco y mantenerse en oro va gastando: conviene ser preciso.
-export const GOLD_START_COST = 0.4;
-export const GOLD_DRAIN = 4;
+// Transformarse cuesta un poco y mantenerse en oro va gastando rápido: conviene ser preciso.
+export const GOLD_START_COST = 0.5;
+export const GOLD_DRAIN = 6;
 // Un golpe sin oro cuesta mucho más que protegerse bien: aguantarlo nunca conviene.
-export const HIT_COST = { rock: 10, boulder: 20 } as const;
+export const HIT_COST = { rock: 10 } as const;
 
-export type ThrowKind = 'rock' | 'boulder';
-// at: cuando sale del cráter; flight: cuánto tarda en llegar. El impacto es at + flight.
-export type Throw = { at: number; flight: number; kind: ThrowKind };
+export type ThrowKind = 'rock';
+// at: cuando sale del cráter; flight: cuánto tarda en llegar. El impacto es at + flight. step: en qué corchea
+// del compás sale (0 a 7), para acentuar el primer tiempo.
+export type Throw = { at: number; flight: number; kind: ThrowKind; step: number };
+
+// El ritmo: la negra empieza lenta y se acelera; cada roca vuela exactamente un compás (4 negras), así que
+// llegan con el mismo ritmo con que salieron, un compás después: se escucha el patrón y se lo repite.
+export const RHYTHM = { beat: 0.6, fastest: 0.36, speedup: 0.0032, firstAt: 1 } as const;
+
+// Patrones de un compás en corcheas (1 = roca), por dificultad: del «uno por compás» a síncopas en corcheas.
+// Cada nivel empieza a esta hora (s).
+const TIERS: { from: number; patterns: number[][] }[] = [
+  { from: 0, patterns: [[1, 0, 0, 0, 0, 0, 0, 0]] },
+  { from: 8, patterns: [[1, 0, 0, 0, 1, 0, 0, 0]] },
+  {
+    from: 16,
+    patterns: [
+      [1, 0, 1, 0, 1, 0, 0, 0],
+      [1, 0, 0, 0, 1, 0, 1, 0],
+      [1, 0, 1, 0, 0, 0, 1, 0],
+    ],
+  },
+  {
+    from: 28,
+    patterns: [
+      [1, 0, 1, 0, 1, 0, 1, 0],
+      [1, 0, 1, 1, 1, 0, 0, 0],
+      [1, 0, 0, 0, 1, 0, 1, 1],
+      [1, 0, 0, 0, 1, 1, 1, 0],
+    ],
+  },
+  {
+    from: 40,
+    patterns: [
+      [1, 1, 1, 0, 1, 0, 0, 0],
+      [1, 0, 1, 1, 0, 0, 1, 0],
+      [1, 1, 0, 1, 1, 0, 1, 0],
+      [1, 0, 1, 0, 1, 1, 1, 0],
+    ],
+  },
+  {
+    from: 55,
+    patterns: [
+      [1, 1, 1, 0, 1, 1, 1, 0],
+      [1, 0, 1, 1, 0, 1, 1, 0],
+      [1, 1, 0, 1, 0, 1, 1, 0],
+      [1, 1, 1, 1, 1, 0, 1, 0],
+    ],
+  },
+];
 
 /**
- * Los mismos lanzamientos para los dos, de la semilla. Todo se acelera hasta el final: más seguido,
- * más rápido, más rocas grandes, y ráfagas de 2 a 4 rocas en fila que piden ritmo (mantener el oro
- * toda la ráfaga gasta demasiado maná).
+ * Los mismos lanzamientos para los dos, de la semilla, en frases: dos compases con un patrón (a veces el
+ * mismo dos veces: «1 2 3 – 1 2 3 –») y un compás de silencio. Cada vez más rápido y con patrones más difíciles.
+ * Todas las rocas son iguales (grandes).
  */
 export function rockSchedule(seed: string): Throw[] {
   const random = createRandom(`rock:${seed}`);
   const throws: Throw[] = [];
-  let t = 1.2;
-  while (t < ROCK_LIMIT - 2) {
-    const p = Math.min(1.6, t / 50);
-    const early = Math.min(p, 1);
-    const late = Math.max(0, p - 1);
-    const kind: ThrowKind = random() < 0.16 + 0.07 * p ? 'boulder' : 'rock';
-    const flight = Math.max(0.7, 1.35 - 0.45 * early - 0.2 * late) + (kind === 'boulder' ? 0.35 : 0) + random() * 0.15;
-    throws.push({ at: t, flight, kind });
-    if (kind === 'rock' && t > 12 && random() < Math.min(0.5, 0.12 + 0.25 * p)) {
-      const count = 2 + (t > 30 && random() < 0.55 ? 1 : 0) + (t > 50 && random() < 0.45 ? 1 : 0);
-      const spacing = 0.38 + random() * 0.14;
-      for (let k = 1; k < count; k++) throws.push({ at: t + k * spacing, flight, kind: 'rock' });
-      t += spacing * (count - 1);
-    }
-    t += Math.max(0.75, 2.3 - 1.2 * early - 0.35 * late) + random() * 0.4;
+  let t: number = RHYTHM.firstAt;
+  while (t < ROCK_LIMIT) {
+    const beat = Math.max(RHYTHM.fastest, RHYTHM.beat - RHYTHM.speedup * t);
+    const bar = beat * 4;
+    const { patterns } = [...TIERS].reverse().find((tier) => t >= tier.from)!;
+    const pick = () => patterns[Math.floor(random() * patterns.length)];
+    const first = pick();
+    const second = random() < 0.55 ? first : pick();
+    [first, second].forEach((pattern, i) =>
+      pattern.forEach((on, step) => {
+        const at = t + i * bar + (step * beat) / 2;
+        if (on && at + bar < ROCK_LIMIT - 0.5) throws.push({ at, flight: bar, kind: 'rock', step });
+      }),
+    );
+    t += bar * 3;
   }
   return throws.sort((a, b) => a.at + a.flight - (b.at + b.flight));
 }

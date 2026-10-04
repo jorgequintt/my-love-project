@@ -43,7 +43,7 @@ const PEDESTAL_TOP = 0.3;
 const FACING: readonly [number, number] = [2.55, -2.55];
 const CHIBI_SCALE = 0.72;
 const CRATER = new Vector3(0, 4.6, -8);
-const ARC = 3.2;
+const ARC = 2.2;
 const VISIBLE_WIDTH = 3.3;
 const REPORT_EVERY_MS = 100;
 // Después del impacto, cuánto se ve lo que pasa con la roca (rebota o se rompe).
@@ -61,13 +61,11 @@ const PALETTE_3D = {
   volcanoDark: '#46303f',
   lava: '#ff8a3d',
   rock: '#8a7f92',
-  boulder: '#6e6477',
   mana: '#a58bff',
   wand: '#6b4a3a',
   gold: '#e8b53a',
   spark: '#ffd66b',
   star: '#ffe27a',
-  smoke: '#b8a9c4',
   hats: ['#4f3d68', '#b5596a'] as const,
   runes: ['#9d84ff', '#ff8fb6'] as const,
 };
@@ -204,14 +202,12 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
       white: new MeshBasicMaterial({ color: '#f6eef8' }),
       black: new MeshBasicMaterial({ color: '#1a1424' }),
       rock: new MeshLambertMaterial({ color: PALETTE_3D.rock, flatShading: true }),
-      boulder: new MeshLambertMaterial({ color: PALETTE_3D.boulder, flatShading: true }),
       mana: new MeshBasicMaterial({ color: PALETTE_3D.mana }),
       wand: new MeshLambertMaterial({ color: PALETTE_3D.wand, flatShading: true }),
       tips: PALETTE_3D.runes.map((c) => new MeshBasicMaterial({ color: c })),
       gold: new MeshPhongMaterial({ color: PALETTE_3D.gold, specular: '#fff3b0', shininess: 70, emissive: '#5a3a00', flatShading: true }),
       spark: new MeshBasicMaterial({ color: PALETTE_3D.spark }),
       star: new MeshBasicMaterial({ color: PALETTE_3D.star }),
-      smoke: new MeshLambertMaterial({ color: PALETTE_3D.smoke, transparent: true, opacity: 0.7, flatShading: true }),
       runes: PALETTE_3D.runes.map((c) => new MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8 })),
       hats: PALETTE_3D.hats.map((c) => new MeshLambertMaterial({ color: c, flatShading: true })),
       band: new MeshLambertMaterial({ color: PALETTE_3D.gold, flatShading: true }),
@@ -222,11 +218,11 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
 
   // Proyectiles: uno por lanzamiento y por jugador (son pocos, low-poly).
   const projectiles = useMemo(() => {
-    const rockGeo = new IcosahedronGeometry(0.16, 0);
-    const boulderGeo = new IcosahedronGeometry(0.28, 0);
+    // Todas iguales y grandes: se ven bien aunque vengan muchas.
+    const rockGeo = new IcosahedronGeometry(0.26, 0);
     return ([0, 1] as const).map(() =>
-      schedule.map((t) => {
-        const mesh = new Mesh(t.kind === 'boulder' ? boulderGeo : rockGeo, t.kind === 'boulder' ? mats.boulder : mats.rock);
+      schedule.map(() => {
+        const mesh = new Mesh(rockGeo, mats.rock);
         mesh.visible = false;
         return mesh;
       }),
@@ -246,7 +242,6 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
   const particles = useMemo(() => {
     const group = new Group();
     const sparkGeo = new OctahedronGeometry(0.05, 0);
-    const smokeGeo = new IcosahedronGeometry(0.3, 0);
     const pool = (count: number, geo: typeof sparkGeo, material: Material) =>
       Array.from({ length: count }, (): Particle => {
         const mesh = new Mesh(geo, material);
@@ -261,7 +256,6 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
       sparks: pool(40, sparkGeo, mats.spark),
       mana: pool(40, sparkGeo, mats.mana),
       shards: pool(40, shardGeo, mats.rock),
-      smoke: pool(12, smokeGeo, mats.smoke),
     };
   }, [mats]);
 
@@ -292,7 +286,7 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
   const hitAt = useRef<[number, number]>([-1e9, -1e9]);
   const twinkles = useRef<[number, number]>([0, 0]);
   const deadSince = useRef<[number | null, number | null]>([null, null]);
-  const rumbled = useRef(-1);
+  const launched = useRef(new Set<number>());
   const shake = useRef(0);
   const lastReport = useRef(0);
   const frames = useRef(0);
@@ -348,20 +342,6 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
     }
   };
 
-  const puff = (at: Vector3) => {
-    for (const p of particles.smoke) {
-      if (p.life > 0) continue;
-      p.mesh.position.copy(at).add(new Vector3((Math.random() - 0.5) * 0.6, 0, (Math.random() - 0.5) * 0.6));
-      p.v.set((Math.random() - 0.5) * 0.4, 1 + Math.random() * 0.6, 0);
-      p.life = p.max = 1.6;
-      p.spin = (Math.random() - 0.5) * 2;
-      p.grow = 1.2;
-      p.mesh.scale.setScalar(0.5);
-      p.mesh.visible = true;
-      return;
-    }
-  };
-
   useFrame((_, dt) => {
     if (++frames.current === 3) ctx.sceneReady();
     const now = performance.now();
@@ -399,12 +379,16 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
     // El volcán: se prepara antes de cada lanzamiento y escupe.
     const upcoming = schedule.find((s) => s.at > t - 0.05 && s.at - t < WINDUP);
     const windup = upcoming ? 1 - Math.max(0, upcoming.at - t) / WINDUP : 0;
-    const justThrown = over ? -1 : schedule.findIndex((s) => s.at <= t && s.at > t - 0.25);
-    if (justThrown >= 0 && justThrown !== rumbled.current && t > 0) {
-      rumbled.current = justThrown;
-      ctx.sfx.rumble();
-      for (let i = 0; i < 3; i++) puff(CRATER);
-    }
+    // Cada lanzamiento suena (es lo que marca el ritmo): también los que salen muy seguidos.
+    if (!over && t > 0)
+      schedule.forEach((s, index) => {
+        if (s.at <= t && s.at > t - 0.3 && !launched.current.has(index)) {
+          launched.current.add(index);
+          ctx.sfx.launch(s.step === 0);
+        }
+      });
+    let justThrown = -1;
+    if (!over) for (let i = 0; i < schedule.length; i++) if (schedule[i].at <= t && schedule[i].at > t - 0.25 && (justThrown < 0 || schedule[i].at > schedule[justThrown].at)) justThrown = i;
     const spit = justThrown >= 0 ? 1 - (t - schedule[justThrown].at) / 0.25 : 0;
     animateVolcano(volcano, windup, spit, now, projectiles, t, schedule);
 
@@ -469,7 +453,7 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
       tipOf(seat);
     }
 
-    for (const pool of [particles.sparks, particles.mana, particles.shards, particles.smoke]) {
+    for (const pool of [particles.sparks, particles.mana, particles.shards]) {
       for (const p of pool) {
         if (p.life <= 0) continue;
         p.life -= dt;
@@ -504,21 +488,19 @@ function RockScene({ ctx, mages, schedule, views, presses, onDead }: SceneProps)
     const now = performance.now();
     if (outcome === 'blocked') {
       // La roca se hace pedazos contra la estrellita dorada.
-      const boulder = thrown.kind === 'boulder';
-      burst(particles.shards, at, boulder ? 18 : 12, boulder ? 3.8 : 3.2, 0.9, 1.6);
+      burst(particles.shards, at, 14, 3.4, 0.9, 1.6);
       burst(particles.sparks, at, 10, 3, 0.5);
-      popup(seat, '¡CLANG!', PALETTE_3D.spark, thrown.kind === 'boulder');
+      popup(seat, '¡CLANG!', PALETTE_3D.spark);
       if (local) ctx.sfx.clang();
     } else {
       // El golpe le arranca maná: se le escapan cristalitos violetas.
       hitAt.current[seat] = now;
-      const boulder = thrown.kind === 'boulder';
-      burst(particles.mana, at, boulder ? 18 : 10, boulder ? 3.4 : 2.6, 0.8, 1.8);
-      popup(seat, `${boulder ? '¡¡AUCH!!' : '¡Auch!'} −${HIT_COST[thrown.kind]} ✦`, '#ff8a9a', boulder);
+      burst(particles.mana, at, 12, 2.8, 0.8, 1.8);
+      popup(seat, `¡Auch! −${HIT_COST[thrown.kind]} ✦`, '#ff8a9a');
       if (local) {
         ctx.sfx.bonk();
         ctx.sfx.drain();
-        shake.current = boulder ? 1.3 : 1;
+        shake.current = 1;
       }
     }
   }

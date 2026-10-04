@@ -1,16 +1,30 @@
 import type { ComponentType } from 'react';
 import type { MinigameFinish, MinigameId, MinigameOutcome } from '@shared/minigames/catalog.ts';
-import type { Seat } from '@shared/protocol.ts';
+import type { MinigameEvent, Seat } from '@shared/protocol.ts';
 import type { Sfx } from './sfx';
 
 // Lo último que se supo de cada jugador que no se controla aquí.
 export class RemoteFeed {
   readonly data: [number[] | null, number[] | null] = [null, null];
   readonly receivedAt: [number, number] = [0, 0];
+  // Los eventos, en orden (confiables, a diferencia del progreso). Al volver a una partida, empieza con los
+  // de los dos; después se suman los que llegan del otro. Cada juego los recorre con su propio índice.
+  readonly events: MinigameEvent[] = [];
 
   push(seat: Seat, data: number[]) {
     this.data[seat] = data;
     this.receivedAt[seat] = performance.now();
+  }
+
+  pushEvent(event: MinigameEvent) {
+    this.events.push(event);
+  }
+
+  // Volvió la conexión: se suman los del otro que se perdieron mientras tanto (el servidor manda todos).
+  mergeEvents(log: MinigameEvent[], mine: Seat) {
+    const other = mine === 0 ? 1 : 0;
+    const known = this.events.filter((e) => e.seat === other).length;
+    this.events.push(...log.filter((e) => e.seat === other).slice(known));
   }
 
   // Sin noticias hace rato: se dibuja como fantasma, igual que en el jardín.
@@ -33,6 +47,10 @@ export type MinigameContext = {
   // Modelos chibi ya descargados, por puesto.
   models: readonly [string, string];
   report: (seat: Seat, data: number[]) => void;
+  // Un evento confiable para el otro teléfono (ver RemoteFeed.events).
+  event: (seat: Seat, data: number[]) => void;
+  // Cuántas veces jugaron ya este juego (para turnarse los papeles).
+  plays: number;
   finish: (seat: Seat, finish: MinigameFinish) => void;
   // Alguien llegó a la meta en un juego que se corta con el primero: hay que terminar con lo que haya.
   stopped: () => boolean;

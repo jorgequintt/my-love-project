@@ -25,6 +25,9 @@ export class Chibi {
   private readonly materials: Material[] = [];
   private ghost = 0;
   private golden = false;
+  // Largo del muslo y de la pierna (unidades del modelo), para agacharse sin que los pies se hundan.
+  private readonly thigh: number;
+  private readonly shin: number;
 
   constructor(source: { scene: Object3D }, scale = 1) {
     const model = cloneSkinned(source.scene);
@@ -36,6 +39,10 @@ export class Chibi {
     this.bones = resolveHumanoidBones(model);
     for (const name of HUMANOID_BONES) this.rest.set(name, this.bones[name].quaternion.clone());
     this.restHipsY = this.bones.Hips.position.y;
+    this.root.updateMatrixWorld(true);
+    const at = (name: HumanoidBoneName) => this.bones[name].getWorldPosition(new Vector3());
+    this.thigh = at('LeftUpperLeg').distanceTo(at('LeftLowerLeg')) / scale;
+    this.shin = at('LeftLowerLeg').distanceTo(at('LeftFoot')) / scale;
     model.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
@@ -55,6 +62,21 @@ export class Chibi {
   // En unidades del modelo (antes de la escala del chibi).
   dropHips(amount: number) {
     this.bones.Hips.position.y = this.restHipsY - amount;
+  }
+
+  /**
+   * Agacharse con los pies en el suelo: el muslo va `thigh` grados hacia adelante y la rodilla se dobla
+   * `knee` grados; la cadera baja justo lo que acortan las piernas (así los pies no se hunden ni flotan).
+   */
+  crouch(thigh: number, knee: number) {
+    const a = (thigh * Math.PI) / 180;
+    const b = ((knee - thigh) * Math.PI) / 180;
+    for (const side of ['Left', 'Right'] as const) {
+      this.turn(`${side}UpperLeg`, -thigh);
+      this.turn(`${side}LowerLeg`, knee);
+      this.turn(`${side}Foot`, -(knee - thigh));
+    }
+    this.dropHips(this.thigh * (1 - Math.cos(a)) + this.shin * (1 - Math.cos(b)));
   }
 
   // Lleva la mano a un punto del mundo (p. ej. el mango de la pala); el codo apunta hacia `pole`.
@@ -83,17 +105,24 @@ export class Chibi {
   }
 
   /**
-   * Baile de victoria: saltitos, brazos arriba que se turnan y la cabeza que se mece. Devuelve cuánto
-   * subirlo (en unidades del mundo) para el saltito; el juego se lo suma a la altura del personaje.
+   * Festejo de victoria: saltitos, con los dos brazos en alto que suben y bajan juntos al ritmo del salto
+   * (bien arriba en el aire, en diagonal al caer). Sin bamboleo de lado a lado. Devuelve cuánto subirlo (en
+   * unidades del mundo) para el saltito; el juego se lo suma a la altura del personaje.
    */
   celebrate(now: number) {
     const beat = now / 190;
-    const swap = Math.sin(beat);
-    this.arm('Left', -70 + 25 * swap, -15, 20 + 20 * Math.max(0, swap));
-    this.arm('Right', -70 - 25 * swap, -15, 20 + 20 * Math.max(0, -swap));
-    this.turn('Spine', 0, 12 * Math.sin(beat / 2), 6 * swap);
-    this.turn('Head', -12, 0, 12 * Math.sin(beat + 1));
-    return 0.12 * this.height * Math.abs(Math.sin(beat));
+    const jump = Math.abs(Math.sin(beat));
+    const down = -45 - 45 * jump;
+    const elbow = 15 + 35 * (1 - jump);
+    this.arm('Left', down, -10, elbow);
+    this.arm('Right', down, -10, elbow);
+    this.turn('Head', -10 - 6 * jump, 0, 0);
+    // Las piernas se recogen un poco en el aire.
+    this.turn('LeftUpperLeg', -20 * jump);
+    this.turn('RightUpperLeg', -20 * jump);
+    this.turn('LeftLowerLeg', 35 * jump);
+    this.turn('RightLowerLeg', 35 * jump);
+    return 0.14 * this.height * jump;
   }
 
   // Derrota: hombros caídos, cabeza gacha y un suspiro lento.

@@ -1,16 +1,29 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type PerspectiveCamera } from 'three';
+import {
+  BoxGeometry,
+  CircleGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  OctahedronGeometry,
+  Vector3,
+  type PerspectiveCamera,
+} from 'three';
+import { createRandom } from '@shared/random.ts';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
 import { RUN, Runner, hurdlesFor, runFinish, runProgress } from '@shared/minigames/run.ts';
 import { COLORS, PALETTE, SANS, SERIF, alpha } from '../../ui/theme';
 import { Chibi } from '../Chibi';
 import { DAY, DaySky } from '../DaySky';
+import { pineTree, roundTree } from '../../garden/assets';
 import type { MinigameContext } from '../types';
 
-// MVP: la escena es sencilla a propósito, para calibrar primero el ritmo de la carrera (ver RUN en shared).
-// Corren solos, cada vez más rápido: lo único que se hace es saltar.
+// Una pista de atletismo en un parque: corren solos, cada vez más rápido; lo único que se hace es saltar.
 // La pista va hacia -Z (la distancia recorrida es -z); cada uno en su carril.
 const LANE_X: readonly [number, number] = [-0.7, 0.7];
 const CHIBI_SCALE = 0.72;
@@ -19,6 +32,9 @@ const JUMP_HEIGHT = 0.55;
 // Cuánto gira la zancada por metro recorrido.
 const STRIDE = 2.4;
 const REPORT_EVERY_MS = 100;
+// El ángulo de la cámara se abre con la velocidad: se siente el vértigo.
+const FOV = [50, 62] as const;
+const BUNTING_COLORS = ['#ff8fb6', '#ffd166', '#8fe3a1', '#7fb8ff', '#c9a8ff'];
 const CLOUDS = { x: [-20, 20], y: [6, 12], z: [-120, -30], count: 12 } as const;
 
 const KEYS: Record<Seat, string[]> = {
@@ -127,9 +143,114 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
       dark: new MeshBasicMaterial({ color: '#2a2233' }),
       banner: new MeshLambertMaterial({ color: '#ff8fb6', flatShading: true }),
       star: new MeshBasicMaterial({ color: '#ffe27a' }),
+      shadow: new MeshBasicMaterial({ color: '#2a1a24', transparent: true, opacity: 0.28, depthWrite: false }),
+      dust: new MeshBasicMaterial({ color: '#e0b39b', transparent: true, opacity: 0.75, depthWrite: false }),
+      spark: new MeshBasicMaterial({ color: '#ffe27a' }),
+      tape: new MeshLambertMaterial({ color: '#ff5f86', flatShading: true }),
+      flagPole: new MeshLambertMaterial({ color: '#f4efe6', flatShading: true }),
+      // Los árboles del jardín tienen tonos de atardecer: de día se los aclara un poco.
+      tree: new MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#2c3a22' }),
+      bunting: BUNTING_COLORS.map((color) => new MeshLambertMaterial({ color, flatShading: true })),
     }),
     [],
   );
+
+  // El parque alrededor: árboles a los dos lados (los mismos del jardín), banderines en la salida y la meta,
+  // y un banderín con la distancia cada 50 m.
+  const scenery = useMemo(() => {
+    const group = new Group();
+    const random = createRandom('pista');
+    const variants = [roundTree(random), roundTree(random), pineTree(random), pineTree(random)];
+    for (let z = 10; z > -RUN.length - 30; z -= 7 + random() * 5) {
+      for (const side of [-1, 1]) {
+        if (random() < 0.25) continue;
+        const tree = new Mesh(variants[Math.floor(random() * variants.length)], mats.tree);
+        tree.position.set(side * (3.6 + random() * 3.5), 0, z + random() * 3);
+        tree.rotation.y = random() * Math.PI * 2;
+        tree.scale.setScalar(0.65 + random() * 0.35);
+        group.add(tree);
+      }
+    }
+    const flagGeo = new ConeGeometry(0.09, 0.2, 3).rotateX(Math.PI);
+    const bunting = (z: number) => {
+      for (let i = 0; i < 18; i++) {
+        const x = -1.6 + (i / 17) * 3.2;
+        const flag = new Mesh(flagGeo, mats.bunting[i % mats.bunting.length]);
+        flag.position.set(x, 2.35 - 0.18 * Math.sin((i / 17) * Math.PI), z);
+        group.add(flag);
+      }
+    };
+    bunting(0.4);
+    bunting(-RUN.length);
+    for (const side of [-1, 1]) {
+      const post = new Mesh(new BoxGeometry(0.1, 2.4, 0.1), mats.post);
+      post.position.set(side * 1.65, 1.2, 0.4);
+      group.add(post);
+    }
+    const markers: { at: number; x: number }[] = [];
+    for (let at = 50; at < RUN.length; at += 50) {
+      const pole = new Mesh(new CylinderGeometry(0.03, 0.03, 1.4, 5), mats.flagPole);
+      pole.position.set(-1.75, 0.7, -at);
+      const flag = new Mesh(new BoxGeometry(0.35, 0.22, 0.02), mats.bunting[(at / 50) % mats.bunting.length]);
+      flag.position.set(-1.75 + 0.19, 1.28, -at);
+      group.add(pole, flag);
+      markers.push({ at, x: -1.75 });
+    }
+    return { group, markers };
+  }, [mats]);
+
+  // Sombra en el piso de cada uno: se achica al saltar (ayuda a leer cuándo se está en el aire).
+  const shadows = useMemo(
+    () =>
+      ([0, 1] as const).map(() => {
+        const mesh = new Mesh(new CircleGeometry(0.26, 16).rotateX(-Math.PI / 2), mats.shadow);
+        mesh.renderOrder = 1;
+        return mesh;
+      }),
+    [mats],
+  );
+
+  // Cinta de llegada en cada carril: se corta en dos al cruzarla.
+  const tapes = useMemo(
+    () =>
+      LANE_X.map((x) => {
+        const halves = [-1, 1].map((side) => {
+          const pivot = new Group();
+          const piece = new Mesh(new BoxGeometry(0.62, 0.05, 0.02), mats.tape);
+          piece.position.x = -side * 0.31;
+          pivot.add(piece);
+          pivot.position.set(x + side * 0.62, 0.72, -RUN.length);
+          return pivot;
+        });
+        return { halves, brokeAt: -1 };
+      }),
+    [mats],
+  );
+
+  // Polvo en los pies y chispitas de los saltos perfectos.
+  type Particle = { mesh: Mesh; v: Vector3; life: number; max: number };
+  const particles = useMemo(() => {
+    const group = new Group();
+    const pool = (count: number, size: number, material: MeshBasicMaterial) =>
+      Array.from({ length: count }, (): Particle => {
+        const mesh = new Mesh(new OctahedronGeometry(size, 0), material);
+        mesh.visible = false;
+        group.add(mesh);
+        return { mesh, v: new Vector3(), life: 0, max: 1 };
+      });
+    return { group, dust: pool(40, 0.06, mats.dust), sparks: pool(30, 0.045, mats.spark) };
+  }, [mats]);
+  const burst = (pool: Particle[], at: Vector3, count: number, speed: number, up: number, life: number) => {
+    let n = 0;
+    for (const p of pool) {
+      if (p.life > 0) continue;
+      p.mesh.position.copy(at);
+      p.v.set((Math.random() - 0.5) * speed, up * (0.5 + Math.random()), (Math.random() - 0.2) * speed);
+      p.life = p.max = life * (0.7 + Math.random() * 0.6);
+      p.mesh.visible = true;
+      if (++n >= count) break;
+    }
+  };
 
   // Una valla por carril y por posición; se caen si alguien las toca.
   const hurdleMeshes = useMemo(
@@ -178,6 +299,12 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
   const lastTrip = useRef<[number, number]>([-1, -1]);
   const lastPerfect = useRef<[number, number]>([-1, -1]);
   const lastStep = useRef<[number, number]>([0, 0]);
+  // Saltos perfectos seguidos (la campanita sube de tono con la racha) y si estaba en el aire (para el aterrizaje).
+  const streak = useRef<[number, number]>([0, 0]);
+  const wasAir = useRef<[boolean, boolean]>([false, false]);
+  const shake = useRef(0);
+  // La música: en qué medio pulso va (el tempo sube con la velocidad).
+  const music = useRef({ phase: 0, half: -1 });
 
   useEffect(() => {
     chibis.forEach((chibi, seat) => {
@@ -244,34 +371,86 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
         const hurdle = hurdleMeshes[seat][index];
         if (hurdle && hurdle.knockedAt < 0) hurdle.knockedAt = now;
         popup(seat, '¡Ay!', '#ff7a8a');
-        if (ctx.local.includes(seat)) ctx.sfx.bonk();
+        streak.current[seat] = 0;
+        burst(particles.dust, new Vector3(LANE_X[seat], 0.1, -shown.current[seat] - 0.3), 10, 2.2, 1.2, 0.6);
+        if (ctx.local.includes(seat)) {
+          ctx.sfx.bonk();
+          ctx.sfx.clink();
+          shake.current = 1;
+        }
       }
-      // Salto perfecto: la valla pasó justo por debajo; un empujón.
+      // Salto perfecto: la valla pasó justo por debajo; un empujón. La racha sube el tono.
       if (view.perfectAt >= 0 && view.perfectAt !== lastPerfect.current[seat]) {
         lastPerfect.current[seat] = view.perfectAt;
-        popup(seat, '¡Perfecto!', '#ffd166');
-        if (ctx.local.includes(seat)) ctx.sfx.ding();
+        const n = ++streak.current[seat];
+        popup(seat, n > 1 ? `¡Perfecto! ×${n}` : '¡Perfecto!', '#ffd166');
+        burst(particles.sparks, new Vector3(LANE_X[seat], 0.5, -shown.current[seat]), 8, 2, 1.5, 0.5);
+        if (ctx.local.includes(seat)) ctx.sfx.note(784 * 2 ** (Math.min(n - 1, 9) / 6), 0.18);
       }
     }
 
     for (const seat of [0, 1] as const) {
       for (const hurdle of hurdleMeshes[seat]) {
         if (hurdle.knockedAt < 0) continue;
+        // Se cae hacia adelante con un rebotecito.
         const k = Math.min(1, (now - hurdle.knockedAt) / 280);
-        hurdle.pivot.rotation.x = -(Math.PI / 2) * k * k;
+        const bounce = k >= 1 ? Math.max(0, Math.sin(((now - hurdle.knockedAt - 280) / 180) * Math.PI)) * 0.12 * Math.exp(-(now - hurdle.knockedAt - 280) / 200) : 0;
+        hurdle.pivot.rotation.x = -(Math.PI / 2) * k * k + bounce;
       }
       pose(seat, now, t);
+      const view = views.current[seat];
+      const air = view.jumpAt >= 0 && t >= view.jumpAt && t < view.jumpAt + RUN.airTime;
+      // Sombra: debajo, más chica cuanto más alto.
+      const shadow = shadows[seat];
+      shadow.position.set(LANE_X[seat], 0.012, -shown.current[seat]);
+      shadow.scale.setScalar(1 - 0.45 * (chibis[seat].root.position.y / JUMP_HEIGHT));
+      // Aterrizaje: un golpecito de polvo.
+      if (wasAir.current[seat] && !air && t >= 0) {
+        burst(particles.dust, new Vector3(LANE_X[seat], 0.05, -shown.current[seat]), 5, 1.4, 0.6, 0.4);
+        if (ctx.local.includes(seat)) ctx.sfx.thunk();
+      }
+      wasAir.current[seat] = air;
+      // Cinta de llegada: se corta al cruzarla.
+      const tape = tapes[seat];
+      if (tape.brokeAt < 0 && shown.current[seat] >= RUN.length - 0.2) tape.brokeAt = now;
+      if (tape.brokeAt >= 0) {
+        const k = Math.min(1, (now - tape.brokeAt) / 400);
+        tape.halves.forEach((half, i) => (half.rotation.z = (i === 0 ? 1 : -1) * 1.3 * (1 - (1 - k) ** 3)));
+      }
     }
+
+    for (const pool of [particles.dust, particles.sparks]) {
+      for (const p of pool) {
+        if (p.life <= 0) continue;
+        p.life -= dt;
+        p.v.y -= 4 * dt;
+        p.mesh.position.addScaledVector(p.v, dt);
+        p.mesh.scale.setScalar(Math.max(0.1, p.life / p.max));
+        if (p.life <= 0) p.mesh.visible = false;
+      }
+    }
+
+    if (!over && t >= 0) playMusic(dt);
 
     if (now - lastReport.current > REPORT_EVERY_MS) {
       lastReport.current = now;
       for (const seat of ctx.local) ctx.report(seat, runProgress(runners[seat]));
     }
 
-    // Cámara: detrás y arriba, siguiendo al propio (sin servidor, al que va adelante).
-    const follow = ctx.local.length === 1 ? shown.current[ctx.local[0]] : Math.max(shown.current[0], shown.current[1]);
+    // Cámara: detrás y arriba, siguiendo al propio (sin servidor, al que va adelante); el ángulo se abre con la
+    // velocidad y tiembla un poco al tropezar.
+    const leader = ctx.local.length === 1 ? ctx.local[0] : shown.current[0] >= shown.current[1] ? 0 : 1;
+    const follow = shown.current[leader];
     cameraZ.current += (-follow - cameraZ.current) * Math.min(1, dt * 6);
-    camera.position.set(0.5, 3.1, cameraZ.current + 5.6);
+    const speed = Math.min(1, Math.max(0, (views.current[leader].v - RUN.startSpeed) / (RUN.maxSpeed - RUN.startSpeed)));
+    const fov = FOV[0] + (FOV[1] - FOV[0]) * speed;
+    if (Math.abs(camera.fov - fov) > 0.05) {
+      camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+      camera.updateProjectionMatrix();
+    }
+    shake.current = Math.max(0, shake.current - dt * 4);
+    const jitter = shake.current * shake.current * 0.08;
+    camera.position.set(0.5 + (Math.random() - 0.5) * jitter, 3.1 + (Math.random() - 0.5) * jitter, cameraZ.current + 5.6);
     camera.lookAt(0, 0.1, cameraZ.current - 4.5);
   });
 
@@ -352,7 +531,29 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
     if (footfall !== lastStep.current[seat]) {
       lastStep.current[seat] = footfall;
       if (ctx.local.includes(seat) && view.v > 1) ctx.sfx.thunk();
+      if (view.v > 6) burst(particles.dust, new Vector3(LANE_X[seat] + (footfall % 2 ? 0.08 : -0.08), 0.03, -x + 0.1), 1, 0.5, 0.3, 0.35);
     }
+  }
+
+  // Música de carrera: bombo, platillo, palmas y bajo; el tempo sube con la velocidad (de ~100 a ~170 pulsos por minuto).
+  function playMusic(dt: number) {
+    const seat = ctx.local.length === 1 ? ctx.local[0] : 0;
+    const v = views.current[seat].finishedAt !== null ? RUN.maxSpeed : views.current[seat].v;
+    const bpm = 100 + 70 * Math.min(1, Math.max(0, (v - RUN.startSpeed) / (RUN.maxSpeed - RUN.startSpeed)));
+    music.current.phase += dt * (bpm / 60) * 2;
+    const half = Math.floor(music.current.phase);
+    if (half === music.current.half) return;
+    music.current.half = half;
+    const beat = Math.floor(half / 2);
+    const pos = beat % 4;
+    const root = RUN_BASS[Math.floor(beat / 4) % RUN_BASS.length];
+    if (half % 2 === 1) {
+      ctx.sfx.hat(0, 0.035);
+      return;
+    }
+    ctx.sfx.kick(0, 0.26);
+    if (pos % 2 === 1) ctx.sfx.clap(0, 0.1);
+    ctx.sfx.bass(pos === 3 ? root * 1.5 : root, 0, 0.08, 0.18);
   }
 
   return (
@@ -390,6 +591,17 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
         <boxGeometry args={[3.4, 0.4, 0.06]} />
       </mesh>
       {hurdleMeshes.map((list, seat) => list.map((hurdle, i) => <primitive key={`${seat}-${i}`} object={hurdle.group} />))}
+      <primitive object={scenery.group} />
+      {scenery.markers.map(({ at, x }) => (
+        <Html key={at} position={[x + 0.19, 1.28, -at]} center distanceFactor={6} zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+          <div style={markerLabel}>{at} m</div>
+        </Html>
+      ))}
+      {shadows.map((shadow, seat) => (
+        <primitive key={seat} object={shadow} />
+      ))}
+      {tapes.map((tape, seat) => tape.halves.map((half, i) => <primitive key={`${seat}-${i}`} object={half} />))}
+      <primitive object={particles.group} />
       {([0, 1] as const).map((seat) => (
         <primitive key={seat} object={chibis[seat].root}>
           <Html center position={[0, (chibis[seat].height / CHIBI_SCALE) * 1.35, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
@@ -466,6 +678,11 @@ function Hud({ ctx, hurdles, views, onJump }: HudProps) {
     </>
   );
 }
+
+// Raíces del bajo de la música de carrera, un compás cada una (Do, La, Fa, Sol).
+const RUN_BASS = [130.81, 110, 87.31, 98];
+
+const markerLabel: CSSProperties = { font: `800 13px ${SANS}`, color: '#2a1d2f', whiteSpace: 'nowrap', pointerEvents: 'none' };
 
 const BUTTON_CSS = `.run-button { transition: transform 60ms ease-out, filter 60ms; } .run-button:active { transform: scale(0.9); filter: brightness(1.12); }`;
 

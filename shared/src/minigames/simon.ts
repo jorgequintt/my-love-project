@@ -26,10 +26,8 @@ export const SIMON = {
   beat: 0.45,
   // «Ronda 2 · 5 pasos».
   intro: 1.2,
-  // Cuánto se resalta cada paso mientras el profe los muestra (se acelera un poco cada ronda, hasta un mínimo).
-  showStep: 0.7,
-  showStepFaster: 0.02,
-  showStepMin: 0.5,
+  // Mientras el profe los muestra, un paso cada dos pulsos (a tiempo con la música, como el baile pero más lento).
+  showBeats: 2,
   // «¡Tu turno!».
   turnGap: 0.8,
   // Tiempo para marcar: base + por paso (se estira hasta el próximo pulso, para que el baile entre a tiempo).
@@ -112,8 +110,9 @@ export class SimonTimeline {
     for (let index = 0; index < SIMON.rounds; index++) {
       const moves = this.sequence.slice(0, SIMON.firstLength + index);
       const length = moves.length;
-      const showStep = Math.max(SIMON.showStepMin, SIMON.showStep - SIMON.showStepFaster * index);
-      const showAt = t + SIMON.intro;
+      const showStep = SIMON.showBeats * SIMON.beat;
+      // Empieza a mostrar en un pulso de la música.
+      const showAt = Math.ceil((t + SIMON.intro) / SIMON.beat - 1e-6) * SIMON.beat;
       const inputAt = showAt + length * showStep + SIMON.turnGap;
       // El baile entra en el próximo pulso de la música; el turno de marcar dura hasta ahí.
       const danceAt = Math.ceil((inputAt + SIMON.inputBase + length * SIMON.inputPerStep) / SIMON.beat - 1e-6) * SIMON.beat;
@@ -256,6 +255,7 @@ export class Dancer {
     }
     const { count, last } = hitsBy(this.rounds, this.seat, t);
     this.lives = SIMON.lives - count;
+    // Pierde con el martillazo que le quita la última vida (ahí termina la partida para los dos).
     if (this.lives <= 0) {
       this.lives = 0;
       this.outAt = last;

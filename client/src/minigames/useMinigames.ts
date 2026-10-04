@@ -22,6 +22,7 @@ const toSession = (net: Connection, message: MinigameStartMessage, resume?: [num
   game: message.game,
   seed: message.seed,
   startLocal: performance.now() + (message.startsAt - net.serverNow()),
+  plays: message.plays ?? 0,
   resume,
 });
 
@@ -37,6 +38,8 @@ export function useMinigames(net: Connection | null) {
     setPortalState(next);
   };
   const [session, setSessionState] = useState<MinigameSession | null>(() => (net?.minigame ? toSession(net, net.minigame, net.minigameProgress) : null));
+  // Los eventos de la partida en curso al entrar (si ya había empezada): la primera sesión los recibe.
+  const initialEvents = useRef(net?.minigame ? (net.minigameEvents ?? []) : []);
   const sessionRef = useRef(session);
   const [outcome, setOutcomeState] = useState<MinigameOutcome | null>(null);
   const outcomeRef = useRef(outcome);
@@ -54,6 +57,8 @@ export function useMinigames(net: Connection | null) {
     setSessionState(next);
     if (next) {
       const feed = new RemoteFeed();
+      for (const event of initialEvents.current) feed.pushEvent(event);
+      initialEvents.current = [];
       remoteRef.current = feed;
       setRemote(feed);
       finishes.current = [null, null];
@@ -79,6 +84,9 @@ export function useMinigames(net: Connection | null) {
         case 'minigameProgress':
           remoteRef.current.push(message.seat, message.data);
           break;
+        case 'minigameEvent':
+          remoteRef.current.pushEvent({ seat: message.seat, data: message.data });
+          break;
         case 'minigameStop':
           stopped.current = true;
           break;
@@ -91,10 +99,13 @@ export function useMinigames(net: Connection | null) {
           setStats(message.stats);
           const current = sessionRef.current;
           if (message.minigame && current?.seed === message.minigame.seed) {
-            // Volvió la conexión a mitad de partida: lo que ya terminamos se vuelve a mandar.
+            // Volvió la conexión a mitad de partida: lo que ya terminamos se vuelve a mandar, y se suman los
+            // eventos del otro que se perdieron.
             for (const finish of finishes.current) if (finish) net.send({ type: 'minigameFinish', finish });
+            remoteRef.current.mergeEvents(message.minigameEvents ?? [], message.seat);
           } else if (message.minigame) {
             setOutcome(null);
+            initialEvents.current = message.minigameEvents ?? [];
             setSession(toSession(net, message.minigame, message.minigameProgress));
           } else if (current && !outcomeRef.current) {
             // La partida terminó mientras estábamos desconectados y el resultado se perdió.
@@ -108,7 +119,8 @@ export function useMinigames(net: Connection | null) {
 
   const startLocal = (game: MinigameId) => {
     setOutcome(null);
-    setSession({ game, seed: Math.random().toString(36).slice(2, 10), startLocal: performance.now() + MINIGAME_LEAD_MS });
+    const plays = statsRef.current.games[game]?.plays ?? 0;
+    setSession({ game, seed: Math.random().toString(36).slice(2, 10), startLocal: performance.now() + MINIGAME_LEAD_MS, plays });
   };
 
   return {
@@ -144,6 +156,9 @@ export function useMinigames(net: Connection | null) {
     report: (_seat: Seat, data: number[]) => {
       net?.send({ type: 'minigameProgress', data });
     },
+    event: (_seat: Seat, data: number[]) => {
+      net?.send({ type: 'minigameEvent', data });
+    },
     stopped: () => stopped.current,
     finish: (seat: Seat, finish: MinigameFinish) => {
       finishes.current[seat] = finish;
@@ -154,7 +169,7 @@ export function useMinigames(net: Connection | null) {
         return;
       }
       if (!finishes.current[0] || !finishes.current[1] || !sessionRef.current) return;
-      const result = decide([finishes.current[0], finishes.current[1]]);
+      const result = decide([finishes.current[0], finishes.current[1]], minigameById(sessionRef.current.game)?.coop === true);
       setOutcome(result);
       setStats(recordOutcome(statsRef.current, sessionRef.current.game, result));
     },

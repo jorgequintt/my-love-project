@@ -21,6 +21,7 @@ import {
   MINIGAME_GRACE_MS,
   MINIGAME_LEAD_MS,
   MINIGAME_STOP_GRACE_MS,
+  NET_PRESETS,
   PRESS_ARRIVAL_GRACE_S,
   SERVER_PORT,
   SNAPSHOT_EVERY_TICKS,
@@ -31,6 +32,7 @@ import {
   type ClientMessage,
   type ClientReport,
   type DanceStartMessage,
+  type MinigameEvent,
   type MinigameStartMessage,
   type ReportMessage,
   type RoomPhase,
@@ -66,6 +68,8 @@ type MinigameSession = {
   stopDeadline: number | null;
   // El último progreso de cada uno, para devolvérselo si vuelve a entrar a mitad de partida.
   progress: [number[] | null, number[] | null];
+  // Los eventos, en orden, por lo mismo.
+  events: MinigameEvent[];
 };
 
 type DanceSession = {
@@ -79,6 +83,9 @@ const DATA_DIR = new URL('../data/', import.meta.url);
 const CHAT_HISTORY = 500;
 
 type StoredReport = { report: ClientReport; receivedAt: number };
+
+// Tope de eventos por partida (una cocina movida manda unos cientos).
+const MINIGAME_EVENT_LIMIT = 4000;
 
 const finite = (value: unknown, fallback = 0) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
 const clampUnit = (value: unknown) => Math.min(Math.max(finite(value), -1), 1);
@@ -150,6 +157,7 @@ export class Room {
       portal: this.portal,
       minigame: this.minigame?.message ?? null,
       minigameProgress: this.minigame?.progress ?? [null, null],
+      minigameEvents: this.minigame?.events ?? [],
       stats: this.stats,
     });
     this.broadcastPresence();
@@ -213,6 +221,13 @@ export class Room {
         this.minigame.progress[client.seat] = message.data.slice(0, 16).map((v) => finite(v));
         this.seats[client.seat === 0 ? 1 : 0]?.send({ type: 'minigameProgress', seat: client.seat, data: this.minigame.progress[client.seat]! });
         break;
+      case 'minigameEvent': {
+        if (!this.minigame || !Array.isArray(message.data) || this.minigame.events.length >= MINIGAME_EVENT_LIMIT) break;
+        const event: MinigameEvent = { seat: client.seat, data: message.data.slice(0, 8).map((v) => finite(v)) };
+        this.minigame.events.push(event);
+        this.seats[client.seat === 0 ? 1 : 0]?.send({ type: 'minigameEvent', ...event });
+        break;
+      }
       case 'minigameFinish': {
         const finish = message.finish;
         if (!this.minigame || this.minigame.finishes[client.seat] || typeof finish !== 'object' || finish === null) break;
@@ -234,8 +249,9 @@ export class Room {
         // Lanzar sin ella: entra una Ella bot que da la mano, siempre está lista y juega. Si la de verdad
         // se conecta, ocupa su puesto y el bot se va solo.
         if (!this.seats[1]) {
-          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${SERVER_PORT}`, leaveOnLobby: true });
-          console.log(`[sala ${this.id}] entra una Ella bot`);
+          const net = message.botNet && message.botNet in NET_PRESETS ? message.botNet : 'local';
+          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${SERVER_PORT}`, leaveOnLobby: true, net });
+          console.log(`[sala ${this.id}] entra una Ella bot (red: ${net})`);
         }
         break;
       case 'endExperience':
@@ -308,10 +324,12 @@ export class Room {
         game: this.portal.game,
         seed: Math.random().toString(36).slice(2, 10),
         startsAt: performance.now() + MINIGAME_LEAD_MS,
+        plays: this.stats.games[this.portal.game]?.plays ?? 0,
       },
       finishes: [null, null],
       stopDeadline: null,
       progress: [null, null],
+      events: [],
     };
     this.inputs[0] = this.inputs[1] = IDLE_INPUT;
     // Al volver, el panel vuelve a preguntar: la revancha también se confirma.
@@ -325,7 +343,7 @@ export class Room {
   private endMinigame() {
     if (!this.minigame) return;
     const { game } = this.minigame.message;
-    const outcome = decide(this.minigame.finishes);
+    const outcome = decide(this.minigame.finishes, minigameById(game)?.coop === true);
     this.stats = recordOutcome(this.stats, game, outcome);
     if (outcome.complete) this.saveStats();
     this.minigame = null;

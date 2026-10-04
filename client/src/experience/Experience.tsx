@@ -217,6 +217,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
             outcome={games.outcome}
             stats={games.stats}
             onReport={games.report}
+            onEvent={games.event}
             onFinish={games.finish}
             stopped={games.stopped}
             audio={audioContext}

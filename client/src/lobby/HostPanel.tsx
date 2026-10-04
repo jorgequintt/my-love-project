@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { DISPLAY_NAMES } from '@shared/protocol.ts';
+import { DISPLAY_NAMES, NET_PRESETS, type NetPreset } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { COLORS, PALETTE, SANS, alpha, primaryButton } from '../ui/theme';
 import { PartnerStatus, partnerReadiness } from './PartnerStatus';
@@ -16,6 +16,23 @@ export function HostPanel({ net }: { net: Connection }) {
   ];
   const allReady = checks.every(([, ok]) => ok);
   const online = net.status === 'online';
+  // Con qué red juega la Ella bot (para sentir cómo es jugar con ella desde Cuba). Se recuerda en este navegador.
+  const [botNet, setBotNet] = useState<NetPreset>(() => {
+    try {
+      const saved = localStorage.getItem(BOT_NET_KEY);
+      return saved && saved in NET_PRESETS ? (saved as NetPreset) : 'local';
+    } catch {
+      return 'local';
+    }
+  });
+  const chooseBotNet = (preset: NetPreset) => {
+    setBotNet(preset);
+    try {
+      localStorage.setItem(BOT_NET_KEY, preset);
+    } catch {
+      // Sin almacenamiento: se usa solo esta vez.
+    }
+  };
 
   return (
     <section style={card}>
@@ -38,7 +55,19 @@ export function HostPanel({ net }: { net: Connection }) {
       <a style={{ ...linkButton, marginTop: 10 }} href="?editor" target="_blank" rel="noreferrer">
         Abrir el editor del jardín
       </a>
-      <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch' })}>
+      {!readiness.connected && (
+        <label style={botRow}>
+          <span>Red de la Ella bot</span>
+          <select style={botSelect} value={botNet} onChange={(e) => chooseBotNet(e.target.value as NetPreset)}>
+            {Object.entries(NET_PRESETS).map(([id, preset]) => (
+              <option key={id} value={id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch', botNet })}>
         {allReady ? 'Lanzar experiencia' : readiness.connected ? 'Lanzar aunque no esté lista' : 'Lanzar con una Ella bot'}
       </button>
     </section>
@@ -69,5 +98,8 @@ const linkButton: CSSProperties = {
   color: COLORS.text,
   textDecoration: 'none',
 };
+const BOT_NET_KEY = 'mlp.botNet';
+const botRow: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10, font: `13px ${SANS}`, color: COLORS.text };
+const botSelect: CSSProperties = { font: `13px ${SANS}`, padding: '4px 8px', borderRadius: 8, border: `1px solid ${COLORS.line}`, background: COLORS.surface, color: COLORS.text };
 const checkList: CSSProperties = { display: 'flex', gap: 10, fontWeight: 400, fontSize: 12 };
 const body: CSSProperties = { marginTop: 10 };

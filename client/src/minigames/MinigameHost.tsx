@@ -8,7 +8,7 @@ import { Sfx } from './sfx';
 import type { MinigameContext, RemoteFeed } from './types';
 
 // resume: lo último que se había mandado de cada puesto, si se entra a una partida ya empezada.
-export type MinigameSession = { game: MinigameId; seed: string; startLocal: number; resume?: [number[] | null, number[] | null] };
+export type MinigameSession = { game: MinigameId; seed: string; startLocal: number; plays: number; resume?: [number[] | null, number[] | null] };
 
 type Props = {
   session: MinigameSession;
@@ -18,6 +18,7 @@ type Props = {
   outcome: MinigameOutcome | null;
   stats: MinigameStats;
   onReport: (seat: Seat, data: number[]) => void;
+  onEvent: (seat: Seat, data: number[]) => void;
   onFinish: (seat: Seat, finish: MinigameFinish) => void;
   stopped: () => boolean;
   audio: () => AudioContext | null;
@@ -31,12 +32,12 @@ const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
  * Lo común a todos los minijuegos: el reloj compartido, la cuenta regresiva, el tiempo que queda,
  * la espera del resultado del otro y la pantalla final. Cada juego solo se ocupa de jugarse.
  */
-export function MinigameHost({ session, local, models, remote, outcome, stats, onReport, onFinish, stopped, audio, onSceneReady, onExit }: Props) {
+export function MinigameHost({ session, local, models, remote, outcome, stats, onReport, onEvent, onFinish, stopped, audio, onSceneReady, onExit }: Props) {
   const def = minigameById(session.game)!;
   const Game = MINIGAME_COMPONENTS[session.game];
   const [finished, setFinished] = useState<Seat[]>([]);
-  const callbacks = useRef({ onReport, onFinish, onSceneReady, stopped, outcome });
-  callbacks.current = { onReport, onFinish, onSceneReady, stopped, outcome };
+  const callbacks = useRef({ onReport, onEvent, onFinish, onSceneReady, stopped, outcome });
+  callbacks.current = { onReport, onEvent, onFinish, onSceneReady, stopped, outcome };
 
   const sfx = useMemo(() => new Sfx(audio), [audio]);
   const ctx = useMemo<MinigameContext>(
@@ -54,6 +55,8 @@ export function MinigameHost({ session, local, models, remote, outcome, stats, o
       resume: session.resume ?? [null, null],
       models: [models.elChibi, models.ellaChibi],
       report: (seat, data) => callbacks.current.onReport(seat, data),
+      event: (seat, data) => callbacks.current.onEvent(seat, data),
+      plays: session.plays,
       finish: (seat, finish) => {
         setFinished((current) => (current.includes(seat) ? current : [...current, seat]));
         callbacks.current.onFinish(seat, finish);
@@ -92,8 +95,8 @@ export function MinigameHost({ session, local, models, remote, outcome, stats, o
       {now < 0.8 && <div style={countdown}>{now < 0 ? Math.ceil(-now) : '¡Ya!'}</div>}
       {now >= 0 && !outcome && !def.hideTimer && <div style={timer}>{Math.max(0, Math.ceil(def.limitSeconds - now))}</div>}
       {waiting && <div style={waitingBox}>Esperando el resultado de {local.length === 2 ? 'la partida' : name(local[0] === 0 ? 1 : 0)}…</div>}
-      {outcome && outcome.complete && !showResults && <Celebration outcome={outcome} />}
-      {outcome && showResults && <Results outcome={outcome} stats={stats} game={session.game} onExit={onExit} />}
+      {outcome && outcome.complete && !showResults && <Celebration outcome={outcome} coop={def.coop === true} />}
+      {outcome && showResults && <Results outcome={outcome} stats={stats} game={session.game} coop={def.coop === true} onExit={onExit} />}
     </>
   );
 }
@@ -112,8 +115,11 @@ function useGameClock(now: () => number) {
 // Lo que dura la fanfarria (~2,6 s): el resumen aparece mientras suena el acorde final.
 const CELEBRATION_MS = 2200;
 
-function Celebration({ outcome }: { outcome: MinigameOutcome }) {
-  const text = outcome.winner === null ? '¡Empate!' : `¡${name(outcome.winner)} ganó!`;
+// En los cooperativos, el resultado es del equipo: el mejor de los dos que llegaron (suelen ser iguales).
+const teamFinish = (outcome: MinigameOutcome) => outcome.finishes.reduce<MinigameFinish | null>((best, f) => (f && (!best || f.score > best.score) ? f : best), null);
+
+function Celebration({ outcome, coop }: { outcome: MinigameOutcome; coop: boolean }) {
+  const text = coop ? (teamFinish(outcome)?.completed ? '¡Buen trabajo!' : '¡Otra vez será!') : outcome.winner === null ? '¡Empate!' : `¡${name(outcome.winner)} ganó!`;
   return (
     <div style={celebrationLayer}>
       <div style={celebrationText}>{text}</div>
@@ -160,9 +166,31 @@ const confetti = (i: number): CSSProperties => {
   };
 };
 
-function Results({ outcome, stats, game, onExit }: { outcome: MinigameOutcome; stats: MinigameStats; game: MinigameId; onExit: () => void }) {
+function Results({ outcome, stats, game, coop, onExit }: { outcome: MinigameOutcome; stats: MinigameStats; game: MinigameId; coop: boolean; onExit: () => void }) {
   const record = stats.games[game];
-  const headline = !outcome.complete ? 'Sin resultado' : outcome.winner === null ? '¡Empate!' : `¡Ganó ${name(outcome.winner)}!`;
+  const team = teamFinish(outcome);
+  const headline = !outcome.complete ? 'Sin resultado' : coop ? (team?.label.split(' · ')[0] ?? '') : outcome.winner === null ? '¡Empate!' : `¡Ganó ${name(outcome.winner)}!`;
+  if (coop && outcome.complete && team) {
+    const best = Math.max(record?.best[0]?.score ?? 0, record?.best[1]?.score ?? 0);
+    return (
+      <div style={resultsBackdrop}>
+        <div style={resultsCard}>
+          <h2 style={{ ...resultsTitle, color: PALETTE.candle, letterSpacing: 4 }}>{headline}</h2>
+          <div style={resultRow(true)}>
+            <span>{`${name(0)} y ${name(1)}`}</span>
+            <span>
+              {best === team.score && <span style={recordTag}>¡Nuevo récord! </span>}
+              {`${team.score} puntos`}
+            </span>
+          </div>
+          {record && <p style={resultsNote}>{`Récord del equipo: ${best} puntos · ${record.plays} ${record.plays === 1 ? 'partida' : 'partidas'}`}</p>}
+          <button style={{ ...primaryButton(), width: '100%', marginTop: 8 }} onClick={onExit}>
+            Volver al jardín
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div style={resultsBackdrop}>
       <div style={resultsCard}>

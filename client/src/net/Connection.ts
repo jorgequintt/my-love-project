@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type ClientReport,
   type DanceStartMessage,
+  type MinigameEvent,
   type MinigameStartMessage,
   NET_PRESETS,
   type NetPreset,
@@ -68,6 +69,7 @@ export class Connection {
   // El minijuego en curso (null fuera de uno) y las estadísticas de la sala.
   minigame: MinigameStartMessage | null = null;
   minigameProgress: [number[] | null, number[] | null] = [null, null];
+  minigameEvents: MinigameEvent[] = [];
   stats: MinigameStats = EMPTY_STATS;
 
   private socket: WebSocket | null = null;
@@ -221,6 +223,7 @@ export class Connection {
         this.portal = message.portal;
         this.minigame = message.minigame;
         this.minigameProgress = message.minigameProgress;
+        this.minigameEvents = message.minigameEvents ?? [];
         this.stats = message.stats;
         break;
       case 'pong': {

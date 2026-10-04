@@ -94,7 +94,8 @@ export type ClientMessage =
   | { type: 'chat'; text: string }
   | { type: 'report'; report: ClientReport }
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
-  | { type: 'launch' }
+  // Sin ella conectada entra una Ella bot, con esta red simulada.
+  | { type: 'launch'; botNet?: NetPreset }
   | { type: 'endExperience' }
   // Solo Él, para probar: pone a los dos junto al portal de los minijuegos.
   | { type: 'devToPortal' }
@@ -110,6 +111,7 @@ export type ClientMessage =
   | { type: 'portalSelect'; game: MinigameId }
   // Durante un minijuego: el progreso propio (para dibujar al otro) y el resultado final.
   | { type: 'minigameProgress'; data: number[] }
+  | { type: 'minigameEvent'; data: number[] }
   | { type: 'minigameFinish'; finish: MinigameFinish };
 
 export type SnapshotMessage = {
@@ -153,16 +155,23 @@ export type WelcomeMessage = {
   minigame: MinigameStartMessage | null;
   // Lo último que mandó cada uno en la partida en curso: al volver a mitad (p. ej. recargando), se sigue de ahí.
   minigameProgress: [number[] | null, number[] | null];
+  // Los eventos de la partida en curso (para los juegos que los usan), en orden: al volver, se repasan.
+  minigameEvents: MinigameEvent[];
   stats: MinigameStats;
 };
+
+// Un evento de un minijuego (poner algo en el mostrador, servir un plato…): confiable y en orden, a diferencia
+// del progreso, que se pisa con la muestra siguiente.
+export type MinigameEvent = { seat: Seat; data: number[] };
 
 // Una zona se activó. startsAt: hora del servidor (ms) en que empieza el evento, igual para los dos.
 export type ZoneMessage = { type: 'zone'; zoneId: string; startsAt: number };
 
 export type PortalMessage = { type: 'portalState'; portal: PortalState };
 
-// startsAt: hora del servidor (ms) del «¡ya!». Lo compartido del juego sale de la semilla.
-export type MinigameStartMessage = { type: 'minigameStart'; game: MinigameId; seed: string; startsAt: number };
+// startsAt: hora del servidor (ms) del «¡ya!». Lo compartido del juego sale de la semilla. plays: cuántas veces
+// jugaron ya este juego (p. ej. para turnarse los papeles).
+export type MinigameStartMessage = { type: 'minigameStart'; game: MinigameId; seed: string; startsAt: number; plays?: number };
 export type MinigameEndMessage = { type: 'minigameEnd'; game: MinigameId; outcome: MinigameOutcome; stats: MinigameStats };
 
 export type ServerMessage =
@@ -177,6 +186,7 @@ export type ServerMessage =
   | PortalMessage
   | MinigameStartMessage
   | { type: 'minigameProgress'; seat: Seat; data: number[] }
+  | ({ type: 'minigameEvent' } & MinigameEvent)
   // Alguien terminó en un juego que se corta con el primero: cada uno manda lo que alcanzó.
   | { type: 'minigameStop' }
   | MinigameEndMessage
@@ -195,8 +205,9 @@ export const ZONE_LEAD_MS = 400;
 export const MINIGAME_LEAD_MS = 5000;
 // Cuánto espera el servidor un resultado después del tope del juego, por si un corte lo retrasó.
 export const MINIGAME_GRACE_MS = 15000;
-// Tras el corte, cuánto espera el servidor el resultado del otro (y, si también llegó, su tiempo).
-export const MINIGAME_STOP_GRACE_MS = 4000;
+// Tras el corte, cuánto espera el servidor el resultado del otro (y, si también llegó, su tiempo). Alcanza
+// para un congelón de la conexión de Cuba (2,5 s) más la ida y vuelta.
+export const MINIGAME_STOP_GRACE_MS = 6000;
 
 // Respuesta de POST /login.
 export type LoginResponse = { role: Role; token: string } | { error: string };

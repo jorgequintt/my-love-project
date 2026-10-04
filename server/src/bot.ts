@@ -1,5 +1,5 @@
-// Compañero de prueba desde la terminal. Uso: npm run bot -- --role=ella --room=nosotros --url=ws://localhost:8787
-import { MAIN_ROOM, SERVER_PORT, type Role } from '../../shared/src/protocol.ts';
+// Compañero de prueba desde la terminal. Uso: npm run bot -- --role=ella --room=nosotros --url=ws://localhost:8787 --net=cuba
+import { MAIN_ROOM, SERVER_PORT, type NetPreset, type Role } from '../../shared/src/protocol.ts';
 import { startPartnerBot } from './partnerBot.ts';
 
 const args = Object.fromEntries(
@@ -15,6 +15,7 @@ try {
     room: args.room ?? MAIN_ROOM,
     url: args.url ?? `ws://localhost:${SERVER_PORT}`,
     log: console.log,
+    net: (args.net ?? 'local') as NetPreset,
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

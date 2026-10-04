@@ -58,11 +58,15 @@ const TILE_ROWS = 4;
 const TILE = 0.6;
 
 // Cada paso con su flecha, su color y su nota (pentatónica: cualquier secuencia suena a melodía).
-export const MOVE_STYLE: Record<Move, { arrow: string; color: string; label: string; note: number }> = {
-  up: { arrow: '▲', color: '#ffd166', label: 'arriba', note: 784 },
-  right: { arrow: '▶', color: '#8fe3a1', label: 'derecha', note: 659 },
-  down: { arrow: '▼', color: '#7fb8ff', label: 'abajo', note: 523 },
-  left: { arrow: '◀', color: '#ff8fb6', label: 'izquierda', note: 440 },
+// Al mostrar y bailar, la pista se enciende de un solo color cálido hacia el lado del paso.
+const STEP_GLOW = new Color('#ffd9a0');
+
+// Las flechas son todas del mismo color (lo que las distingue es hacia dónde apuntan); cada una con su nota.
+export const MOVE_STYLE: Record<Move, { angle: number; label: string; note: number }> = {
+  up: { angle: 0, label: 'arriba', note: 784 },
+  right: { angle: 90, label: 'derecha', note: 659 },
+  down: { angle: 180, label: 'abajo', note: 523 },
+  left: { angle: 270, label: 'izquierda', note: 440 },
 };
 
 const KEYS: Record<Seat, Record<string, Move>> = {
@@ -352,11 +356,15 @@ function SimonScene({ ctx, timeline, dancers, views }: SceneProps) {
     const rounds = timeline.rounds;
     const { round, phase } = phaseAt(rounds, t);
     // Las vidas salen del horario (los martillazos que ya cayeron): iguales en los dos teléfonos.
+    // Se pierde con el martillazo que quita la última vida (lo sabe el teléfono de cada uno y lo manda).
     for (const seat of [0, 1] as const) {
-      const results = ctx.local.includes(seat) ? dancers[seat].results : views.current[seat].results;
+      const local = ctx.local.includes(seat);
+      const results = local ? dancers[seat].results : views.current[seat].results;
       const { count, last } = hitsBy(rounds, seat, t);
-      const outAt = views.current[seat].outAt ?? (count >= SIMON.lives ? last : null);
-      views.current[seat] = { lives: Math.max(0, SIMON.lives - count), outAt, results };
+      const data = local ? null : ctx.remote.data[seat];
+      const reportedOut = local ? dancers[seat].outAt : data ? readSimonProgress(data).outAt : null;
+      const outAt = views.current[seat].outAt ?? reportedOut ?? (count >= SIMON.lives ? last : null);
+      views.current[seat] = { lives: outAt !== null && t >= outAt ? 0 : Math.max(0, SIMON.lives - count), outAt, results };
     }
     if (!over && t >= 0) scheduleMusic(rounds, t);
 
@@ -492,14 +500,8 @@ function SimonScene({ ctx, timeline, dancers, views }: SceneProps) {
       chibi.root.position.y += chibi.celebrate(now);
       return;
     }
-    if (out) {
-      // Sin vidas: aplastado como una tortilla, con estrellitas.
-      chibi.root.scale.set(CHIBI_SCALE * 1.45, CHIBI_SCALE * 0.32, CHIBI_SCALE * 1.45);
-      chibi.arm('Left', 10, 0, 10);
-      chibi.arm('Right', 10, 0, 10);
-      return;
-    }
-    if (outcome?.complete) {
+    // Sin vidas (se pierde con el tropiezo, sin esperar al martillo): cabizbajo, con estrellitas.
+    if (out || outcome?.complete) {
       chibi.sulk(now);
       return;
     }
@@ -627,19 +629,27 @@ function SimonScene({ ctx, timeline, dancers, views }: SceneProps) {
         else if (d >= 0.12 && d < 0.36) raise = Math.min(raise, (d - 0.12) / 0.24);
       }
     }
-    const pivot = chibi.root.position.clone().add(new Vector3(Math.sin(facing) * 0.1, chibi.height * 0.62, Math.cos(facing) * 0.1));
+    // Lo balancea desde el hombro que da a la cámara, de arriba abajo por el costado: así las manos no le
+    // pasan por la cabeza (tan grande) y el martillo en alto se ve.
+    const side = new Vector3(Math.cos(facing), 0, -Math.sin(facing));
+    const shoulder = side.z >= 0 ? 1 : -1;
+    const pivot = chibi.root.position
+      .clone()
+      .add(new Vector3(Math.sin(facing) * 0.06, chibi.height * 0.55, Math.cos(facing) * 0.06))
+      .addScaledVector(side, shoulder * chibi.height * 0.3);
     const aimAt = target === null ? pivot.clone().add(new Vector3(0, -0.3, 0.4)) : new Vector3(PLAYER_X[target], STAGE_TOP + chibis[target].height * 0.95, PLAYER_Z);
     const down = aimAt.clone().sub(pivot);
-    const length = Math.max(0.35, down.length() - 0.05);
+    // La cabeza del martillo (más grande) apoya sobre la cabeza del otro, no adentro.
+    const length = Math.max(0.35, down.length() - 0.14);
     down.normalize();
-    const up = new Vector3(-down.x * 0.45, 1, -down.z * 0.45).normalize();
+    // Arriba y bien atrás: el martillo queda detrás del hombro antes de bajar.
+    const up = new Vector3(-down.x * 0.9, 1, -down.z * 0.9).normalize();
     const dir = up.multiplyScalar(raise).add(down.clone().multiplyScalar(1 - raise)).normalize();
     mallet.group.visible = true;
     mallet.group.position.copy(pivot);
     mallet.group.quaternion.setFromUnitVectors(X_AXIS, dir);
     mallet.setLength(length);
     // Las dos manos en el mango, con los codos hacia afuera y abajo.
-    const side = new Vector3(Math.cos(facing), 0, -Math.sin(facing));
     const low = new Vector3(0, -0.45, 0);
     chibi.reach('Right', pivot.clone().addScaledVector(dir, 0.06), pivot.clone().addScaledVector(side, -0.45).add(low));
     chibi.reach('Left', pivot.clone().addScaledVector(dir, 0.16), pivot.clone().addScaledVector(side, 0.45).add(low));
@@ -691,7 +701,7 @@ function SimonScene({ ctx, timeline, dancers, views }: SceneProps) {
   function animateStage(now: number) {
     const p = pulse.current;
     const glow = p ? Math.exp(-(now - p.at) / 260) : 0;
-    const color = p ? new Color(MOVE_STYLE[p.move].color) : null;
+    const color = p ? STEP_GLOW : null;
     for (const tile of floor.tiles) {
       const lit = p && (p.move === 'up' ? tile.z < 0 : p.move === 'down' ? tile.z > 0 : p.move === 'left' ? tile.x < 0 : tile.x > 0);
       const twinkle = 0.08 * (0.5 + 0.5 * Math.sin(now / 520 + tile.phase));
@@ -811,11 +821,11 @@ function makeCoach(source: { scene: Object3D }) {
 // de quien va a recibir el golpe. Unidades del mundo.
 function makeMallet() {
   const group = new Group();
-  const handle = new Mesh(new CylinderGeometry(0.022, 0.028, 1, 6).rotateZ(Math.PI / 2), new MeshLambertMaterial({ color: '#c9975f', flatShading: true }));
+  const handle = new Mesh(new CylinderGeometry(0.028, 0.034, 1, 6).rotateZ(Math.PI / 2), new MeshLambertMaterial({ color: '#c9975f', flatShading: true }));
   const head = new Group();
-  head.add(new Mesh(new CylinderGeometry(0.12, 0.12, 0.28, 12).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: '#ff6f91', flatShading: true })));
-  for (const z of [-0.1, 0.1]) {
-    const ring = new Mesh(new CylinderGeometry(0.125, 0.125, 0.035, 12).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: '#fff3c4' }));
+  head.add(new Mesh(new CylinderGeometry(0.16, 0.16, 0.38, 12).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: '#ff6f91', flatShading: true })));
+  for (const z of [-0.14, 0.14]) {
+    const ring = new Mesh(new CylinderGeometry(0.166, 0.166, 0.045, 12).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: '#fff3c4' }));
     ring.position.z = z;
     head.add(ring);
   }
@@ -1015,7 +1025,6 @@ function Sequence({ moves, highlight, hidden, isNew }: { moves: Move[]; highligh
   return (
     <div style={tilesRow}>
       {moves.map((move, i) => {
-        const style = MOVE_STYLE[move];
         const on = i === highlight;
         const dim = highlight >= 0 && !on;
         return (
@@ -1023,14 +1032,14 @@ function Sequence({ moves, highlight, hidden, isNew }: { moves: Move[]; highligh
             key={i}
             style={{
               ...tile,
-              background: hidden ? alpha('#ffffff', 0.1) : on ? style.color : alpha(style.color, dim ? 0.3 : 0.55),
-              color: hidden ? alpha('#ffffff', 0.5) : on ? '#2f4a3a' : '#f4f1e8',
+              background: hidden ? alpha('#ffffff', 0.1) : on ? '#fff8ec' : alpha('#ffffff', dim ? 0.12 : 0.22),
+              color: hidden ? alpha('#ffffff', 0.5) : on ? PALETTE.dusk : '#f4f1e8',
               transform: `scale(${on ? 1.2 : 1})`,
               outline: isNew(i) && !hidden ? `2px dashed ${PALETTE.candle}` : 'none',
               outlineOffset: 1,
             }}
           >
-            {hidden ? '?' : style.arrow}
+            {hidden ? '?' : <Arrow move={move} size={16} />}
           </span>
         );
       })}
@@ -1038,7 +1047,16 @@ function Sequence({ moves, highlight, hidden, isNew }: { moves: Move[]; highligh
   );
 }
 
-// Cruceta: cuatro botones de colores en cruz; se hunden al tocarlos.
+// Una flecha de verdad (asta y punta), del color del texto, girada hacia su dirección.
+function Arrow({ move, size }: { move: Move; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" style={{ display: 'block', transform: `rotate(${MOVE_STYLE[move].angle}deg)` }} aria-hidden>
+      <path d="M12 3 L20 12 L15 12 L15 21 L9 21 L9 12 L4 12 Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// Cruceta: cuatro botones en cruz; se hunden al tocarlos.
 function Pad({ small, active, label, onPress }: { small: boolean; active: boolean; label: string | null; onPress: (move: Move) => void }) {
   const size = small ? 42 : 54;
   const place: Record<Move, CSSProperties> = {
@@ -1054,14 +1072,14 @@ function Pad({ small, active, label, onPress }: { small: boolean; active: boolea
           key={move}
           className="simon-pad"
           aria-label={MOVE_STYLE[move].label}
-          style={{ ...padButton(MOVE_STYLE[move].color, active, size), ...place[move] }}
+          style={{ ...padButton(active, size), ...place[move] }}
           onPointerDown={(event) => {
             event.preventDefault();
             onPress(move);
           }}
           onContextMenu={(event) => event.preventDefault()}
         >
-          {MOVE_STYLE[move].arrow}
+          <Arrow move={move} size={size * 0.5} />
         </button>
       ))}
       {label && <div style={{ gridColumn: 2, gridRow: 2, alignSelf: 'center', textAlign: 'center', font: `600 10px ${SANS}`, color: COLORS.muted }}>{label}</div>}
@@ -1165,15 +1183,16 @@ const padsRow = (ended: boolean): CSSProperties => ({
 });
 const padColumn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 };
 
-const padButton = (color: string, active: boolean, size: number): CSSProperties => ({
+const padButton = (active: boolean, size: number): CSSProperties => ({
   width: size,
   height: size,
   borderRadius: size * 0.3,
   border: 'none',
   padding: 0,
-  font: `${size * 0.4}px ${SANS}`,
-  color: active ? alpha(PALETTE.dusk, 0.85) : alpha(PALETTE.pink, 0.5),
-  background: active ? color : alpha(PALETTE.dusk, 0.5),
+  display: 'grid',
+  placeItems: 'center',
+  color: active ? PALETTE.dusk : alpha(PALETTE.pink, 0.5),
+  background: active ? '#fff8ec' : alpha(PALETTE.dusk, 0.5),
   boxShadow: active ? `0 3px 0 ${alpha(PALETTE.dusk, 0.35)}` : 'none',
   touchAction: 'none',
 });
