@@ -22,6 +22,7 @@ const TRIGGERS: [ZoneTrigger, string][] = [
   ['hand-in-hand', 'Llegan juntos, de la mano'],
   ['together', 'Llegan juntos'],
   ['anyone', 'Llega cualquiera de los dos'],
+  ['dance', 'Al bailar en el claro (aceptan los dos)'],
 ];
 
 // Un lugar del jardín y lo que pasa cuando llegan: su evento, como una línea de tiempo de momentos.

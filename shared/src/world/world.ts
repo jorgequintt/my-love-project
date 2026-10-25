@@ -1,3 +1,4 @@
+import { benchSpots } from '../benches.ts';
 import { PALETTE_DUSK } from './palette.ts';
 import { getGardenLayout } from '../garden.ts';
 import type { Obstacle, World } from '../simulation.ts';
@@ -72,6 +73,22 @@ export function worldFromGarden(): WorldDoc {
 export function worldCollision(doc: WorldDoc): World {
   const obstacles: Obstacle[] = [];
   for (const [type, items] of Object.entries(doc.objects) as [AssetType, Item[]][]) {
+    // Lo que tiene un anillo de postes (la glorieta): solo los postes son sólidos, y adentro se camina y se baila.
+    const ring = CATALOG[type].ring;
+    if (ring) {
+      for (const item of items) {
+        for (let i = 0; i < ring.count; i++) {
+          // Como los dibuja el jardín: a (sin a, cos a) en la base del objeto, girada por su `r`.
+          const a = (i / ring.count) * Math.PI * 2;
+          const lx = Math.sin(a) * ring.radius * item.s;
+          const lz = Math.cos(a) * ring.radius * item.s;
+          const x = item.x + lx * Math.cos(item.r) + lz * Math.sin(item.r);
+          const z = item.z - lx * Math.sin(item.r) + lz * Math.cos(item.r);
+          obstacles.push({ kind: 'circle', x, z, radius: ring.post * item.s });
+        }
+      }
+      continue;
+    }
     const radius = CATALOG[type].collide;
     if (radius === null) continue;
     for (const item of items) {
@@ -84,7 +101,7 @@ export function worldCollision(doc: WorldDoc): World {
     }
   }
   for (const pond of doc.ponds) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
-  return { obstacles, boundsRadius: doc.walkRadius };
+  return { obstacles, boundsRadius: doc.walkRadius, seats: benchSpots(doc.objects.bench ?? []) };
 }
 
 export function spawnOf(doc: WorldDoc) {
@@ -106,6 +123,7 @@ export function satisfiedZones(zones: readonly Zone[], bodies: readonly [BodyAt,
   const result: string[] = [];
   for (const zone of zones) {
     const inside = bodies.map((b) => insideZone(zone, b.pos.x, b.pos.z));
+    if (zone.trigger === 'dance') continue;
     const ok = zone.trigger === 'anyone' ? inside[0] || inside[1] : inside[0] && inside[1] && (zone.trigger === 'together' || holding);
     if (ok) result.push(zone.id);
   }

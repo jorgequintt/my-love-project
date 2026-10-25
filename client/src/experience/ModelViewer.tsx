@@ -5,9 +5,13 @@ import { PLACEHOLDER_SONG, pulseDuration } from '@shared/dance.ts';
 import { CharacterRig } from '../characters/CharacterRig';
 import { COLORS } from '../ui/theme';
 import { BaseScene, CANVAS_COLOR } from './BaseScene';
+import { DancePreview } from './DancePreview';
+import { PoseEditor } from './PoseEditor';
+import { EyesPreview } from './EyesPreview';
 
 // Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
-// ?modelos=chibi muestra las versiones de los minijuegos.
+// ?modelos=chibi muestra las versiones de los minijuegos; ?modelos=ojos, los estilos de ojos de los chibis;
+// ?modelos=baile, las variantes del vals del claro; ?modelos=pose, el editor de poses del baile.
 const FOCUS = new URLSearchParams(location.search).get('modelos');
 const CHIBI = FOCUS === 'chibi';
 const MODELS = CHIBI
@@ -47,6 +51,12 @@ function Characters({ pose }: { pose: Pose }) {
 const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.67 } : FOCUS === 'ella' ? { x: 0.45, y: 1.52 } : null;
 
 export function ModelViewer() {
+  if (FOCUS === 'baile') return <DancePreview />;
+  if (FOCUS === 'pose') return <PoseEditor />;
+  return FOCUS === 'ojos' ? <EyesPreview /> : <Viewer />;
+}
+
+function Viewer() {
   const [pose, setPose] = useState<Pose>('quietos');
   return (
     <>

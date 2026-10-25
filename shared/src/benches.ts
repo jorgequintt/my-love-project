@@ -1,0 +1,49 @@
+import type { Vec2 } from './simulation.ts';
+
+/**
+ * Lugares para sentarse: dos por banco, uno a cada lado del centro, mirando hacia el frente del banco.
+ * Se numeran por orden de banco en el documento del mundo (2·i y 2·i+1), igual en el servidor y en los teléfonos.
+ */
+export type BenchSpot = { x: number; z: number; yaw: number; bench: number };
+
+// 44 cm entre los dos: hombro con hombro, cerca para apoyarse y abrazarse.
+const SPOT_OFFSET = 0.22;
+// Hasta dónde se puede estar para sentarse en un lugar.
+export const SIT_REACH = 2;
+// Al levantarse, se sale por delante del banco (fuera de su caja de choque).
+const STAND_FORWARD = 0.62;
+
+// Un banco con rotación `r` (rotation.y de three.js) tiene su frente hacia (sin r, cos r) y su eje largo en (cos r, −sin r).
+export function benchSpots(benches: readonly { x: number; z: number; r: number }[]): BenchSpot[] {
+  return benches.flatMap((bench, i) =>
+    [-1, 1].map((side) => ({
+      x: bench.x + Math.cos(bench.r) * SPOT_OFFSET * side,
+      z: bench.z - Math.sin(bench.r) * SPOT_OFFSET * side,
+      yaw: bench.r,
+      bench: i,
+    })),
+  );
+}
+
+// Dónde queda parado quien se levanta de ese lugar.
+export function standingSpot(spot: BenchSpot): Vec2 {
+  return { x: spot.x + Math.sin(spot.yaw) * STAND_FORWARD, z: spot.z + Math.cos(spot.yaw) * STAND_FORWARD };
+}
+
+// El lugar libre más cercano, si hay alguno al alcance.
+export function nearestFreeSpot(spots: readonly BenchSpot[], pos: Vec2, taken: number | null) {
+  let best: number | null = null;
+  let bestDistance = SIT_REACH;
+  spots.forEach((spot, i) => {
+    if (i === taken) return;
+    const distance = Math.hypot(spot.x - pos.x, spot.z - pos.z);
+    if (distance < bestDistance) {
+      best = i;
+      bestDistance = distance;
+    }
+  });
+  return best as number | null;
+}
+
+// El otro lugar del mismo banco.
+export const neighborSpot = (spot: number) => spot ^ 1;

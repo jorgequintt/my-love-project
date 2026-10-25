@@ -3,4 +3,5 @@ dist
 .DS_Store
 server/secrets.json
 server/data
+server/data-prod
 *.tsbuildinfo

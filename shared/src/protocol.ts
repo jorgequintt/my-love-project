@@ -1,4 +1,4 @@
-import type { Formation } from './dance.ts';
+import type { DanceStyle, Formation } from './dance.ts';
 import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from './minigames/catalog.ts';
 import type { PortalState } from './portal.ts';
 import type { BodyInput, BodyParams, Side } from './simulation.ts';
@@ -54,6 +54,8 @@ export type BodySnapshot = {
   yaw: number;
   offering: boolean;
   handSide: Side;
+  seat: number | null;
+  cuddling: boolean;
 };
 
 // En qué parte de la aplicación está cada uno. La sala entera pasa a 'experience' cuando Él la lanza.
@@ -99,10 +101,19 @@ export type ClientMessage =
   | { type: 'endExperience' }
   // Solo Él, para probar: pone a los dos junto al portal de los minijuegos.
   | { type: 'devToPortal' }
+  | { type: 'devToBench' }
+  | { type: 'devToGlade' }
+  // Solo para probar: el baile del claro desde cerca del final (los pasos, el beso y la vuelta).
+  | { type: 'devGladeEnd' }
+  // Solo para probar las variantes: el baile del claro con esa variante (desde el principio, o desde cerca del final).
+  | { type: 'devDance'; style: DanceStyle; fromEnd?: boolean }
   | { type: 'input'; seq: number; input: BodyInput }
   | { type: 'ping'; id: number; sentAt: number }
   | { type: 'startDance' }
   | { type: 'stopDance' }
+  | { type: 'propose'; kind: ProposalKind }
+  // Responde a la propuesta del otro; quien propuso también puede retirarla (accept: false).
+  | { type: 'respond'; accept: boolean }
   // Segundo de la canción, medido con el reloj de audio del propio teléfono.
   | { type: 'press'; songTime: number }
   | { type: 'netSim'; sim: NetSim }
@@ -127,7 +138,19 @@ export type DanceStartMessage = {
   // Hora del servidor (ms) en que la canción está en su segundo 0.
   startsAt: number;
   start: Formation;
+  // El baile del claro: la canción de verdad, pasos solos y la línea de tiempo de esa zona (textos, luz, luciérnagas).
+  zoneId?: string;
+  // Hora del servidor (ms) en que empieza el beso, si ya lo aceptaron.
+  kissAt?: number;
+  // Cuál de las variantes del baile (vals si no viene).
+  style?: DanceStyle;
 };
+
+// Uno propone (bailar en el claro, o besarse al final de la canción) y el otro acepta o no.
+export type ProposalKind = 'dance' | 'kiss';
+export type Proposal = { kind: ProposalKind; from: Seat };
+// Cuánto dura el beso, y cuánto antes de que todo vuelva a la normalidad.
+export const KISS_SECONDS = 4.5;
 
 export type PulseMessage = {
   type: 'pulse';
@@ -149,6 +172,9 @@ export type WelcomeMessage = {
   reports: ReportMessage[];
   dance: DanceStartMessage | null;
   successes: number[];
+  proposal: Proposal | null;
+  // Ya bailaron en el claro: desde entonces el jardín queda de noche (para los dos, aunque alguno recargue).
+  night?: boolean;
   // Versión del mundo en el servidor: si no coincide con la descargada, hay que volver a descargarlo.
   worldRevision: number;
   portal: PortalState;
@@ -194,6 +220,10 @@ export type ServerMessage =
   | ReportMessage
   | DanceStartMessage
   | { type: 'danceStop' }
+  | { type: 'proposal'; proposal: Proposal | null }
+  // Terminó el baile del claro: el jardín se queda de noche.
+  | { type: 'night' }
+  | { type: 'kiss'; kissAt: number }
   | PulseMessage;
 
 export const IDLE_INPUT: BodyInput = { move: { x: 0, z: 0 }, offerHand: false };

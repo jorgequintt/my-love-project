@@ -173,6 +173,8 @@ export class EventDirector {
     for (const action of zone.actions) {
       const definition = actionDefinition(action.type);
       if (!definition) continue;
+      // Si se llega tarde (al recargar a mitad de la escena), los textos que ya pasaron no se amontonan.
+      if (action.type === 'text' && startsAt + action.at * 1000 < performance.now() - 2000) continue;
       after(
         action.at,
         () => {

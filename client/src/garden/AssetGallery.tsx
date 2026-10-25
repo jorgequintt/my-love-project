@@ -10,8 +10,19 @@ import { LiveAtmosphere } from '../world/atmosphere';
 import { assetGeometry, BUILDERS } from '../world/builders';
 
 // Galería de desarrollo (?assets): todo el repertorio, con sus tres variantes, para revisarlo de cerca.
+// ?assets=tree-round abre de cerca un solo tipo, con sus variantes de frente.
 const COLUMNS = 4;
 const SPACING = 7.5;
+const FOCUS = new URLSearchParams(location.search).get('assets');
+
+function cellOf(index: number) {
+  return { x: ((index % COLUMNS) - (COLUMNS - 1) / 2) * SPACING, z: -Math.floor(index / COLUMNS) * SPACING };
+}
+
+const focusIndex = ASSET_TYPES.indexOf(FOCUS as (typeof ASSET_TYPES)[number]);
+const focusCell = focusIndex >= 0 ? cellOf(focusIndex) : null;
+const CAMERA: [number, number, number] = focusCell ? [focusCell.x, 4, focusCell.z + 13] : [0, 24, 34];
+const TARGET: [number, number, number] = focusCell ? [focusCell.x, 3.4, focusCell.z] : [0, 1, -20];
 
 export function AssetGallery() {
   const { group, labels } = useMemo(buildGallery, []);
@@ -27,7 +38,7 @@ export function AssetGallery() {
 
   return (
     <>
-      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 42, position: [0, 24, 34] }}>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 42, position: CAMERA }}>
         <SkyAndLights atmosphere={atmosphere} />
         <mesh rotation-x={-Math.PI / 2}>
           <circleGeometry args={[140, 48]} />
@@ -39,7 +50,7 @@ export function AssetGallery() {
             {label}
           </Html>
         ))}
-        <OrbitControls target={[0, 1, -20]} maxPolarAngle={Math.PI / 2 - 0.05} maxDistance={160} />
+        <OrbitControls target={TARGET} maxPolarAngle={Math.PI / 2 - 0.05} maxDistance={160} />
       </Canvas>
       <p style={hint}>Arrastra para girar · rueda para acercar</p>
     </>
@@ -54,10 +65,7 @@ function buildGallery() {
   const labels: { label: string; x: number; z: number }[] = [];
 
   ASSET_TYPES.forEach((type, index) => {
-    const column = index % COLUMNS;
-    const row = Math.floor(index / COLUMNS);
-    const cx = (column - (COLUMNS - 1) / 2) * SPACING;
-    const cz = -row * SPACING;
+    const { x: cx, z: cz } = cellOf(index);
     for (let variant = 0; variant < VARIANTS; variant++) {
       const mesh = new Mesh(assetGeometry(type, variant), BUILDERS[type].thin ? thin : solid);
       mesh.position.set(cx + (variant - 1) * 2, 0, cz);

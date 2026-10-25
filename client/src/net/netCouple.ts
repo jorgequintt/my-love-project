@@ -28,14 +28,19 @@ export function mergeInputs(a: BodyInput, b: BodyInput): BodyInput {
   const z = a.move.z + b.move.z;
   const length = Math.hypot(x, z);
   const scale = length > 1 ? 1 / length : 1;
-  return { move: { x: x * scale, z: z * scale }, offerHand: a.offerHand || b.offerHand };
+  return {
+    move: { x: x * scale, z: z * scale },
+    offerHand: a.offerHand || b.offerHand,
+    seat: a.seat ?? b.seat ?? null,
+    cuddle: a.cuddle === true || b.cuddle === true,
+  };
 }
 
 /**
  * Acerca la simulación local al estado del servidor. El snapshot se proyecta hacia adelante con su velocidad
  * para compensar lo que tardó en llegar. Quién sostiene la mano de quién lo decide siempre el servidor.
  */
-export function reconcile(state: CoupleState, snapshot: SnapshotMessage, own: Seat, serverNow: number) {
+export function reconcile(state: CoupleState, snapshot: SnapshotMessage, own: Seat, serverNow: number, ownRequest: number | null = null) {
   const age = Math.min(Math.max((serverNow - snapshot.serverTime) / 1000, 0), MAX_EXTRAPOLATION_S);
   state.bodies.forEach((body, i) => {
     const server = snapshot.bodies[i];
@@ -54,6 +59,11 @@ export function reconcile(state: CoupleState, snapshot: SnapshotMessage, own: Se
       if (i !== own) body.yaw += shortestAngle(server.yaw - body.yaw) * PARTNER_YAW_CORRECTION;
     }
     if (snapshot.holding) body.handSide = server.handSide;
+    // Dónde está sentado el otro lo dice el servidor. El propio se predice al tocar el botón; solo se corrige
+    // cuando el servidor ya vio el pedido y aun así decidió otra cosa (p. ej. el lugar estaba ocupado).
+    const requested = snapshot.inputs[i].seat ?? null;
+    if (i !== own || (requested === (ownRequest ?? null) && server.seat !== body.seat)) body.seat = server.seat;
+    if (i !== own) body.cuddling = server.cuddling;
   });
   state.holding = snapshot.holding;
 }

@@ -7,6 +7,7 @@ import {
   type MinigameStartMessage,
   NET_PRESETS,
   type NetPreset,
+  type Proposal,
   type PulseMessage,
   type RoomPhase,
   type Seat,
@@ -64,6 +65,10 @@ export class Connection {
   snapshot: SnapshotMessage | null = null;
   snapshotReceivedAt = 0;
   dance: DanceStartMessage | null = null;
+  // Una propuesta pendiente (bailar en el claro, o el beso) y de quién.
+  proposal: Proposal | null = null;
+  // Ya bailaron en el claro: el jardín queda de noche.
+  night = false;
   readonly pulses: PulseMessage[] = [];
   portal: PortalState = CLOSED_PORTAL;
   // El minijuego en curso (null fuera de uno) y las estadísticas de la sala.
@@ -217,6 +222,8 @@ export class Connection {
         for (const report of message.reports) this.storeReport(report.seat, report.report, report.ageMs);
         this.changed();
         this.dance = message.dance;
+        this.proposal = message.proposal ?? null;
+        this.night = message.night ?? false;
         // Al volver a mitad del baile, los pasos ya ganados llegan juntos en la bienvenida.
         this.pulses.length = 0;
         for (const pulse of message.successes) this.pulses.push({ type: 'pulse', pulse, offsets: [null, null], success: true });
@@ -241,6 +248,8 @@ export class Connection {
         break;
       case 'phase':
         this.phase = message.phase;
+        // Cada vez empieza al atardecer (el servidor también lo olvida).
+        this.night = false;
         this.changed();
         break;
       case 'chat':
@@ -261,6 +270,19 @@ export class Connection {
         break;
       case 'danceStop':
         this.dance = null;
+        this.proposal = null;
+        break;
+      case 'proposal':
+        this.proposal = message.proposal;
+        this.changed();
+        break;
+      case 'night':
+        this.night = true;
+        this.changed();
+        break;
+      case 'kiss':
+        if (this.dance) this.dance = { ...this.dance, kissAt: message.kissAt };
+        this.changed();
         break;
       case 'pulse':
         this.pulses.push(message);

@@ -43,6 +43,12 @@ const HIERARCHY = [
   ['RightUpperLeg', 'Hips'],
   ['RightLowerLeg', 'RightUpperLeg'],
   ['RightFoot', 'RightLowerLeg'],
+  // Los dedos (los cuatro juntos, desde los nudillos): para cerrarlos al tomarse de las manos.
+  // Van al final para no cambiar el número de los demás huesos.
+  ['LeftFingers', 'LeftHand'],
+  ['RightFingers', 'RightHand'],
+  // La parte de atrás del pelo largo de ella, colgada de la nuca: para acomodarla cuando echa la cabeza atrás (el beso).
+  ['Hair', 'Head'],
 ];
 
 const SIDES = [
@@ -57,6 +63,9 @@ const CHARACTERS = [
     build: 'el',
     height: 1.78,
     dancerRole: 'lead',
+    // Dónde empieza la mano (en alturas de cuerpo desde el centro) y su tamaño.
+    wrist: 0.445,
+    handSize: 1,
     shoulderHalf: 0.115,
     hipHalf: 0.052,
     // Paleta «Crepúsculo»: piel pálida; él en violeta ciruela, como las siluetas de la ilustración; ella de vino.
@@ -76,6 +85,8 @@ const CHARACTERS = [
     build: 'ella',
     height: 1.63,
     dancerRole: 'follow',
+    wrist: 0.425,
+    handSize: 0.78,
     // Las articulaciones de los hombros quedan donde estaban: el alcance de la mano no cambia.
     // Los hombros se ven más angostos porque el torso y las mangas lo son.
     shoulderHalf: 0.1,
@@ -104,12 +115,15 @@ function jointPositions(c) {
     Chest: P(0, 0.68 * H),
     Neck: P(0, 0.835 * H),
     Head: P(0, 0.87 * H),
+    // En la nuca, de donde cae la parte de atrás de la melena.
+    Hair: P(0, 0.8653 * H, -0.05 * H),
   };
   for (const [side, s] of SIDES) {
     joints[`${side}Shoulder`] = P(s * 0.035 * H, armY);
     joints[`${side}UpperArm`] = P(s * sw, armY);
     joints[`${side}LowerArm`] = P(s * (sw + upper), armY);
     joints[`${side}Hand`] = P(s * (sw + upper + lower), armY);
+    joints[`${side}Fingers`] = P(s * (c.wrist + KNUCKLES * c.handSize) * H, armY);
     joints[`${side}UpperLeg`] = P(s * hw, 0.5 * H);
     joints[`${side}LowerLeg`] = P(s * hw, 0.27 * H);
     joints[`${side}Foot`] = P(s * hw, 0.045 * H);
@@ -196,7 +210,7 @@ function elParts(c) {
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.115, 0.805, 0, 0.066, 0.068], [0.2, 0.805, 0, 0.058, 0.058], [0.292, 0.805, 0, 0.047, 0.047]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.top, LIMB, [[0.285, 0.805, 0, 0.05, 0.05], [0.33, 0.805, 0, 0.053, 0.053], [0.43, 0.805, 0, 0.037, 0.037]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.accent, LIMB, [[0.408, 0.805, 0, 0.043, 0.043], [0.446, 0.805, 0, 0.043, 0.043]], s),
-      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, 0.445, 1),
+      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, c.wrist, c.handSize),
       // Piernas: muslo, pantorrilla y zapato.
       vertical(`${s === 1 ? 'Left' : 'Right'}UpperLeg`, k.legs, LIMB, [[0.052, 0.5, 0, 0.088, 0.095], [0.054, 0.42, 0.004, 0.078, 0.085], [0.052, 0.27, 0, 0.056, 0.062]], s),
       vertical(`${s === 1 ? 'Left' : 'Right'}LowerLeg`, k.legs, LIMB, [[0.052, 0.276, 0.002, 0.056, 0.06], [0.052, 0.2, -0.006, 0.058, 0.066], [0.052, 0.07, 0, 0.04, 0.045]], s),
@@ -237,7 +251,9 @@ function ellaParts(c) {
     // Pelo largo: casquete con flequillo, melena que cae por la espalda y mechones enmarcando la cara.
     vertical('Head', k.hair, LIMB, [[0, 0.9389, -0.0061, 0.0978, 0.1102], [0, 0.9821, -0.0051, 0.0988, 0.1102], [0, 1.009, -0.0102, 0.0728, 0.0867]]),
     vertical('Head', k.hair, LIMB, [[0, 0.9502, 0.0367, 0.0894, 0.0408], [0, 0.9934, 0.0286, 0.079, 0.051]]),
-    vertical('Head', k.hair, CLOTH, [[0, 0.9864, -0.0408, 0.0998, 0.051], [0, 0.8653, -0.05, 0.1165, 0.051], [0, 0.651, -0.0581, 0.1269, 0.0347]]),
+    // La melena: de la coronilla a la nuca va con la cabeza; de la nuca para abajo cuelga de su propio hueso.
+    vertical('Head', k.hair, CLOTH, [[0, 0.9864, -0.0408, 0.0998, 0.051], [0, 0.8653, -0.05, 0.1165, 0.051]]),
+    vertical('Hair', k.hair, CLOTH, [[0, 0.8653, -0.05, 0.1165, 0.051], [0, 0.651, -0.0581, 0.1269, 0.0347]]),
   ];
 
   for (const [, s] of SIDES) {
@@ -248,7 +264,7 @@ function ellaParts(c) {
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.098, 0.803, 0, 0.054, 0.056], [0.145, 0.803, 0, 0.05, 0.051]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.skin, LIMB, [[0.1, 0.805, 0, 0.051, 0.055], [0.19, 0.805, 0, 0.044, 0.044], [0.278, 0.805, 0, 0.036, 0.036]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}LowerArm`, k.skin, LIMB, [[0.272, 0.805, 0, 0.037, 0.037], [0.32, 0.805, 0, 0.039, 0.039], [0.428, 0.805, 0, 0.026, 0.026]], s),
-      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, 0.425, 0.78),
+      ...handParts(arm, `${s === 1 ? 'Left' : 'Right'}Hand`, k.skin, s, c.wrist, c.handSize),
       // Piernas largas y finas, tobillos delgados, zapato de punta con tacón.
       vertical(`${s === 1 ? 'Left' : 'Right'}UpperLeg`, k.legs, LIMB, [[0.055, 0.5, 0, 0.0228, 0.0608], [0.056, 0.42, 0.004, 0.068, 0.075], [0.054, 0.272, 0, 0.045, 0.05]], s),
       vertical(`${s === 1 ? 'Left' : 'Right'}LowerLeg`, k.legs, LIMB, [[0.054, 0.28, 0.002, 0.045, 0.05], [0.054, 0.2, -0.006, 0.046, 0.054], [0.054, 0.075, 0, 0.027, 0.031]], s),
@@ -259,12 +275,28 @@ function ellaParts(c) {
   return parts;
 }
 
-// Palma, dedos juntos y pulgar hacia adelante (en pose T la palma mira hacia abajo). `size` escala la mano.
+// De la muñeca a los nudillos, en alturas de cuerpo (para una mano de tamaño 1).
+const KNUCKLES = 0.05;
+// Los cuatro dedos, del índice (del lado del pulgar) al meñique: [largo, cuánto se corren hacia el pulgar].
+const FINGERS = [
+  [0.038, 1.5],
+  [0.042, 0.5],
+  [0.039, -0.5],
+  [0.031, -1.5],
+];
+
+// Palma, cuatro dedos y pulgar hacia adelante (en pose T la palma mira hacia abajo). `size` escala la mano.
+// Los dedos van separados y en su propio hueso: al tomarse de las manos se cierran entre los del otro.
 function handParts(arm, bone, color, s, wrist, size) {
   const n = (v) => v * size;
+  const fingers = bone.replace('Hand', 'Fingers');
+  const knuckles = wrist + n(KNUCKLES);
+  const pitch = n(0.046) / 4;
   return [
-    arm(bone, color, BOX, [[wrist, 0.805, 0, n(0.042), n(0.02)], [wrist + n(0.05), 0.805, 0.002, n(0.048), n(0.022)]], s),
-    arm(bone, color, BOX, [[wrist + n(0.05), 0.805, 0.002, n(0.046), n(0.018)], [wrist + n(0.09), 0.805, 0, n(0.04), n(0.012)]], s),
+    arm(bone, color, BOX, [[wrist, 0.805, 0, n(0.042), n(0.02)], [knuckles, 0.805, 0.002, n(0.048), n(0.022)]], s),
+    ...FINGERS.map(([length, slot]) =>
+      arm(fingers, color, BOX, [[knuckles - n(0.004), 0.805, 0.002 + slot * pitch, pitch * 0.82, n(0.017)], [knuckles + n(length), 0.805, slot * pitch * 0.9, pitch * 0.7, n(0.012)]], s),
+    ),
     arm(bone, color, BOX, [[wrist + n(0.01), 0.805, n(0.022), n(0.012), n(0.014)], [wrist + n(0.045), 0.805, n(0.038), n(0.01), n(0.011)]], s),
   ];
 }
@@ -283,9 +315,11 @@ const CHIBI_SCALE = {
   RightShoulder: TORSO,
   Neck: [1.3, 0.4, 1.3],
   Head: [2.2, 2.2, 2.2],
+  Hair: [2.2, 2.2, 2.2],
   UpperArm: [0.5, 1.2, 1.2],
   LowerArm: [0.5, 1.2, 1.2],
   Hand: [0.8, 1.3, 1.3],
+  Fingers: [0.8, 1.3, 1.3],
   UpperLeg: [1.1, 0.45, 1.1],
   LowerLeg: [1.1, 0.45, 1.1],
   Foot: [1.2, 1.2, 1.2],
@@ -319,9 +353,11 @@ function chibify(c, joints, parts) {
     return {
       ...p,
       sections: p.sections.map((s) => {
-        const d = s.c.clone().sub(joints[p.bone]);
-        const sy = p.bone === 'Head' && d.y < 0 ? HEAD_BELOW : scale[1];
-        let center = out[p.bone].clone().add(P(d.x * scale[0], d.y * sy, d.z * scale[2]));
+        // El pelo se escala desde la cabeza, como si fuera parte de ella (así el chibi queda igual que antes).
+        const from = p.bone === 'Hair' ? 'Head' : p.bone;
+        const d = s.c.clone().sub(joints[from]);
+        const sy = from === 'Head' && d.y < 0 ? HEAD_BELOW : scale[1];
+        let center = out[from].clone().add(P(d.x * scale[0], d.y * sy, d.z * scale[2]));
         let w = s.w * scale[axisIndex(p.wAxis)];
         const depth = s.d * scale[axisIndex(p.dAxis)];
         if (eyes) {
@@ -495,6 +531,22 @@ function buildCharacter(c) {
   let height = c.height;
   if (c.chibi) ({ joints, parts, height } = chibify(c, joints, parts));
   const sized = { ...c, height };
+  // En los chibis los ojos no van en la malla: los dibuja el juego (Chibi.ts) sobre la cabeza, para poder
+  // cambiarles el estilo y hacerlos parpadear. Aquí solo se anota dónde van, respecto de la articulación de la cabeza.
+  let eyes = null;
+  if (c.chibi) {
+    const left = parts.find((p) => p.color === c.colors.eyes && p.sections[0].c.x > 0);
+    const [a, b] = left.sections;
+    const head = joints.Head;
+    eyes = {
+      x: (a.c.x + b.c.x) / 2 - head.x,
+      y: (a.c.y + b.c.y) / 2 - head.y,
+      z: Math.max(a.c.z + a.d / 2, b.c.z + b.d / 2) - head.z,
+      width: a.w,
+      height: Math.abs(b.c.y - a.c.y),
+    };
+    parts = parts.filter((p) => p.color !== c.colors.eyes);
+  }
   const bones = {};
   for (const [name, parent] of HIERARCHY) {
     const bone = new THREE.Bone();
@@ -540,7 +592,7 @@ function buildCharacter(c) {
 
   const root = new THREE.Group();
   root.name = c.name;
-  root.userData = { heightMeters: height };
+  root.userData = eyes ? { heightMeters: height, eyes } : { heightMeters: height };
   root.add(bones.Hips);
   root.add(mesh);
   root.updateMatrixWorld(true);

@@ -133,42 +133,102 @@ export function blade(random: Random, height: number, width: number, angle: numb
 export const tilt = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle);
 export const around = (random: Random) => random() * Math.PI * 2;
 
+// Tronco del bosque: cónico, con una curva suave a media altura y la base ensanchada en raíces.
+function trunk(random: Random, height: number, base: number, top: number) {
+  const bend = new Vector3(random() - 0.5, 0, random() - 0.5).multiplyScalar(0.12);
+  const lower = height * 0.55;
+  const middle = base + (top - base) * 0.55;
+  const pieces = [
+    place(piece(new CylinderGeometry(middle, base, lower, 6, 2), GARDEN_COLORS.trunk, random, { jitter: 0.03 }), 0, lower / 2, 0),
+    place(
+      piece(new CylinderGeometry(top, middle, height - lower + 0.05, 6, 2), GARDEN_COLORS.trunk, random, { jitter: 0.02 }),
+      bend.x,
+      lower + (height - lower) / 2 - 0.02,
+      bend.z,
+      tilt(new Vector3(bend.z, 0, -bend.x).normalize(), 0.08),
+    ),
+  ];
+  // Raíces: unas cuñas bajitas alrededor del pie.
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + random();
+    pieces.push(
+      place(
+        piece(new ConeGeometry(base * 0.7, base * 2.2, 4), GARDEN_COLORS.trunk, random),
+        Math.cos(angle) * base * 0.9,
+        base * 0.6,
+        Math.sin(angle) * base * 0.9,
+        tilt(new Vector3(-Math.sin(angle), 0, Math.cos(angle)), 1.15),
+      ),
+    );
+  }
+  return { pieces, bend };
+}
+
+// Rama que sale del tronco en (x, y, z) hacia `angle` (en el plano), inclinada `lean` radianes desde la vertical.
+// La base queda pegada al tronco y la punta hacia afuera y arriba.
+function branch(random: Random, x: number, y: number, z: number, angle: number, length: number, lean: number) {
+  const out = new Vector3(Math.cos(angle), 0, Math.sin(angle));
+  // Girar el eje Y alrededor de (sin, 0, −cos) lo lleva hacia `out`.
+  const rotation = tilt(new Vector3(Math.sin(angle), 0, -Math.cos(angle)), lean);
+  const half = length / 2;
+  return place(
+    piece(new CylinderGeometry(0.035, 0.08, length, 5), GARDEN_COLORS.trunk, random),
+    x + out.x * Math.sin(lean) * half,
+    y + Math.cos(lean) * half,
+    z + out.z * Math.sin(lean) * half,
+    rotation,
+  );
+}
+
+// Árbol de bosque, ~6,5 m: tronco alto y una copa de varios racimos, oscuros abajo y más claros arriba.
 export function roundTree(random: Random) {
-  const pieces = [
-    place(piece(new CylinderGeometry(0.12, 0.22, 2.5, 6, 2), GARDEN_COLORS.trunk, random, { jitter: 0.03 }), 0, 1.25, 0),
-    place(piece(new CylinderGeometry(0.04, 0.08, 1.1, 5), GARDEN_COLORS.trunk, random), 0.35, 2.1, 0, tilt(new Vector3(0, 0, 1), -0.8)),
-  ];
-  const blobs = 3 + Math.floor(random() * 2);
+  const height = 4.1 + random() * 0.6;
+  const { pieces, bend } = trunk(random, height, 0.28, 0.11);
+  const first = around(random);
+  for (const [k, rise] of [
+    [0, 0.75],
+    [1, 0.88],
+  ]) {
+    // Dos ramas hacia lados opuestos, que terminan dentro de la copa.
+    pieces.push(branch(random, bend.x, height * rise, bend.z, first + k * Math.PI + (random() - 0.5) * 0.6, 1.2, 0.8));
+  }
+  const blobs = 5 + Math.floor(random() * 2);
   for (let i = 0; i < blobs; i++) {
+    const crown = i === 0;
     const angle = (i / blobs) * Math.PI * 2 + random();
-    const radius = 1.0 + random() * 0.45;
-    const high = i === 0;
-    const color = high ? GARDEN_COLORS.foliageLight : random() < 0.5 ? GARDEN_COLORS.foliage : GARDEN_COLORS.foliageDark;
+    const radius = crown ? 1.4 + random() * 0.3 : 1.05 + random() * 0.5;
+    const spread = crown ? 0 : 0.9 + random() * 0.4;
+    const y = crown ? height + 1.7 : height + 0.2 + random() * 1.1;
+    // Los racimos de abajo, en sombra; los de arriba reciben la luz del cielo.
+    const color = crown || y > height + 0.9 ? GARDEN_COLORS.foliageLight : random() < 0.5 ? GARDEN_COLORS.foliage : GARDEN_COLORS.foliageDark;
     pieces.push(
       place(
-        piece(new IcosahedronGeometry(radius, 0), color, random, { jitter: 0.16, vary: 0.08 }),
-        high ? 0 : Math.cos(angle) * 0.7,
-        high ? 3.9 : 3.0 + random() * 0.4,
-        high ? 0 : Math.sin(angle) * 0.7,
+        piece(new IcosahedronGeometry(radius, 0), color, random, { jitter: 0.18, vary: 0.08 }),
+        bend.x * 2 + Math.cos(angle) * spread,
+        y,
+        bend.z * 2 + Math.sin(angle) * spread,
         tilt(UP, around(random)),
-        new Vector3(1, 0.85, 1),
+        new Vector3(1, 0.8, 1),
       ),
     );
   }
   return bake(pieces);
 }
 
+// Pino alto, ~9 m: tronco desnudo abajo y seis pisos de ramas que se afinan hasta una punta delgada.
 export function pineTree(random: Random) {
-  const pieces = [place(piece(new CylinderGeometry(0.09, 0.17, 1.6, 6), GARDEN_COLORS.trunk, random), 0, 0.8, 0)];
-  const tiers = 4;
+  const height = 2.0 + random() * 0.5;
+  const { pieces } = trunk(random, height + 1.2, 0.2, 0.08);
+  const tiers = 6;
   for (let i = 0; i < tiers; i++) {
-    const radius = 1.55 - i * 0.3;
-    const height = 1.9 - i * 0.18;
+    const t = i / (tiers - 1);
+    const radius = 1.6 - t * 1.15;
+    const tier = 1.8 - t * 0.75;
     pieces.push(
       place(
-        piece(new ConeGeometry(radius, height, 7), i % 2 === 0 ? GARDEN_COLORS.pine : GARDEN_COLORS.pineLight, random, { jitter: 0.1, vary: 0.07 }),
+        piece(new ConeGeometry(radius, tier, 7), i % 2 === 0 ? GARDEN_COLORS.pine : GARDEN_COLORS.pineLight, random, { jitter: 0.12, vary: 0.07 }),
         0,
-        1.5 + i * 1.1 + height / 2,
+        height + i * 1.0 + tier / 2,
         0,
         tilt(UP, around(random)),
       ),
@@ -177,23 +237,23 @@ export function pineTree(random: Random) {
   return bake(pieces);
 }
 
+// Árbol en flor, ~4,5 m: más bajo que el bosque, un acento rosado con la copa llena.
 export function blossomTree(random: Random) {
-  const lean = tilt(new Vector3(0, 0, 1), 0.1);
-  const pieces = [
-    place(piece(new CylinderGeometry(0.1, 0.2, 2.1, 6, 2), GARDEN_COLORS.trunk, random, { jitter: 0.03 }), 0.1, 1.05, 0, lean),
-    place(piece(new CylinderGeometry(0.035, 0.07, 1.2, 5), GARDEN_COLORS.trunk, random), -0.4, 2.2, 0.1, tilt(new Vector3(0, 0, 1), 0.7)),
-    place(piece(new CylinderGeometry(0.035, 0.07, 1.1, 5), GARDEN_COLORS.trunk, random), 0.45, 2.3, -0.1, tilt(new Vector3(1, 0, 1).normalize(), -0.6)),
-  ];
-  const colors = [GARDEN_COLORS.blossom, GARDEN_COLORS.blossomLight, GARDEN_COLORS.blossomDeep];
-  for (let i = 0; i < 6; i++) {
+  const height = 2.6 + random() * 0.4;
+  const { pieces, bend } = trunk(random, height, 0.2, 0.08);
+  const first = around(random);
+  for (const k of [0, 1]) pieces.push(branch(random, bend.x, height * 0.82, bend.z, first + k * Math.PI, 1.1, 0.75));
+  const colors = [GARDEN_COLORS.blossomLight, GARDEN_COLORS.blossom, GARDEN_COLORS.blossomDeep];
+  for (let i = 0; i < 8; i++) {
     const angle = around(random);
-    const spread = i === 0 ? 0 : 0.6 + random() * 0.6;
+    const spread = i === 0 ? 0 : 0.7 + random() * 0.7;
+    const y = height + 0.4 + random() * 0.9 + (i === 0 ? 0.7 : 0);
     pieces.push(
       place(
-        piece(new IcosahedronGeometry(0.55 + random() * 0.35, 0), colors[i % colors.length], random, { jitter: 0.1, vary: 0.07 }),
-        Math.cos(angle) * spread,
-        2.7 + random() * 0.7 + (i === 0 ? 0.4 : 0),
-        Math.sin(angle) * spread,
+        piece(new IcosahedronGeometry(0.6 + random() * 0.4, 0), colors[y > height + 1 ? 0 : 1 + (i % 2)], random, { jitter: 0.1, vary: 0.07 }),
+        bend.x * 2 + Math.cos(angle) * spread,
+        y,
+        bend.z * 2 + Math.sin(angle) * spread,
         tilt(UP, around(random)),
         new Vector3(1, 0.8, 1),
       ),

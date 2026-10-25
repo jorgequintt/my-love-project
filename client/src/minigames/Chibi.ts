@@ -1,4 +1,4 @@
-import { Box3, Euler, Group, Quaternion, Vector3, type Material, type Mesh, type Object3D } from 'three';
+import { Box3, CircleGeometry, Euler, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type Material, type Object3D } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { HUMANOID_BONES, resolveHumanoidBones, type HumanoidBoneName, type HumanoidBones } from '../characters/bones';
 import { solveTwoBoneIK } from '../characters/twoBoneIK';
@@ -13,6 +13,19 @@ const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Z = new Vector3(0, 0, 1);
 
 /**
+ * Ojos de los chibis, dibujados aquí y no en el modelo:
+ * puntos (redondos y oscuros), brillo (con un reflejo, se ven vivos) o felices (arquitos cerrados, sonriendo).
+ */
+export type EyeStyle = 'dots' | 'sparkle' | 'happy';
+export const EYE_STYLES: readonly EyeStyle[] = ['dots', 'sparkle', 'happy'];
+const EYE_PARAM = new URLSearchParams(location.search).get('ojos');
+export const DEFAULT_EYES: EyeStyle = EYE_STYLES.includes(EYE_PARAM as EyeStyle) ? (EYE_PARAM as EyeStyle) : 'sparkle';
+// Dónde van, en unidades del modelo y respecto de la cabeza (los anota el generador de maniquíes).
+type EyeSpec = { x: number; y: number; z: number; width: number; height: number };
+const EYE_COLOR = '#1a1424';
+const BLINK_MS = 130;
+
+/**
  * Un personaje chibi para los minijuegos. Sin animaciones grabadas: cada juego lo posa por código,
  * cada cuadro, partiendo de la pose de reposo del modelo (pose T en los maniquíes).
  */
@@ -25,12 +38,18 @@ export class Chibi {
   private readonly materials: Material[] = [];
   private ghost = 0;
   private golden = false;
+  private eyeSpec: EyeSpec | null = null;
+  private readonly eyes: Group[] = [];
+  private eyeStyle: EyeStyle;
+  private blinkAt = performance.now() + 1500 + Math.random() * 3000;
+  private cheering = false;
   // Largo del muslo y de la pierna (unidades del modelo), para agacharse sin que los pies se hundan.
   private readonly thigh: number;
   private readonly shin: number;
 
-  constructor(source: { scene: Object3D }, scale = 1) {
+  constructor(source: { scene: Object3D }, scale = 1, eyes: EyeStyle = DEFAULT_EYES) {
     const model = cloneSkinned(source.scene);
+    this.eyeStyle = eyes;
     this.root.add(model);
     this.root.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(model);
@@ -50,10 +69,89 @@ export class Chibi {
       mesh.frustumCulled = false;
       this.materials.push(mesh.material as Material);
     });
+    model.traverse((object) => (this.eyeSpec ??= (object.userData.eyes as EyeSpec | undefined) ?? null));
+    this.buildEyes();
+  }
+
+  setEyes(style: EyeStyle) {
+    if (style === this.eyeStyle) return;
+    this.eyeStyle = style;
+    this.buildEyes();
+  }
+
+  private buildEyes() {
+    for (const eye of this.eyes.splice(0)) {
+      eye.removeFromParent();
+      eye.traverse((object) => {
+        const mesh = object as Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry.dispose();
+        const material = mesh.material as Material;
+        material.dispose();
+        this.materials.splice(this.materials.indexOf(material), 1);
+      });
+    }
+    const spec = this.eyeSpec;
+    if (!spec) return;
+    const r = Math.min(spec.width, spec.height) * 0.42;
+    const piece = (geometry: CircleGeometry | RingGeometry, color: string, x = 0, y = 0, z = 0) => {
+      const material = new MeshBasicMaterial({ color });
+      this.materials.push(material);
+      const mesh = new Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      // Se quedan oscuros aunque el resto del cuerpo se vuelva de oro.
+      mesh.userData.keepMaterial = true;
+      mesh.frustumCulled = false;
+      return mesh;
+    };
+    // Cada ojo lleva las dos caras: la de su estilo (abierta) y los arquitos felices, que se muestran al festejar.
+    for (const side of [1, -1]) {
+      const eye = new Group();
+      // Un pelo por delante de la cara, para que no se hundan en ella.
+      eye.position.set(side * spec.x, spec.y, spec.z + 0.004);
+      const open = new Group();
+      open.name = 'open';
+      if (this.eyeStyle !== 'happy') {
+        open.add(piece(new CircleGeometry(r, 20), EYE_COLOR));
+        if (this.eyeStyle === 'sparkle') {
+          // El reflejo grande arriba hacia afuera y uno chiquito abajo: la luz viene del mismo lado en los dos ojos.
+          open.add(piece(new CircleGeometry(r * 0.36, 14), '#ffffff', r * 0.32, r * 0.36, 0.001));
+          open.add(piece(new CircleGeometry(r * 0.16, 10), '#ffffff', -r * 0.3, -r * 0.38, 0.001));
+        }
+      }
+      // Arquito hacia arriba (∩), como ojos cerrados de sonrisa.
+      const happy = piece(new RingGeometry(r * 0.62, r, 20, 1, 0, Math.PI), EYE_COLOR, 0, -r * 0.35);
+      happy.name = 'happy';
+      eye.add(open, happy);
+      this.bones.Head.add(eye);
+      this.eyes.push(eye);
+    }
+    this.showEyes();
+  }
+
+  // Parpadeo cada 2,5–6 s, y los arquitos felices cuando festeja (o si ese es su estilo).
+  private showEyes() {
+    const happy = this.cheering || this.eyeStyle === 'happy';
+    const closed = !happy && performance.now() >= this.blinkAt;
+    for (const eye of this.eyes) {
+      const open = eye.getObjectByName('open')!;
+      open.visible = !happy;
+      open.scale.y = closed ? 0.12 : 1;
+      eye.getObjectByName('happy')!.visible = happy;
+    }
+  }
+
+  private blink() {
+    const now = performance.now();
+    if (now > this.blinkAt + BLINK_MS) this.blinkAt = now + 2500 + Math.random() * 3500;
+    this.showEyes();
   }
 
   // Vuelve todos los huesos al reposo; cada juego arma su pose encima.
   reset() {
+    // Festejar dura lo que dure llamar a `celebrate` cada cuadro; cada cuadro empieza sin festejo.
+    this.cheering = false;
+    this.blink();
     for (const name of HUMANOID_BONES) this.bones[name].quaternion.copy(this.rest.get(name)!);
     this.bones.Hips.position.set(0, this.restHipsY, 0);
   }
@@ -110,6 +208,10 @@ export class Chibi {
    * unidades del mundo) para el saltito; el juego se lo suma a la altura del personaje.
    */
   celebrate(now: number) {
+    if (!this.cheering) {
+      this.cheering = true;
+      this.showEyes();
+    }
     const beat = now / 190;
     const jump = Math.abs(Math.sin(beat));
     const down = -45 - 45 * jump;

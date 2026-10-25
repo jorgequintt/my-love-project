@@ -1,0 +1,164 @@
+{
+  "waltz": {
+    "held": {
+      "out": 0.155,
+      "up": 0.05,
+      "along": 0.005,
+      "toward": 0.02
+    },
+    "back": {
+      "side": 0.08,
+      "forward": -0.035,
+      "up": 0.035
+    },
+    "arm": {
+      "forward": 0.065,
+      "side": -0.015,
+      "up": 0.01
+    },
+    "curl": 68,
+    "elbows": {
+      "elLeft": [
+        -0.1,
+        0,
+        0.5
+      ],
+      "elRight": [
+        -0.33,
+        0,
+        0.15
+      ],
+      "ellaLeft": [
+        -0.2,
+        0.14,
+        0.25
+      ],
+      "ellaRight": [
+        -0.1,
+        0,
+        0.5
+      ]
+    },
+    "hands": {
+      "elLeft": [
+        -84,
+        0,
+        0
+      ],
+      "elRight": [
+        -10,
+        -2,
+        21
+      ],
+      "ellaLeft": [
+        48,
+        4,
+        -32
+      ],
+      "ellaRight": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "spin": {
+    "raise": 0.2,
+    "elbows": {
+      "elLeft": [
+        -0.1,
+        0,
+        0.5
+      ],
+      "ellaRight": [
+        -0.1,
+        0,
+        0.5
+      ]
+    },
+    "hands": {
+      "elLeft": [
+        0,
+        0,
+        0
+      ],
+      "ellaRight": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "hold": {
+    "down": 0.25,
+    "toward": 0.055,
+    "spread": 0,
+    "elbows": {
+      "elLeft": [
+        -0.3,
+        -0.25,
+        0.1
+      ],
+      "elRight": [
+        -0.3,
+        -0.25,
+        0.1
+      ],
+      "ellaLeft": [
+        -0.3,
+        -0.25,
+        0.1
+      ],
+      "ellaRight": [
+        -0.3,
+        -0.25,
+        0.1
+      ]
+    },
+    "hands": {
+      "elLeft": [
+        0,
+        -4,
+        0
+      ],
+      "elRight": [
+        0,
+        0,
+        0
+      ],
+      "ellaLeft": [
+        0,
+        0,
+        0
+      ],
+      "ellaRight": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "kiss": {
+    "gap": 0.19,
+    "side": -0.01,
+    "el": {
+      "spine": 2,
+      "chest": 12,
+      "head": 21.5,
+      "turn": 0,
+      "tilt": 9.5
+    },
+    "ella": {
+      "spine": -2.5,
+      "chest": -1.5,
+      "head": -36.5,
+      "turn": 0,
+      "tilt": 10,
+      "hair": [
+        33.5,
+        0,
+        6.5
+      ]
+    }
+  }
+}

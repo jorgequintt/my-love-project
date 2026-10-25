@@ -12,13 +12,46 @@ const CONTROL_CODES = new Set(KEYMAPS.flatMap((m) => [m.up, m.down, m.left, m.ri
 
 const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
 
+/**
+ * Qué se puede hacer con los bancos ahora mismo, para los botones: la escena lo calcula cada cuadro
+ * para quien maneja este teléfono, y la interfaz se entera solo cuando cambia.
+ */
+export type SeatStatus = { canSit: number | null; seated: boolean; beside: boolean; cuddling: boolean };
+const NO_SEAT: SeatStatus = { canSit: null, seated: false, beside: false, cuddling: false };
+
 export class InputState {
   touchTarget: 0 | 1 = 1;
   touchMove: Vec2 = { x: 0, z: 0 };
   touchHand = false;
   devHands: [boolean, boolean] = [false, false];
+  // Lo que pide quien maneja este teléfono: sentarse en ese lugar (o null, de pie) y acurrucarse.
+  seatRequest: number | null = null;
+  cuddle = false;
+  private seatStatus: SeatStatus = NO_SEAT;
+  private readonly seatListeners = new Set<() => void>();
   private readonly keys = new Set<string>();
   private presses: { player: 0 | 1; timeStamp: number }[] = [];
+
+  getSeatStatus = () => this.seatStatus;
+
+  subscribeSeat = (listener: () => void) => {
+    this.seatListeners.add(listener);
+    return () => {
+      this.seatListeners.delete(listener);
+    };
+  };
+
+  setSeatStatus(next: SeatStatus) {
+    const now = this.seatStatus;
+    if (now.canSit === next.canSit && now.seated === next.seated && now.beside === next.beside && now.cuddling === next.cuddling) return;
+    this.seatStatus = next;
+    for (const listener of this.seatListeners) listener();
+  }
+
+  sit(spot: number | null) {
+    this.seatRequest = spot;
+    if (spot === null) this.cuddle = false;
+  }
 
   press(player: 0 | 1, timeStamp: number) {
     this.presses.push({ player, timeStamp });
@@ -66,6 +99,7 @@ export class InputState {
       move.x += this.touchMove.x;
       move.z += this.touchMove.z;
       offerHand ||= this.touchHand;
+      return { move, offerHand, seat: this.seatRequest, cuddle: this.cuddle };
     }
     return { move, offerHand };
   }

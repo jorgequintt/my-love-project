@@ -19,6 +19,8 @@ const MODEL_SOURCES: ModelUrls = {
   elChibi: '/models/placeholder-el-chibi.glb',
   ellaChibi: '/models/placeholder-ella-chibi.glb',
 };
+// La canción del baile del claro (Fable), re-codificada a 96 kbps: 1,8 MB.
+const SONG_SOURCE = '/audio/fable.m4a';
 // Reparto de la barra: código de la escena, personajes, y el mundo con sus fotos y sonidos (por bytes).
 const CODE_WEIGHT = 0.2;
 const MODELS_WEIGHT = 0.2;
@@ -29,6 +31,7 @@ export class Preloader {
   state: PreloadState = { progress: 0, stage: 'esperando', done: false, error: null };
   module: ExperienceModule | null = null;
   models: ModelUrls | null = null;
+  song: ArrayBuffer | null = null;
   world: WorldDoc | null = null;
   readonly media: MediaCache = { images: {}, audio: {} };
   // Sin token (modo sin servidor) el mundo es el jardín generado.
@@ -76,11 +79,11 @@ export class Preloader {
 
   private async load() {
     let codeDone = this.module ? 1 : 0;
-    const modelBytes = Object.fromEntries(Object.keys(MODEL_SOURCES).map((key) => [key, [0, 0]])) as Record<keyof ModelUrls, [number, number]>;
+    const modelBytes = Object.fromEntries([...Object.keys(MODEL_SOURCES), 'song'].map((key) => [key, [0, 0]])) as Record<keyof ModelUrls | 'song', [number, number]>;
     let worldProgress = this.worldFresh ? 1 : 0;
     const report = (stage: string) => {
       const [loaded, total] = Object.values(modelBytes).reduce(([l, t], [ml, mt]) => [l + ml, t + mt], [0, 0]);
-      const models = this.models ? 1 : total > 0 ? loaded / total : 0;
+      const models = this.models && this.song ? 1 : total > 0 ? loaded / total : 0;
       this.set({ ...this.state, done: false, stage, progress: CODE_WEIGHT * codeDone + MODELS_WEIGHT * models + WORLD_WEIGHT * worldProgress });
     };
 
@@ -89,6 +92,15 @@ export class Preloader {
       this.module = await import('../experience/Experience');
       codeDone = 1;
     }
+    // La canción baja a la par de los personajes.
+    const song = this.song
+      ? null
+      : fetchWithProgress(SONG_SOURCE, (loaded, total) => {
+          modelBytes.song = [loaded, total];
+          report('personajes');
+        }).then(async (blob) => {
+          this.song = await blob.arrayBuffer();
+        });
     if (!this.models) {
       const entries = await Promise.all(
         (Object.keys(MODEL_SOURCES) as (keyof ModelUrls)[]).map(async (key) => {
@@ -101,6 +113,7 @@ export class Preloader {
       );
       this.models = Object.fromEntries(entries) as ModelUrls;
     }
+    await song;
     if (!this.worldFresh) {
       report('jardín');
       const world = this.token ? await fetchWorld(this.token) : worldFromGarden();

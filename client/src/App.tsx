@@ -38,6 +38,15 @@ export function App() {
   const song = useMemo(() => new SongPlayer(PLACEHOLDER_SONG), []);
   const preloader = useMemo(() => new Preloader(), []);
 
+  // La canción del claro, en cuanto termina de bajar.
+  useEffect(
+    () =>
+      preloader.subscribe(() => {
+        if (preloader.song) song.setTrack(preloader.song);
+      }),
+    [preloader, song],
+  );
+
   // Cualquier toque reanuda el audio: la primera vez lo desbloquea, y después lo recupera si iOS lo interrumpió.
   useEffect(() => {
     const unlock = () => song.unlock();

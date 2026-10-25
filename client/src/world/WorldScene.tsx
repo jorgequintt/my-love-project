@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -15,6 +16,7 @@ import {
   MeshLambertMaterial,
   MeshPhongMaterial,
   PlaneGeometry,
+  PointLight,
   Quaternion,
   Sprite,
   SpriteMaterial,
@@ -31,6 +33,8 @@ import { GARDEN_COLORS } from '../garden/assets';
 import { PALETTE } from '../ui/theme';
 import type { LiveAtmosphere } from './atmosphere';
 import { assetGeometry, BUILDERS } from './builders';
+import { FountainWater } from './FountainWater';
+import { Horizon } from './Horizon';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -70,6 +74,9 @@ export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: Liv
     <>
       <SkyAndLights atmosphere={atmosphere} />
       <Ground />
+      <Horizon doc={doc} atmosphere={atmosphere} />
+      {doc.objects['grand-fountain'] && <FountainWater items={doc.objects['grand-fountain']} atmosphere={atmosphere} />}
+      <BenchLights doc={doc} atmosphere={atmosphere} />
       {doc.paths.map((path) => (
         <PathMesh key={path.id} path={path} />
       ))}
@@ -80,6 +87,38 @@ export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: Liv
         const items = doc.objects[type];
         return items && items.length > 0 ? <AssetLayer key={type} type={type} items={items} /> : null;
       })}
+    </>
+  );
+}
+
+// Los faroles de papel junto a un banco alumbran de verdad, con luz de vela: sentados ahí no quedan a oscuras.
+// Más fuertes de noche. Siempre encendidas (prender o apagar una luz hace que el teléfono recompile los materiales).
+const BENCH_LANTERN_REACH = 2.4;
+function BenchLights({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmosphere }) {
+  const lanterns = useMemo(() => {
+    const benches = doc.objects.bench ?? [];
+    return (doc.objects['paper-lantern'] ?? []).filter((lantern) => benches.some((bench) => Math.hypot(bench.x - lantern.x, bench.z - lantern.z) < BENCH_LANTERN_REACH));
+  }, [doc]);
+  const lights = useRef<(PointLight | null)[]>([]);
+  useFrame(() => {
+    const intensity = 1.2 + 3.3 * atmosphere.nightAmount;
+    for (const light of lights.current) if (light) light.intensity = intensity;
+  });
+  return (
+    <>
+      {lanterns.map((lantern, i) => (
+        <pointLight
+          key={lantern.id}
+          ref={(light) => {
+            lights.current[i] = light;
+          }}
+          color={PALETTE.candle}
+          intensity={1.2}
+          distance={6}
+          decay={1.5}
+          position={[lantern.x, 1.3 * lantern.s, lantern.z]}
+        />
+      ))}
     </>
   );
 }
@@ -205,9 +244,10 @@ function irregularDisc(pond: Pond, radius: number, y: number, random: Random) {
 }
 
 // Prado facetado: triángulos de verdes apagados, con manchas amplias para que no se vea uniforme.
+// Llega hasta el pie de las montañas del horizonte (Horizon), que la niebla ya funde con el cielo.
 function groundGeometry(random: Random) {
-  const size = (GARDEN_RADIUS + 70) * 2;
-  const geometry = new PlaneGeometry(size, size, 44, 44).rotateX(-Math.PI / 2).toNonIndexed();
+  const size = (GARDEN_RADIUS + 210) * 2;
+  const geometry = new PlaneGeometry(size, size, 96, 96).rotateX(-Math.PI / 2).toNonIndexed();
   geometry.deleteAttribute('uv');
   geometry.deleteAttribute('normal');
   const position = geometry.getAttribute('position');

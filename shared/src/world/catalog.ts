@@ -11,6 +11,9 @@ export type CatalogEntry = {
   scale: [number, number];
   // Separación típica al pintar con el pincel, en metros.
   spacing: number;
+  // Si lo sólido es solo un anillo de postes (se puede entrar): cuántos, a qué radio y de qué grosor (por escala).
+  // Reemplaza a `collide`.
+  ring?: { count: number; radius: number; post: number };
 };
 
 export const VARIANTS = 3;
@@ -43,6 +46,7 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
   hedge: { label: 'Seto (2 m)', category: 'Arbustos y setos', collide: 1.05, scale: [0.8, 1.2], spacing: 2 },
   'hedge-arch': { label: 'Arco de seto', category: 'Arbustos y setos', collide: 1.4, scale: [0.9, 1.2], spacing: 3 },
   fountain: { label: 'Fuente', category: 'Estructuras', collide: 1.8, scale: [0.8, 1.2], spacing: 5 },
+  'grand-fountain': { label: 'Fuente grande (con agua viva)', category: 'Estructuras', collide: 2.85, scale: [1, 1], spacing: 9 },
   gazebo: { label: 'Kiosco', category: 'Estructuras', collide: 2.7, scale: [0.9, 1.2], spacing: 8 },
   pergola: { label: 'Pérgola con enredadera', category: 'Estructuras', collide: 1.25, scale: [0.9, 1.3], spacing: 3.5 },
   'picnic-table': { label: 'Mesa de picnic', category: 'Estructuras', collide: 1, scale: [0.9, 1.1], spacing: 3 },
@@ -54,6 +58,8 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
   pedestal: { label: 'Pedestal', category: 'Estructuras', collide: 0.5, scale: [0.8, 1.3], spacing: 3 },
   birdbath: { label: 'Pila de pájaros', category: 'Estructuras', collide: 0.45, scale: [0.9, 1.2], spacing: 2.5 },
   'picnic-blanket': { label: 'Manta de picnic', category: 'Luces y detalles', collide: null, scale: [0.9, 1.2], spacing: 3 },
+  glorieta: { label: 'Glorieta (se baila debajo)', category: 'Estructuras', collide: null, ring: { count: 8, radius: 3, post: 0.12 }, scale: [1, 1], spacing: 9 },
+  'hook-lantern': { label: 'Farol de gancho (alto)', category: 'Luces y detalles', collide: 0.12, scale: [0.95, 1.1], spacing: 2.5 },
   'paper-lantern': { label: 'Farol de papel', category: 'Luces y detalles', collide: 0.1, scale: [0.8, 1.3], spacing: 2 },
   'string-lights': { label: 'Guirnalda de luces', category: 'Luces y detalles', collide: null, scale: [0.9, 1.3], spacing: 4 },
   candles: { label: 'Velas', category: 'Luces y detalles', collide: null, scale: [0.8, 1.4], spacing: 0.6 },

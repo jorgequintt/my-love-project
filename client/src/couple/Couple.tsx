@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
-import { Vector3 } from 'three';
+import { PointLight, Vector3 } from 'three';
 import { CharacterRig } from '../characters/CharacterRig';
 import {
   autoPress,
   createDance,
   dancePhase,
   expirePulses,
-  formationAt,
+  DEFAULT_STYLE,
+  figureAt,
+  finalFormation,
+  HOLD_GAP,
+  HOLD_SECONDS,
   partnerPoses,
+  holdStartTime,
   pulseDuration,
   pulseTime,
   registerPress,
   totalPulses,
   type DanceConfig,
   type DanceState,
+  type DanceStyle,
   type Formation,
 } from '@shared/dance.ts';
 import type { InputState } from './input';
@@ -24,14 +30,19 @@ import {
   shortestAngle,
   stepCouple,
   type BodyInput,
+  type BodyState,
   type CoupleState,
 } from '@shared/simulation.ts';
 import type { SongPlayer } from './SongPlayer';
 import type { WorldDoc } from '@shared/world/types.ts';
 import { spawnOf, worldCollision } from '@shared/world/world.ts';
-import { IDLE_INPUT } from '@shared/protocol.ts';
+import { nearestFreeSpot, neighborSpot, type BenchSpot } from '@shared/benches.ts';
+import { IDLE_INPUT, KISS_SECONDS } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
+import { danceBody, updateDanceArmGoals } from './danceArms';
+import { orbitEndAngle } from '@shared/orbit.ts';
+import { dancePose } from './dancePose';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 
 const WALK_SPEED = 1.25;
@@ -43,32 +54,48 @@ const DANCE_POSE_RATE = 8;
 const GHOST_RATE = 4;
 const WORLD_GRAY = 0.75;
 const MAX_STEP = 1 / 20;
-// Cuánto se queda a la vista una burbuja de chat sobre la cabeza de un personaje.
-const BUBBLE_MS = 6000;
+// Al terminar el baile del claro, cuánto tardan la cámara, los cuerpos y los brazos en volver a lo de siempre.
+const SETTLE_MS = 5000;
+// El beso (ms): empieza a acercarse un poco antes de la hora del beso y tarda esto en llegar; al final, esto en separarse.
+const KISS_APPROACH_LEAD = 300;
+const KISS_APPROACH = 1800;
+const KISS_RELEASE = 1500;
+// Cuánto se queda a la vista una burbuja de chat sobre la cabeza (aparece, se lee y se desvanece sola).
+const BUBBLE_MS = 9000;
+// Cuántas se apilan por persona; la más nueva queda pegada a la cabeza y las viejas suben y se achican.
+const BUBBLE_STACK = 4;
 // Sobre la cabeza; se suma a la altura del modelo, que es la del personaje que la lleva.
-const BUBBLE_HEIGHT = 0.3;
+const BUBBLE_HEIGHT = 0.12;
 
 type Rigs = readonly [CharacterRig, CharacterRig];
-type Bubble = { id: number; text: string } | null;
+type Bubble = { id: number; text: string };
 
 type DanceSession = {
   dance: DanceState;
+  // Cuál baile del servidor es (por su hora de inicio): si empieza otro enseguida, se vuelve a empezar.
+  serverStartsAt: number | null;
+  style: DanceStyle;
   start: Formation;
+  // Dónde quedan al terminar los pasos (para que la cámara termine de perfil).
+  end: Formation;
   finishedNotified: boolean;
 };
+// Dónde se dibuja a cada uno: igual a la simulación, salvo al volver del claro, que se acomodan despacio.
+type Display = { x: number; z: number; yaw: number };
 
 const shoulderA = new Vector3();
+const seatForward = new Vector3();
+const seatLeft = new Vector3();
+const lap = new Vector3();
 const shoulderB = new Vector3();
 const hold = new Vector3();
 const target = new Vector3();
 const toward = new Vector3();
-const elForward = new Vector3();
-const elLeft = new Vector3();
-const ellaForward = new Vector3();
-const ellaLeft = new Vector3();
 const focus = new Vector3();
 const cameraGoal = new Vector3();
 const cameraLook = new Vector3(0, CAMERA_LOOK_HEIGHT, 0);
+// Dónde estaba la cámara cuando terminó el baile del claro: desde ahí vuelve, acelerando y frenando suave.
+const settleFrom = { position: new Vector3(), look: new Vector3() };
 
 type Props = {
   input: InputState;
@@ -85,9 +112,14 @@ type Props = {
   onDanceFinished?: () => void;
   showSkeleton: boolean;
   beatRingRef: RefObject<HTMLDivElement | null>;
+  // El baile del claro, en el reloj de este teléfono (performance.now()): cuándo empezó la canción y cuándo el beso.
+  scene?: { startsAt: number; kissAt: number | null } | null;
 };
 
-export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, beatRingRef, world: doc, onFrame }: Props) {
+export function Couple({ input, song, danceConfig, danceActive, models, net, onDanceFinished, showSkeleton, beatRingRef, world: doc, onFrame, scene: glade }: Props) {
+  const spot = useRef<PointLight>(null);
+  const sceneRef = useRef(glade);
+  sceneRef.current = glade;
   const el = useGLTF(models.el);
   const ella = useGLTF(models.ella);
   const rigs = useMemo<Rigs>(() => [new CharacterRig(el), new CharacterRig(ella)], [el, ella]);
@@ -99,25 +131,39 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const world = useMemo(() => worldCollision(doc), [doc]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
+  const display = useRef<[Display, Display]>([
+    { x: 0, z: 0, yaw: 0 },
+    { x: 0, z: 0, yaw: 0 },
+  ]);
+  // Hasta cuándo dura el regreso lento (performance.now()).
+  const settleUntil = useRef(0);
   // Un snapshot de una visita anterior a la experiencia no dice nada de dónde están ahora: se ignora.
   const initialSnapshotAt = useRef(net?.snapshotReceivedAt ?? 0);
   const appliedSnapshotAt = useRef(initialSnapshotAt.current);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
-  const [bubbles, setBubbles] = useState<[Bubble, Bubble]>([null, null]);
+  const [bubbles, setBubbles] = useState<[Bubble[], Bubble[]]>([[], []]);
 
   useEffect(() => {
     if (!net) return;
-    return net.onMessage((message) => {
+    const timers = new Set<number>();
+    const update = (seat: 0 | 1, change: (stack: Bubble[]) => Bubble[]) =>
+      setBubbles((current) => (seat === 0 ? [change(current[0]), current[1]] : [current[0], change(current[1])]));
+    const unsubscribe = net.onMessage((message) => {
       if (message.type !== 'chat') return;
       const { id, seat, text } = message.message;
-      setBubbles((current) => (seat === 0 ? [{ id, text }, current[1]] : [current[0], { id, text }]));
-      window.setTimeout(
-        () => setBubbles((current) => (current[seat]?.id === id ? (seat === 0 ? [null, current[1]] : [current[0], null]) : current)),
-        BUBBLE_MS,
-      );
+      update(seat, (stack) => [...stack, { id, text }].slice(-BUBBLE_STACK));
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
+        update(seat, (stack) => stack.filter((bubble) => bubble.id !== id));
+      }, BUBBLE_MS);
+      timers.add(timer);
     });
+    return () => {
+      unsubscribe();
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
   }, [net]);
 
   useEffect(() => {
@@ -136,6 +182,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   }, [camera, state]);
 
   useFrame((_, rawDt) => {
+    if (import.meta.env.DEV) (window as unknown as { __couple: unknown }).__couple = { state, rigs, input, camera };
     const dt = Math.min(rawDt, MAX_STEP);
     const presses = input.drainPresses();
     // En red, cada teléfono controla solo su puesto; sin servidor, este cliente controla a los dos.
@@ -144,16 +191,37 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     const partnerStale = net !== null && isPartnerStale(net);
 
     const dancing = danceActive && song.playing;
-    if (dancing && !session.current) session.current = beginDance(state, danceConfig, net?.dance?.start);
+    if (dancing && session.current && net?.dance && session.current.serverStartsAt !== net.dance.startsAt) session.current = null;
+    if (dancing && !session.current) {
+      session.current = { ...beginDance(state, danceConfig, net?.dance?.start, net?.dance?.style), serverStartsAt: net?.dance?.startsAt ?? null };
+      // El baile los levanta del banco.
+      input.sit(null);
+      state.bodies.forEach((body) => {
+        body.seat = null;
+        body.cuddling = false;
+      });
+      rigs.forEach((rig) => {
+        rig.setSitting(false);
+        rig.setLean(0);
+      });
+    }
     if (!dancing && session.current) {
+      if (session.current.dance.config.automatic) {
+        settleUntil.current = performance.now() + SETTLE_MS;
+        settleFrom.position.copy(camera.position);
+        settleFrom.look.copy(cameraLook);
+      }
       session.current = null;
       state.holding = false;
     }
+    const settle = Math.max(0, (settleUntil.current - performance.now()) / SETTLE_MS);
+    rigs.forEach((rig) => (rig.blendScale = 1 - 0.85 * settle));
 
     const current = session.current;
     if (current) {
       const now = song.songTimeAt(performance.now());
-      for (const press of presses) {
+      // En el baile del claro los pasos salen solos: no hay nada que tocar.
+      for (const press of current.dance.config.automatic ? [] : presses) {
         const player = own ?? press.player;
         const songTime = song.songTimeAt(press.timeStamp);
         if (!registerPress(current.dance, player, songTime)) continue;
@@ -171,7 +239,30 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       expirePulses(current.dance, now);
 
       const phase = dancePhase(current.dance, now);
-      const poses = partnerPoses(formationAt(current.start, phase.progress));
+      const config = current.dance.config;
+      // En el claro, al terminar los pasos se sueltan del vals despacio y quedan de frente, tomados de las dos manos.
+      const rest = config.automatic ? ease(Math.min(Math.max((now - holdStartTime(config)) / HOLD_SECONDS, 0), 1)) : 0;
+      // El beso: desde que empieza hasta que pasan sus segundos. Se acercan un poco antes y se separan al final.
+      const kissAt = sceneRef.current?.kissAt ?? null;
+      const clock = performance.now();
+      // Acercarse y besarse son un solo movimiento: se van acercando mientras inclinan las caras, y al final se
+      // separan mientras se enderezan.
+      const near =
+        kissAt === null
+          ? 0
+          : ease(Math.min(Math.max((clock - kissAt + KISS_APPROACH_LEAD) / KISS_APPROACH, 0), 1)) *
+            (1 - ease(Math.min(Math.max((clock - kissAt - KISS_SECONDS * 1000) / KISS_RELEASE, 0), 1)));
+      const figure = figureAt(current.style, current.start, phase);
+      const gap = figure.gap + (HOLD_GAP - figure.gap) * rest + (dancePose.kiss.gap - HOLD_GAP) * near;
+      const poses = partnerPoses(figure.formation, gap);
+      // Para el beso él se queda donde está y ella se acerca a él (como si él la atrajera hacia sí).
+      pullToHim(poses, figure.formation.heading, (HOLD_GAP - dancePose.kiss.gap) * near);
+      // Para que los labios coincidan, ella se corre un poco hacia la izquierda de él al acercarse.
+      const shift = dancePose.kiss.side * near;
+      poses[1].pos.x += Math.cos(figure.formation.heading) * shift;
+      poses[1].pos.z -= Math.sin(figure.formation.heading) * shift;
+      // En los giros, ella da la vuelta sobre sí misma.
+      poses[1].yaw += figure.spin;
       const blend = 1 - Math.exp(-DANCE_POSE_RATE * dt);
       state.bodies.forEach((body, i) => {
         body.pos.x += (poses[i].pos.x - body.pos.x) * blend;
@@ -180,18 +271,24 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         body.vel.x = body.vel.z = body.speed = 0;
       });
       rigs.forEach((rig, i) => {
-        placeRig(rig, state, i);
+        placeRig(rig, showAt(display.current[i], state.bodies[i], 1));
         // Si se pierde la conexión, el paso se detiene: la canción sigue, pero no hay con quién darlo.
         const stepping = phase.stepping && !phase.finished && !partnerStale;
-        rig.animate({ mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping, stepIndex: phase.stepIndex }, dt);
+        rig.animate({ mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping, stepIndex: phase.stepIndex, rest, body: danceBody(figure, i) }, dt);
       });
-      updateDanceArmGoals(rigs);
+      updateDanceArmGoals(rigs, rest, figure);
+      rigs[0].setKiss(near, dancePose.kiss.el);
+      rigs[1].setKiss(near, dancePose.kiss.ella);
 
       if (phase.finished && !current.finishedNotified) {
         current.finishedNotified = true;
         onDanceFinished?.();
       }
-      updateBeatRing(beatRingRef, current.dance.config, now);
+      if (current.dance.config.automatic) {
+        if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
+      } else {
+        updateBeatRing(beatRingRef, current.dance.config, now);
+      }
     } else {
       let inputs: [BodyInput, BodyInput] = [input.read(0), input.read(1)];
       if (net && own !== null && partner !== null) {
@@ -203,13 +300,29 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       stepCouple(state, params, inputs, dt, world);
       if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current) {
         appliedSnapshotAt.current = net.snapshotReceivedAt;
-        reconcile(state, net.snapshot, own, net.serverNow());
+        reconcile(state, net.snapshot, own, net.serverNow(), input.seatRequest);
+        // El servidor vio el pedido y no lo sentó (el lugar se ocupó, o quedó lejos): se olvida el pedido.
+        const server = net.snapshot.bodies[own];
+        if (input.seatRequest !== null && (net.snapshot.inputs[own].seat ?? null) === input.seatRequest && server.seat !== input.seatRequest) {
+          input.sit(null);
+        }
       }
+      // Sin servidor, un pedido que la simulación no aceptó se olvida enseguida.
+      const mine = own ?? input.touchTarget;
+      if (!net && input.seatRequest !== null && state.bodies[mine].seat === null) input.sit(null);
+      // Al volver del claro, se acomodan despacio a donde la simulación los puso.
+      const follow = settle > 0 ? 1 - Math.exp(-2 * (1 - settle) * dt - 0.4 * dt) : 1;
       rigs.forEach((rig, i) => {
-        placeRig(rig, state, i);
-        rig.animate({ mode: 'walk', speed: state.bodies[i].speed }, dt);
+        const body = state.bodies[i];
+        placeRig(rig, showAt(display.current[i], body, follow));
+        rig.setSitting(body.seat !== null);
+        // Ella se recuesta en el hombro de él: hacia el lado donde él está.
+        rig.setLean(i === 1 && body.cuddling ? sideToward(body, state.bodies[0]) : 0);
+        rig.animate({ mode: 'walk', speed: body.speed }, dt);
       });
       updateWalkArmGoals(rigs, state);
+      updateSeatArmGoals(rigs, state);
+      publishSeatStatus(input, state, mine, world.seats ?? []);
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
@@ -229,28 +342,98 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     const [a, b] = state.bodies;
     focus.set((a.pos.x + b.pos.x) / 2, 0, (a.pos.z + b.pos.z) / 2);
     const follow = 1 - Math.exp(-CAMERA_FOLLOW_RATE * dt);
-    camera.position.lerp(cameraGoal.copy(focus).add(CAMERA_OFFSET), follow);
-    cameraLook.lerp(focus.setY(CAMERA_LOOK_HEIGHT), follow);
+    // El baile del claro: una luz cálida sobre ellos, y la cámara que los rodea y se acerca muy despacio
+    // a lo largo de la canción; para el beso, de perfil y cerca.
+    const light = spot.current;
+    const shot = sceneRef.current && session.current ? sceneShot(session.current, sceneRef.current, performance.now()) : null;
+    if (light) {
+      // Siempre encendida (en 0 fuera del baile): prender o apagar una luz hace que el teléfono recompile los materiales.
+      light.intensity += ((shot ? 7 : 0) - light.intensity) * (1 - Math.exp(-0.5 * dt));
+      light.position.set(focus.x, 3, focus.z);
+    }
+    // Solo en desarrollo: `window.__freeCam = [x, y, z]` deja la cámara ahí (relativa a la pareja) mirándolos, para
+    // revisar poses; con seis números, [x, y, z, mirarX, mirarY, mirarZ] en coordenadas del mundo, para revisar el jardín.
+    const freeCam = import.meta.env.DEV ? (window as unknown as { __freeCam?: number[] }).__freeCam : undefined;
+    if (freeCam?.length === 6) {
+      camera.position.set(freeCam[0], freeCam[1], freeCam[2]);
+      camera.lookAt(freeCam[3], freeCam[4], freeCam[5]);
+      return;
+    }
+    if (freeCam) {
+      camera.position.set(focus.x + freeCam[0], freeCam[1], focus.z + freeCam[2]);
+      camera.lookAt(focus.x, 0.8, focus.z);
+      return;
+    }
+    if (shot) {
+      const glide = 1 - Math.exp(-0.8 * dt);
+      camera.position.lerp(cameraGoal.copy(shot.position), glide);
+      cameraLook.lerp(shot.look, glide);
+      camera.lookAt(cameraLook);
+      return;
+    }
+    cameraGoal.copy(focus).add(CAMERA_OFFSET);
+    focus.setY(CAMERA_LOOK_HEIGHT);
+    if (settle > 0) {
+      // Al volver del claro, la cámara regresa a su lugar de siempre sin apuro.
+      const u = ease(1 - settle);
+      camera.position.lerpVectors(settleFrom.position, cameraGoal, u);
+      cameraLook.lerpVectors(settleFrom.look, focus, u);
+    } else {
+      camera.position.lerp(cameraGoal, follow);
+      cameraLook.lerp(focus, follow);
+    }
     camera.lookAt(cameraLook);
   });
 
   return (
     <>
-      <primitive object={rigs[0].root}>{bubbles[0] && <ChatBubble text={bubbles[0].text} height={rigs[0].height + BUBBLE_HEIGHT} />}</primitive>
-      <primitive object={rigs[1].root}>{bubbles[1] && <ChatBubble text={bubbles[1].text} height={rigs[1].height + BUBBLE_HEIGHT} />}</primitive>
+      <pointLight ref={spot} color="#ffd9bd" intensity={0} distance={9} decay={1.4} />
+      <primitive object={rigs[0].root}>{bubbles[0].length > 0 && <ChatBubbles stack={bubbles[0]} height={rigs[0].height + BUBBLE_HEIGHT} />}</primitive>
+      <primitive object={rigs[1].root}>{bubbles[1].length > 0 && <ChatBubbles stack={bubbles[1]} height={rigs[1].height + BUBBLE_HEIGHT} />}</primitive>
     </>
   );
 }
 
-function ChatBubble({ text, height }: { text: string; height: number }) {
+// Cada burbuja entra, se queda y se desvanece por su cuenta, sin depender de que React la quite a tiempo.
+const BUBBLE_KEYFRAMES = `@keyframes mlp-bubble {
+  0% { opacity: 0; transform: translateY(8px) scale(0.85); }
+  5% { opacity: 1; transform: translateY(0) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}`;
+
+function ChatBubbles({ stack, height }: { stack: Bubble[]; height: number }) {
   return (
-    <Html center position={[0, height, 0]} style={bubbleStyle} zIndexRange={[2, 0]}>
-      {text}
+    <Html position={[0, height, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+      <style>{BUBBLE_KEYFRAMES}</style>
+      {/* El punto de anclaje es la base de la pila: crece hacia arriba desde la cabeza. */}
+      <div style={bubbleStackStyle}>
+        {stack.map((bubble, index) => {
+          const age = stack.length - 1 - index;
+          return (
+            <div key={bubble.id} style={{ transform: `scale(${1 - age * 0.08})`, opacity: 1 - age * 0.17, transformOrigin: 'bottom center' }}>
+              <div style={bubbleStyle}>{bubble.text}</div>
+            </div>
+          );
+        })}
+      </div>
     </Html>
   );
 }
 
+const bubbleStackStyle: CSSProperties = {
+  position: 'absolute',
+  bottom: 0,
+  left: 0,
+  transform: 'translateX(-50%)',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 4,
+};
+
 const bubbleStyle: CSSProperties = {
+  animation: `mlp-bubble ${BUBBLE_MS}ms ease-out forwards`,
   width: 'max-content',
   maxWidth: 180,
   padding: '6px 10px',
@@ -266,25 +449,63 @@ const bubbleStyle: CSSProperties = {
   pointerEvents: 'none',
 };
 
-function placeRig(rig: CharacterRig, state: CoupleState, index: number) {
-  const body = state.bodies[index];
-  rig.root.position.set(body.pos.x, 0, body.pos.z);
-  rig.root.rotation.y = body.yaw;
+const shotPosition = new Vector3();
+const shotLook = new Vector3();
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Dónde va la cámara en el baile del claro. Empieza detrás y arriba, los rodea y se acerca muy despacio a lo largo
+ * de los pasos, y termina de perfil, cerca y a la altura de las caras, justo cuando quedan de frente tomados de
+ * las manos: desde ahí se ve el beso, sin cortes.
+ */
+function sceneShot(session: DanceSession, scene: { startsAt: number; kissAt: number | null }, now: number) {
+  const config = session.dance.config;
+  const t = Math.max(0, (now - scene.startsAt) / 1000);
+  const p = ease(Math.min(t / (holdStartTime(config) + HOLD_SECONDS), 1));
+  const angle = orbitEndAngle(session.end.heading) * p;
+  const kiss = scene.kissAt === null ? 0 : ease(Math.min(Math.max((now - scene.kissAt + 1000) / 2500, 0), 1));
+  const radius = 6.5 + (2.7 - 6.5) * p - 0.4 * kiss;
+  const x = session.start.center.x + (session.end.center.x - session.start.center.x) * p;
+  const z = session.start.center.z + (session.end.center.z - session.start.center.z) * p;
+  shotPosition.set(x + Math.sin(angle) * radius, 2.0 + (1.5 - 2.0) * p, z + Math.cos(angle) * radius);
+  shotLook.set(x, 2.0 + (1.4 - 2.0) * p, z);
+  return { position: shotPosition, look: shotLook };
+}
+
+// Lo que se acercan para el beso lo pone ella entera: los dos se corren hacia él la mitad de ese trecho, y así él
+// queda quieto. `heading` es hacia donde mira él (hacia ella).
+export function pullToHim(poses: { pos: { x: number; z: number } }[], heading: number, closing: number) {
+  const dx = Math.sin(heading) * (closing / 2);
+  const dz = Math.cos(heading) * (closing / 2);
+  for (const pose of poses) {
+    pose.pos.x -= dx;
+    pose.pos.z -= dz;
+  }
+}
+
+// Lleva lo que se dibuja hacia el cuerpo simulado (`follow` 1 = de una vez).
+function showAt(shown: Display, body: BodyState, follow: number) {
+  shown.x += (body.pos.x - shown.x) * follow;
+  shown.z += (body.pos.z - shown.z) * follow;
+  shown.yaw += shortestAngle(body.yaw - shown.yaw) * follow;
+  return shown;
+}
+
+function placeRig(rig: CharacterRig, shown: Display) {
+  rig.root.position.set(shown.x, 0, shown.z);
+  rig.root.rotation.y = shown.yaw;
 }
 
 // The couple dances from where they stand, with him facing her. En red, la formación inicial la fija el servidor.
-function beginDance(state: CoupleState, config: DanceConfig, serverStart?: Formation): DanceSession {
+function beginDance(state: CoupleState, config: DanceConfig, serverStart?: Formation, style: DanceStyle = DEFAULT_STYLE): DanceSession {
   const [a, b] = state.bodies;
   const dx = b.pos.x - a.pos.x;
   const dz = b.pos.z - a.pos.z;
-  return {
-    dance: createDance(config),
-    start: serverStart ?? {
-      center: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
-      heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
-    },
-    finishedNotified: false,
+  const start = serverStart ?? {
+    center: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
+    heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
   };
+  return { dance: createDance(config), serverStartsAt: null, style, start, end: finalFormation(start, config, style), finishedNotified: false };
 }
 
 function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
@@ -332,44 +553,58 @@ function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   });
 }
 
+// +1 si `other` queda a la izquierda de `body` (según hacia dónde mira), −1 si a la derecha.
+function sideToward(body: BodyState, other: BodyState) {
+  const leftX = Math.cos(body.yaw);
+  const leftZ = -Math.sin(body.yaw);
+  return (other.pos.x - body.pos.x) * leftX + (other.pos.z - body.pos.z) * leftZ >= 0 ? 1 : -1;
+}
+
 /**
- * Abrazo de vals. Él lleva la mano derecha a la espalda de ella, bajo el omóplato, y ella apoya la
- * izquierda en el brazo de él; las otras dos se toman y se sostienen afuera, a la altura del hombro
- * de él. Eso es el «marco» del vals, y lo que lo distingue del slow dance —donde las cuatro manos se
- * quedaban sobre el cuerpo del otro— es que los codos van abiertos, no colgando.
+ * Sentados: las manos que no estén tomadas descansan sobre los muslos. Si él la abraza, su brazo del lado
+ * de ella pasa por detrás y se apoya en el hombro de ella que queda del otro lado.
  */
-function updateDanceArmGoals([el, ella]: Rigs) {
-  el.basis(elForward, elLeft);
-  ella.basis(ellaForward, ellaLeft);
+function updateSeatArmGoals(rigs: Rigs, state: CoupleState) {
+  const [el, ella] = state.bodies;
+  rigs.forEach((rig, i) => {
+    const body = state.bodies[i];
+    if (body.seat === null || !rig.sitting) return;
+    rig.basis(seatForward, seatLeft);
+    rig.boneWorld('Hips', lap);
+    for (const side of ['Left', 'Right'] as const) {
+      if (state.holding && side === body.handSide) continue;
+      target
+        .copy(lap)
+        .addScaledVector(seatForward, 0.2 * rig.height)
+        .addScaledVector(seatLeft, (side === 'Left' ? 1 : -1) * 0.07 * rig.height);
+      target.y += 0.06 * rig.height;
+      rig.setArmGoal(side, target, 0.9, 'relaxed');
+    }
+  });
 
-  // Mirándose de frente, el lado izquierdo de él coincide con el derecho de ella: ahí van las manos
-  // tomadas, afuera del hombro y un poco por encima de él.
-  el.shoulderWorld('Left', shoulderA);
-  ella.shoulderWorld('Right', shoulderB);
-  hold.lerpVectors(shoulderA, shoulderB, 0.5).addScaledVector(elLeft, 0.16 * el.height);
-  hold.y += 0.05 * el.height;
-  // Cada mano se corre un poco hacia su propio hombro, para que no queden una dentro de la otra.
-  for (const [rig, side, shoulder] of [
-    [el, 'Left', shoulderA],
-    [ella, 'Right', shoulderB],
-  ] as const) {
-    toward.set(shoulder.x - hold.x, 0, shoulder.z - hold.z);
-    if (toward.lengthSq() > 1e-8) toward.normalize();
-    target.copy(hold).addScaledVector(toward, 0.025);
-    rig.setArmGoal(side, target, 1, 'frame');
-  }
+  if (!el.cuddling || ella.seat === null || el.seat === null) return;
+  const [rigEl, rigElla] = rigs;
+  const armSide = sideToward(el, ella) === 1 ? 'Left' : 'Right';
+  // El hombro de ella que queda lejos de él.
+  const farSide = sideToward(ella, el) === 1 ? 'Right' : 'Left';
+  rigElla.basis(seatForward, seatLeft);
+  rigElla.shoulderWorld(farSide, target);
+  // La mano se apoya sobre el hombro, un poco por detrás, para que el antebrazo cruce por la espalda de ella.
+  target.addScaledVector(seatForward, -0.05 * rigElla.height);
+  target.y -= 0.02 * rigElla.height;
+  rigEl.setArmGoal(armSide, target, 1, 'embrace');
+}
 
-  // Su mano derecha, abierta sobre la espalda de ella.
-  ella.boneWorld('Chest', target);
-  target.addScaledVector(ellaLeft, 0.06 * ella.height).addScaledVector(ellaForward, -0.055 * ella.height);
-  target.y += 0.045 * ella.height;
-  el.setArmGoal('Right', target, 1, 'embrace');
-
-  // Su mano izquierda, apoyada en el brazo de él, justo debajo del hombro.
-  el.boneWorld('RightUpperArm', target);
-  target.addScaledVector(elForward, -0.025 * el.height).addScaledVector(elLeft, -0.015 * el.height);
-  target.y -= 0.01 * el.height;
-  ella.setArmGoal('Left', target, 1, 'frame');
+function publishSeatStatus(input: InputState, state: CoupleState, own: 0 | 1, seats: readonly BenchSpot[]) {
+  const body = state.bodies[own];
+  const other = state.bodies[own === 0 ? 1 : 0];
+  const seated = body.seat !== null;
+  input.setSeatStatus({
+    canSit: seated ? null : nearestFreeSpot(seats, body.pos, other.seat),
+    seated,
+    beside: seated && other.seat === neighborSpot(body.seat!),
+    cuddling: body.cuddling,
+  });
 }
 
 function updateBeatRing(ring: RefObject<HTMLDivElement | null>, c: DanceConfig, now: number) {

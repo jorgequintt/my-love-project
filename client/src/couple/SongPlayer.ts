@@ -3,10 +3,18 @@ import type { DanceConfig } from '@shared/dance.ts';
 const LOOKAHEAD = 0.15;
 const DEFAULT_START_DELAY = 0.1;
 
-// Metronome stand-in for the song. The clock API is what the real audio track will keep.
+/**
+ * La canción del baile y su reloj. Con la pista descargada (`setTrack`), los bailes automáticos (el del claro)
+ * la tocan de verdad; si no, suena un metrónomo con el mismo reloj.
+ */
 export class SongPlayer {
-  private readonly config: DanceConfig;
+  private config: DanceConfig;
   private context: AudioContext | null = null;
+  private trackBytes: ArrayBuffer | null = null;
+  private track: AudioBuffer | null = null;
+  private decoding: Promise<void> | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private gain: GainNode | null = null;
   private startContextTime = 0;
   private nextBeat = 0;
   private timer: number | null = null;
@@ -33,6 +41,33 @@ export class SongPlayer {
     }
     // Safari pasa a 'interrupted' al cambiar de app o con una llamada; también se reanuda con un toque.
     if (this.context.state !== 'running') void this.context.resume();
+    this.decode();
+  }
+
+  // La pista ya descargada (en la sala de espera). Se decodifica cuando hay un contexto de audio.
+  setTrack(bytes: ArrayBuffer) {
+    if (this.trackBytes) return;
+    this.trackBytes = bytes;
+    this.decode();
+  }
+
+  private decode() {
+    if (!this.context || !this.trackBytes || this.track || this.decoding) return;
+    const context = this.context;
+    // Copia: decodificar consume el buffer, y se puede necesitar de nuevo si falla.
+    this.decoding = new Promise<void>((resolve) => {
+      context.decodeAudioData(
+        this.trackBytes!.slice(0),
+        (buffer) => {
+          this.track = buffer;
+          resolve();
+        },
+        () => {
+          this.decoding = null;
+          resolve();
+        },
+      );
+    });
   }
 
   // El mismo contexto de audio sirve para los sonidos de los eventos: ya está desbloqueado.
@@ -48,11 +83,19 @@ export class SongPlayer {
    * @param delaySeconds cuánto falta para el segundo 0 de la canción. Negativo si ya empezó
    *   (por ejemplo, al reconectarse a mitad del baile): la canción arranca desde donde va.
    */
-  start(delaySeconds = DEFAULT_START_DELAY) {
+  start(delaySeconds = DEFAULT_START_DELAY, config = this.config) {
     this.stop();
     this.unlock();
+    this.config = config;
     const context = this.context!;
     this.startContextTime = context.currentTime + delaySeconds;
+    this.isPlaying = true;
+    if (config.automatic) {
+      // La pista puede terminar de decodificarse un instante después: arranca entonces, desde donde vaya.
+      if (this.track) this.playTrack();
+      else void this.decoding?.then(() => this.isPlaying && this.track && this.playTrack());
+      return;
+    }
     const beat = 60 / this.config.bpm;
     this.nextBeat = Math.max(0, Math.ceil((-delaySeconds - this.config.firstDownbeat) / beat));
     this.isPlaying = true;
@@ -60,10 +103,33 @@ export class SongPlayer {
     this.schedule();
   }
 
-  stop() {
+  private playTrack() {
+    const context = this.context!;
+    const source = context.createBufferSource();
+    source.buffer = this.track;
+    const gain = context.createGain();
+    source.connect(gain).connect(context.destination);
+    const offset = Math.max(0, context.currentTime - this.startContextTime);
+    if (offset >= this.track!.duration) return;
+    source.start(Math.max(context.currentTime, this.startContextTime), offset);
+    this.source = source;
+    this.gain = gain;
+  }
+
+  // `fadeOut`: segundos para bajar el volumen antes de cortar (al terminar el baile del claro).
+  stop(fadeOut = 0) {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     this.isPlaying = false;
+    const source = this.source;
+    const gain = this.gain;
+    this.source = this.gain = null;
+    if (source && gain && this.context) {
+      const now = this.context.currentTime;
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + Math.max(fadeOut, 0.05));
+      source.stop(now + Math.max(fadeOut, 0.05) + 0.05);
+    }
   }
 
   // Song time audible at `performanceTime` (same clock as performance.now() and event.timeStamp).

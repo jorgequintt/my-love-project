@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { PLACEHOLDER_SONG } from '@shared/dance.ts';
+import { FABLE, PLACEHOLDER_SONG } from '@shared/dance.ts';
 import { MINIGAMES } from '@shared/minigames/catalog.ts';
 import type { DanceStartMessage, Seat } from '@shared/protocol.ts';
 import type { WorldDoc } from '@shared/world/types.ts';
@@ -24,6 +24,12 @@ import { LiveAtmosphere } from '../world/atmosphere';
 import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
 import { ExperienceChat } from './ExperienceChat';
+import { QuickChat } from '../ui/QuickChat';
+import { GladeAnimals } from './GladeAnimals';
+import { WalkAnimals } from './WalkAnimals';
+import { FountainAnimals } from './FountainAnimals';
+import { SeatControls } from '../ui/SeatControls';
+import { GladeControls } from '../ui/GladeControls';
 import { PortalPanel } from './PortalPanel';
 import { CANVAS_COLOR } from './BaseScene';
 
@@ -48,10 +54,23 @@ type Props = {
 
 export function Experience({ net, song, models, world, media, stats, devTools, devSections, onClose, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
+  const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
   const [danceActive, setDanceActive] = useState(false);
+  // El baile del claro en curso (canción de verdad, pasos solos, textos y beso), o null.
+  const [scene, setScene] = useState<DanceStartMessage | null>(null);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  // Las horas del servidor pasadas al reloj de este teléfono (performance.now()).
+  const sceneClock = useMemo(() => {
+    if (!scene || !net) return null;
+    const local = (serverTime: number) => performance.now() + (serverTime - net.serverNow());
+    return { startsAt: local(scene.startsAt), kissAt: scene.kissAt === undefined ? null : local(scene.kissAt) };
+  }, [scene, net]);
+  // Lo que los animalitos del claro necesitan saber del baile.
+  const gladeScene = useMemo(() => (scene && sceneClock ? { ...sceneClock, start: scene.start, style: scene.style } : null), [scene, sceneClock]);
   const beatRingRef = useRef<HTMLDivElement>(null);
   const atmosphere = useMemo(() => new LiveAtmosphere(world.atmosphere), [world]);
   const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
@@ -82,12 +101,40 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
       director.stopAll();
     };
   }, [director, net, world]);
-  const detectZones = net
-    ? undefined
-    : (state: CoupleState) => {
-        for (const zone of zones.update(world.zones, state.bodies, state.holding)) director.play(zone);
-        games.trackLocal(state);
-      };
+  // Dónde está la pareja en cada cuadro (para los animalitos del paseo) y, sin servidor, qué zonas pisa.
+  const coupleState = useRef<CoupleState | null>(null);
+  const nightRamp = useRef<{ value: number; at: number } | null>(null);
+  const onCoupleFrame = (state: CoupleState) => {
+    coupleState.current = state;
+    updateNight(state);
+    if (net) return;
+    for (const zone of zones.update(world.zones, state.bodies, state.holding)) director.play(zone);
+    games.trackLocal(state);
+  };
+  /**
+   * La noche y las estrellas. Después del baile del claro el jardín queda de noche (se va en 5 s, mientras todo vuelve
+   * de la escena del baile); y caminando hacia la fuente también anochece, y las estrellas van apareciendo de a poco.
+   */
+  const fountain = world.objects['grand-fountain']?.[0] ?? null;
+  const updateNight = (state: CoupleState) => {
+    const now = performance.now();
+    const danced = net?.night ? 1 : 0;
+    // Al entrar ya de noche (por ejemplo, al recargar), sin transición.
+    const ramp = (nightRamp.current ??= { value: danced, at: now });
+    ramp.value = danced > ramp.value ? Math.min(danced, ramp.value + (now - ramp.at) / NIGHT_FALL_MS) : danced;
+    ramp.at = now;
+    let approach = 0;
+    if (fountain) {
+      const [a, b] = state.bodies;
+      const distance = Math.hypot((a.pos.x + b.pos.x) / 2 - fountain.x, (a.pos.z + b.pos.z) / 2 - fountain.z);
+      const u = Math.min(1, Math.max(0, (STARS_FAR - distance) / (STARS_FAR - STARS_NEAR)));
+      approach = u * u * (3 - 2 * u);
+    }
+    atmosphere.nightAmount = Math.max(ramp.value, approach);
+    atmosphere.starsAmount = Math.max(approach, NIGHT_STARS * ramp.value);
+  };
+  // Un reloj común a los dos teléfonos, en segundos.
+  const sharedClock = useMemo(() => () => (net ? net.serverNow() : performance.now()) / 1000, [net]);
 
   const audioContext = useMemo(() => () => song.audioContext, [song]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
@@ -114,13 +161,30 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
         return;
       }
       pendingDance = null;
-      song.start((dance.startsAt - net.serverNow()) / 1000);
+      const delay = (dance.startsAt - net.serverNow()) / 1000;
+      song.start(delay, dance.zoneId ? FABLE : PLACEHOLDER_SONG);
       setDanceActive(true);
+      // El claro: su línea de tiempo (textos, luz, luciérnagas) acompaña la canción desde el segundo 0.
+      const zone = dance.zoneId ? world.zones.find((z) => z.id === dance.zoneId) : undefined;
+      setScene(zone ? dance : null);
+      if (zone) {
+        director.play(zone, performance.now() + delay * 1000);
+        // Todo se apaga menos ellos: menos luz y la niebla cerca, que se traga el bosque. Una luz cálida los sigue (Couple).
+        const base = world.atmosphere;
+        atmosphere.transition({ sunIntensity: base.sunIntensity * 0.3, ambientIntensity: base.ambientIntensity * 0.35, fogNear: 6, fogFar: 26 }, 12);
+      }
     };
     const stopSong = () => {
+      const wasScene = pendingDance?.zoneId || net.dance?.zoneId || sceneRef.current;
       pendingDance = null;
-      song.stop();
+      song.stop(wasScene ? 3 : 0);
       setDanceActive(false);
+      if (sceneRef.current) {
+        // Todo vuelve a la normalidad, despacio.
+        director.stopAll();
+        atmosphere.restore(5);
+      }
+      setScene(null);
     };
 
     // Si el baile ya estaba en curso al entrar (por ejemplo, tras recargar), se retoma.
@@ -141,13 +205,16 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
         case 'danceStop':
           stopSong();
           break;
+        case 'kiss':
+          if (net.dance) setScene(net.dance);
+          break;
       }
     });
     return () => {
       unsubscribe();
       song.stop();
     };
-  }, [net, song]);
+  }, [net, song, world, director, atmosphere]);
 
   useEffect(() => input.attach(), [input]);
   useEffect(() => {
@@ -190,22 +257,30 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
                 song={song}
                 models={models}
                 world={world}
-                onFrame={detectZones}
-                danceConfig={PLACEHOLDER_SONG}
+                onFrame={onCoupleFrame}
+                danceConfig={scene ? FABLE : PLACEHOLDER_SONG}
+                scene={sceneClock}
                 danceActive={danceActive}
                 showSkeleton={showSkeleton}
                 beatRingRef={beatRingRef}
               />
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
+            <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
+            <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
+            <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
           <Vignette />
           <EventOverlay overlay={director.overlay} />
           {games.portal.open && !games.session && (
             <PortalPanel portal={games.portal} stats={games.stats} seats={localSeats} onReady={games.setReady} onSelect={games.select} />
           )}
-          {!danceActive && <Joystick input={input} />}
-          <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />
+          {!danceActive && !seated && <Joystick input={input} />}
+          {!danceActive && <SeatControls input={input} seat={net?.seat ?? controlled} />}
+          {/* En el claro no hay nada que tocar: solo mirar y leer, hasta el beso. */}
+          {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />}
+          {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
+          {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (
         games.session && (
@@ -276,6 +351,14 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
     </>
   );
 }
+
+// La noche después del baile: cuánto tarda en caer (lo mismo que tarda todo en volver de la escena del baile).
+const NIGHT_FALL_MS = 5000;
+// Las estrellas yendo hacia la fuente: empiezan a aparecer a esta distancia (m) y están todas aquí (frente al banco).
+const STARS_FAR = 30;
+const STARS_NEAR = 9;
+// De noche, lejos de la fuente, se ven unas pocas.
+const NIGHT_STARS = 0.3;
 
 // Primeros cuadros para compilar shaders y asentar la cámara.
 const READY_FRAMES = 3;

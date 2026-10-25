@@ -1,9 +1,9 @@
 import { MINIGAMES, type MinigameId } from './minigames/catalog.ts';
 import type { Vec2 } from './simulation.ts';
 
-// Un solo portal con el catálogo de minijuegos: cerca del punto de inicio (a unos 6,5 m), a un costado
-// del sendero de entrada para que no se abra solo al pasar, y sin nada sólido dentro del halo.
-export const PORTAL = { x: 4.8, z: 15.6, radius: 3 };
+// Un solo portal con el catálogo de minijuegos, en la plaza de los juegos: a mitad del paseo hacia el claro, a la
+// derecha, a unos 5 m del camino para que no se abra solo al pasar, y sin nada sólido dentro del halo.
+export const PORTAL = { x: 6.5, z: 24, radius: 3 };
 
 // open: los dos dentro del halo (no hace falta ir de la mano). `game` es el elegido en el panel; se conserva al salir y volver.
 export type PortalState = { open: boolean; game: MinigameId; ready: [boolean, boolean] };

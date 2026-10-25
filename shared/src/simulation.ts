@@ -1,3 +1,5 @@
+import { neighborSpot, SIT_REACH, standingSpot, type BenchSpot } from './benches.ts';
+
 export type Side = 'Left' | 'Right';
 export type Vec2 = { x: number; z: number };
 
@@ -10,6 +12,10 @@ export type BodyParams = {
 export type BodyInput = {
   move: Vec2;
   offerHand: boolean;
+  // El lugar de banco donde quiere estar sentado (ver benches.ts), o null para estar de pie.
+  seat?: number | null;
+  // Sentados juntos: ella se recuesta en el hombro de él y él la abraza.
+  cuddle?: boolean;
 };
 
 export type BodyState = {
@@ -19,6 +25,8 @@ export type BodyState = {
   speed: number;
   offering: boolean;
   handSide: Side;
+  seat: number | null;
+  cuddling: boolean;
 };
 
 export type CoupleState = {
@@ -47,7 +55,16 @@ const SIDE_BY_SIDE_RATE = 8;
 // Cada uno ofrece siempre la misma mano: Él la derecha, Ella la izquierda. No depende de dónde
 // esté parado el otro ni cambia mientras juegan — es quién es cada uno, no una postura del momento.
 export function createCouple(leaderPos: Vec2, followerPos: Vec2, yaw: number): CoupleState {
-  const body = (pos: Vec2, handSide: Side): BodyState => ({ pos: { ...pos }, vel: { x: 0, z: 0 }, yaw, speed: 0, offering: false, handSide });
+  const body = (pos: Vec2, handSide: Side): BodyState => ({
+    pos: { ...pos },
+    vel: { x: 0, z: 0 },
+    yaw,
+    speed: 0,
+    offering: false,
+    handSide,
+    seat: null,
+    cuddling: false,
+  });
   return { bodies: [body(leaderPos, 'Right'), body(followerPos, 'Left')], holding: false };
 }
 
@@ -79,9 +96,44 @@ export type Obstacle =
 export type World = {
   obstacles: readonly Obstacle[];
   boundsRadius: number | null;
+  seats?: readonly BenchSpot[];
 };
 
 export const OPEN_WORLD: World = { obstacles: [], boundsRadius: null };
+
+/**
+ * Sentarse y levantarse según lo que pida cada uno. Un lugar ocupado o lejano no se toma; al levantarse se sale
+ * por delante del banco. Mientras está sentado, el cuerpo queda clavado en su lugar mirando al frente del banco.
+ */
+function updateSeats(bodies: [BodyState, BodyState], inputs: readonly [BodyInput, BodyInput], seats: readonly BenchSpot[]) {
+  bodies.forEach((body, i) => {
+    const other = bodies[1 - i];
+    const wanted = inputs[i].seat ?? null;
+    if (body.seat !== null && wanted !== body.seat) {
+      const spot = seats[body.seat];
+      if (spot) body.pos = standingSpot(spot);
+      body.seat = null;
+    }
+    const spot = wanted === null ? undefined : seats[wanted];
+    if (body.seat === null && spot && other.seat !== wanted && Math.hypot(spot.x - body.pos.x, spot.z - body.pos.z) <= SIT_REACH) {
+      body.seat = wanted;
+    }
+  });
+  bodies.forEach((body, i) => {
+    const other = bodies[1 - i];
+    body.cuddling = inputs[i].cuddle === true && body.seat !== null && other.seat === neighborSpot(body.seat);
+    pinSeated(body, seats);
+  });
+}
+
+function pinSeated(body: BodyState, seats: readonly BenchSpot[] = []) {
+  const spot = body.seat === null ? undefined : seats[body.seat];
+  if (!spot) return;
+  body.pos.x = spot.x;
+  body.pos.z = spot.z;
+  body.yaw = spot.yaw;
+  body.vel.x = body.vel.z = 0;
+}
 
 export function stepCouple(
   state: CoupleState,
@@ -94,21 +146,24 @@ export function stepCouple(
   // dividiendo por dt, y un 0/0 dejaría NaN para siempre (y a los personajes en pose T).
   if (!(dt > 0)) return;
   const { bodies } = state;
+  const seats = world.seats ?? [];
+  updateSeats(bodies, inputs, seats);
   const previous = bodies.map((b) => ({ ...b.pos }));
   const blend = 1 - Math.exp(-ACCELERATION * dt);
 
   bodies.forEach((body, i) => {
     const { move, offerHand } = inputs[i];
+    body.offering = offerHand;
+    if (body.seat !== null) return;
     const length = Math.hypot(move.x, move.z);
     const scale = (length > 1 ? 1 / length : 1) * params[i].maxSpeed;
     body.vel.x += (move.x * scale - body.vel.x) * blend;
     body.vel.z += (move.z * scale - body.vel.z) * blend;
     body.pos.x += body.vel.x * dt;
     body.pos.z += body.vel.z * dt;
-    body.offering = offerHand;
   });
 
-  if (state.holding) walkSideBySide(state, params, dt);
+  if (state.holding && bodies[0].seat === null && bodies[1].seat === null) walkSideBySide(state, params, dt);
 
   const [leader, follower] = bodies;
   const maxDistance = maxHoldDistance(params);
@@ -122,6 +177,7 @@ export function stepCouple(
     separateBodies(leader, follower);
     if (state.holding) enforceReach(state, params, maxDistance);
     bodies.forEach((body) => resolveWorld(body, world));
+    bodies.forEach((body) => pinSeated(body, seats));
   }
 
   const speedBlend = 1 - Math.exp(-SPEED_SMOOTHING * dt);
@@ -129,7 +185,7 @@ export function stepCouple(
   bodies.forEach((body, i) => {
     const vx = (body.pos.x - previous[i].x) / dt;
     const vz = (body.pos.z - previous[i].z) / dt;
-    const speed = Math.hypot(vx, vz);
+    const speed = body.seat === null ? Math.hypot(vx, vz) : 0;
     body.speed += (speed - body.speed) * speedBlend;
     if (speed > 0.08) {
       body.yaw += shortestAngle(Math.atan2(vx, vz) - body.yaw) * turnBlend;
@@ -140,9 +196,12 @@ export function stepCouple(
   if (state.holding) enforceReach(state, params, maxDistance);
   // Los obstáculos tienen la última palabra: nadie atraviesa un seto, ni siquiera arrastrado.
   bodies.forEach((body) => resolveWorld(body, world));
+  bodies.forEach((body) => pinSeated(body, seats));
 }
 
 function resolveWorld(body: BodyState, world: World) {
+  // Sentado está dentro de la caja del banco a propósito.
+  if (body.seat !== null) return;
   for (const obstacle of world.obstacles) {
     if (obstacle.kind === 'circle') {
       const dx = body.pos.x - obstacle.x;
@@ -216,11 +275,14 @@ function separateBodies(a: BodyState, b: BodyState) {
   const distance = Math.hypot(dx, dz);
   const minimum = BODY_RADIUS * 2;
   if (distance >= minimum || distance < 1e-6) return;
-  const push = (minimum - distance) / 2 / distance;
-  a.pos.x -= dx * push;
-  a.pos.z -= dz * push;
-  b.pos.x += dx * push;
-  b.pos.z += dz * push;
+  // Quien está sentado no se mueve: el otro se corre todo.
+  const shareA = a.seat !== null ? 0 : b.seat !== null ? 1 : 0.5;
+  const shareB = b.seat !== null ? 0 : a.seat !== null ? 1 : 0.5;
+  const push = (minimum - distance) / distance;
+  a.pos.x -= dx * push * shareA;
+  a.pos.z -= dz * push * shareA;
+  b.pos.x += dx * push * shareB;
+  b.pos.z += dz * push * shareB;
 }
 
 function enforceReach(state: CoupleState, params: readonly [BodyParams, BodyParams], maxDistance: number) {
@@ -232,10 +294,13 @@ function enforceReach(state: CoupleState, params: readonly [BodyParams, BodyPara
   const distance = Math.hypot(dx, dz);
   if (distance <= maxDistance) return;
   const excess = (distance - maxDistance) / distance;
-  follower.pos.x += dx * excess * FOLLOWER_PULL_SHARE;
-  follower.pos.z += dz * excess * FOLLOWER_PULL_SHARE;
-  leader.pos.x -= dx * excess * (1 - FOLLOWER_PULL_SHARE);
-  leader.pos.z -= dz * excess * (1 - FOLLOWER_PULL_SHARE);
+  // Tomados de la mano, a quien está sentado no se lo levanta tirando: camina el otro.
+  const followerShare = follower.seat !== null ? 0 : leader.seat !== null ? 1 : FOLLOWER_PULL_SHARE;
+  const leaderShare = leader.seat !== null ? 0 : follower.seat !== null ? 1 : 1 - FOLLOWER_PULL_SHARE;
+  follower.pos.x += dx * excess * followerShare;
+  follower.pos.z += dz * excess * followerShare;
+  leader.pos.x -= dx * excess * leaderShare;
+  leader.pos.z -= dz * excess * leaderShare;
 }
 
 export function shortestAngle(angle: number) {

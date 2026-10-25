@@ -57,6 +57,8 @@ function createSkyMaterial() {
       top: { value: new Color() },
       horizon: { value: new Color() },
       glow: { value: new Color() },
+      stars: { value: 0 },
+      time: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -70,13 +72,33 @@ function createSkyMaterial() {
       uniform vec3 top;
       uniform vec3 horizon;
       uniform vec3 glow;
+      uniform float stars;
+      uniform float time;
       varying vec3 vWorld;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      // Estrellas: el cielo partido en celdas; en algunas hay una, en un punto al azar de la celda, que titila.
+      float starField(vec3 direction, float scale, float density) {
+        vec3 p = direction * scale;
+        vec3 cell = floor(p);
+        float h = hash(cell);
+        if (h > density) return 0.0;
+        vec3 center = cell + vec3(hash(cell + 1.3), hash(cell + 2.7), hash(cell + 4.1));
+        float d = length(p - center);
+        float twinkle = 0.65 + 0.35 * sin(time * (1.0 + 2.5 * hash(cell + 9.1)) + h * 60.0);
+        return smoothstep(0.16, 0.0, d) * twinkle * (0.5 + 0.5 * hash(cell + 5.5));
+      }
       void main() {
-        float y = normalize(vWorld - cameraPosition).y;
+        vec3 direction = normalize(vWorld - cameraPosition);
+        float y = direction.y;
         vec3 color = mix(horizon, top, smoothstep(0.0, 0.45, y));
         // Con el cielo más oscuro (19 sep), este resplandor cálido pesa más para que siga leyéndose
         // como el último brillo del atardecer y no se apague junto con el resto del cielo.
         color = mix(color, glow, 0.4 * (1.0 - smoothstep(0.0, 0.12, abs(y - 0.02))));
+        // De noche, estrellas: muchas chiquitas y unas pocas más grandes, que se apagan cerca del horizonte.
+        if (stars > 0.001) {
+          float field = starField(direction, 170.0, 0.22) * 0.85 + starField(direction, 90.0, 0.1) * 1.1 + starField(direction, 45.0, 0.05) * 1.5;
+          color += vec3(0.92, 0.94, 1.0) * field * stars * smoothstep(0.04, 0.3, y);
+        }
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -105,6 +127,8 @@ export function SkyAndLights({ atmosphere }: { atmosphere?: LiveAtmosphere }) {
     sky.uniforms.top.value.copy(a.skyTop);
     sky.uniforms.horizon.value.copy(a.skyHorizon);
     sky.uniforms.glow.value.copy(a.skyGlow);
+    sky.uniforms.stars.value = live.stars;
+    sky.uniforms.time.value = performance.now() / 1000;
     if (scene.fog instanceof Fog) {
       scene.fog.color.copy(a.skyHorizon);
       scene.fog.near = a.fogNear;

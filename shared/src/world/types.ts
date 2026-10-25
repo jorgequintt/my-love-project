@@ -33,6 +33,9 @@ export type AssetType =
   | 'hedge'
   | 'hedge-arch'
   | 'fountain'
+  | 'grand-fountain'
+  | 'hook-lantern'
+  | 'glorieta'
   | 'gazebo'
   | 'pergola'
   | 'picnic-table'
@@ -67,8 +70,9 @@ export type Atmosphere = {
   ambientIntensity: number;
 };
 
-// Qué hace falta para que una zona se active.
-export type ZoneTrigger = 'hand-in-hand' | 'together' | 'anyone';
+// Qué hace falta para que una zona se active. `dance`: no se activa al entrar, sino cuando empieza el baile del
+// claro (los dos aceptaron bailar); su línea de tiempo acompaña la canción.
+export type ZoneTrigger = 'hand-in-hand' | 'together' | 'anyone' | 'dance';
 
 /**
  * Un momento del evento. `type` elige qué hace (texto, foto, sonido, cielo…); `at` es el segundo en que empieza,
