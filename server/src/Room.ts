@@ -1,6 +1,10 @@
+import { standingSpot } from '../../shared/src/benches.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
-import { createDance, dancePhase, expirePulses, formationAt, partnerPoses, PLACEHOLDER_SONG, registerPress, type DanceState } from '../../shared/src/dance.ts';
+import { createDance, dancePhase, expirePulses, FABLE, FABLE_SECONDS, DEFAULT_STYLE, figureAt, HOLD_GAP, isDanceStyle, kissReadyTime, partnerPoses, PLACEHOLDER_SONG, type DanceStyle, registerPress, type DanceState } from '../../shared/src/dance.ts';
+import { insideZone } from '../../shared/src/world/world.ts';
+import { CATALOG } from '../../shared/src/world/catalog.ts';
+import { alignWithColumns } from '../../shared/src/orbit.ts';
 import type { WorldDoc } from '../../shared/src/world/types.ts';
 import { spawnOf, worldCollision, ZoneTracker } from '../../shared/src/world/world.ts';
 import { CLOSED_PORTAL, PORTAL, trackPortal, withGame, withReady, type PortalState } from '../../shared/src/portal.ts';
@@ -32,7 +36,9 @@ import {
   type ClientMessage,
   type ClientReport,
   type DanceStartMessage,
+  KISS_SECONDS,
   type MinigameEvent,
+  type Proposal,
   type MinigameStartMessage,
   type ReportMessage,
   type RoomPhase,
@@ -42,6 +48,7 @@ import {
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
+import { DATA_DIR } from './dataDir.ts';
 
 export class Client {
   readonly socket: WebSocket;
@@ -79,7 +86,6 @@ type DanceSession = {
 };
 
 // El chat sobrevive a reinicios del servidor: es lo que se dijeron mientras esperaban.
-const DATA_DIR = new URL('../data/', import.meta.url);
 const CHAT_HISTORY = 500;
 
 type StoredReport = { report: ClientReport; receivedAt: number };
@@ -112,6 +118,12 @@ export class Room {
   private readonly chat: ChatMessage[];
   private readonly reports: [StoredReport | null, StoredReport | null] = [null, null];
   private dance: DanceSession | null = null;
+  private proposal: Proposal | null = null;
+  private danceTimer: ReturnType<typeof setTimeout> | null = null;
+  // La variante del baile del claro. Se cambia desde el panel de desarrollo, para probarlas.
+  private danceStyle: DanceStyle = DEFAULT_STYLE;
+  // Ya bailaron en el claro (dura lo que dura la sala en el servidor).
+  private night = false;
   private tick = 0;
   private readonly timer: ReturnType<typeof setInterval>;
 
@@ -153,6 +165,8 @@ export class Room {
       reports: ([0, 1] as const).flatMap((s) => this.reportMessage(s) ?? []),
       dance: this.dance?.message ?? null,
       successes: this.dance ? [...this.dance.state.successes] : [],
+      proposal: this.proposal,
+      night: this.night,
       worldRevision: this.doc.revision,
       portal: this.portal,
       minigame: this.minigame?.message ?? null,
@@ -179,6 +193,8 @@ export class Room {
         this.inputs[client.seat] = {
           move: { x: clampUnit(message.input?.move?.x), z: clampUnit(message.input?.move?.z) },
           offerHand: message.input?.offerHand === true,
+          seat: Number.isInteger(message.input?.seat) ? message.input.seat : null,
+          cuddle: message.input?.cuddle === true,
         };
         break;
       case 'chat': {
@@ -241,6 +257,9 @@ export class Room {
         break;
       }
     }
+    // Bailar en el claro y el beso: los propone cualquiera de los dos, y el otro acepta.
+    if (message.type === 'propose') return this.propose(client.seat, message.kind);
+    if (message.type === 'respond') return this.respond(client.seat, message.accept === true);
     // Lo que cambia el rumbo de la experiencia solo lo decide Él.
     if (client.seat !== 0) return;
     switch (message.type) {
@@ -263,12 +282,66 @@ export class Room {
       case 'stopDance':
         this.stopDance();
         break;
+      case 'devToBench': {
+        // Delante del primer banco (el del mirador), uno al lado del otro, para probar sentarse.
+        const spots = this.world.seats ?? [];
+        if (this.phase !== 'experience' || this.dance || this.minigame || spots.length < 2) break;
+        const first = 0;
+        this.state.bodies.forEach((body, i) => {
+          const spot = standingSpot(spots[first + i]);
+          body.pos = { x: spot.x, z: spot.z };
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+          body.yaw = spots[first + i].yaw + Math.PI;
+        });
+        console.log(`[sala ${this.id}] dev: los dos a un banco`);
+        break;
+      }
+      case 'devToGlade': {
+        // Al centro del claro de la luna, para probar el baile.
+        const glade = this.glade();
+        if (this.phase !== 'experience' || this.dance || this.minigame || !glade) break;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = { x: glade.x + (i === 0 ? -0.4 : 0.4), z: glade.z + 1 };
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+        });
+        console.log(`[sala ${this.id}] dev: los dos al claro`);
+        break;
+      }
+      case 'devGladeEnd': {
+        const glade = this.glade();
+        if (this.phase !== 'experience' || this.dance || this.minigame || !glade) break;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = { x: glade.x + (i === 0 ? -0.4 : 0.4), z: glade.z + 1 };
+          body.seat = null;
+        });
+        this.startDance(glade.id, { x: glade.x, z: glade.z }, 110);
+        console.log(`[sala ${this.id}] dev: el final del baile del claro`);
+        break;
+      }
+      case 'devDance': {
+        const glade = this.glade();
+        if (this.phase !== 'experience' || this.minigame || !glade || !isDanceStyle(message.style)) break;
+        if (this.dance) this.stopDance();
+        this.danceStyle = message.style;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = { x: glade.x + (i === 0 ? -0.4 : 0.4), z: glade.z + 1 };
+          body.seat = null;
+        });
+        this.startDance(glade.id, { x: glade.x, z: glade.z }, message.fromEnd ? 110 : 0);
+        console.log(`[sala ${this.id}] dev: baile del claro, ${message.style}`);
+        break;
+      }
       case 'devToPortal':
         if (this.phase !== 'experience' || this.dance || this.minigame) break;
         this.state.bodies.forEach((body, i) => {
           body.pos = { x: PORTAL.x + (i === 0 ? -0.3 : 0.3), z: PORTAL.z + 1 };
           body.vel = { x: 0, z: 0 };
           body.speed = 0;
+          body.seat = null;
         });
         console.log(`[sala ${this.id}] dev: los dos al portal`);
         break;
@@ -295,6 +368,7 @@ export class Room {
 
   dispose() {
     clearInterval(this.timer);
+    if (this.danceTimer) clearTimeout(this.danceTimer);
   }
 
   private setPhase(phase: RoomPhase) {
@@ -306,6 +380,8 @@ export class Room {
     this.portal = CLOSED_PORTAL;
     this.minigame = null;
     this.dance = null;
+    // Cada vez empieza al atardecer.
+    this.night = false;
     this.state = this.spawn();
     this.inputs[0] = this.inputs[1] = IDLE_INPUT;
     this.broadcast({ type: 'phase', phase });
@@ -409,7 +485,11 @@ export class Room {
     } else if (this.dance) {
       expirePulses(this.dance.state, this.songTime(), PRESS_ARRIVAL_GRACE_S);
       this.announcePulses();
+      // Si nadie pide el beso, el claro vuelve a la normalidad un rato después de que termina la canción.
+      if (this.dance.message.zoneId && this.dance.message.kissAt === undefined && this.songTime() > FABLE_SECONDS + 45) this.stopDance();
     } else {
+      // Una invitación a bailar se retira sola si alguno sale del claro.
+      if (this.proposal?.kind === 'dance' && !this.bothInGlade()) this.setProposal(null);
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world);
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
         this.broadcast({ type: 'zone', zoneId: zone.id, startsAt: performance.now() + ZONE_LEAD_MS });
@@ -425,7 +505,17 @@ export class Room {
     this.tick++;
     if (this.tick % SNAPSHOT_EVERY_TICKS === 0) {
       const bodies = this.state.bodies.map(
-        (b): BodySnapshot => ({ x: b.pos.x, z: b.pos.z, vx: b.vel.x, vz: b.vel.z, yaw: b.yaw, offering: b.offering, handSide: b.handSide }),
+        (b): BodySnapshot => ({
+          x: b.pos.x,
+          z: b.pos.z,
+          vx: b.vel.x,
+          vz: b.vel.z,
+          yaw: b.yaw,
+          offering: b.offering,
+          handSide: b.handSide,
+          seat: b.seat,
+          cuddling: b.cuddling,
+        }),
       ) as [BodySnapshot, BodySnapshot];
       this.broadcast({ type: 'snapshot', serverTime: performance.now(), bodies, inputs: [...this.inputs], holding: this.state.holding });
     }
@@ -435,36 +525,100 @@ export class Room {
     return this.dance ? (performance.now() - this.dance.message.startsAt) / 1000 : 0;
   }
 
-  private startDance() {
+  // La zona del baile del claro, si el mundo tiene una.
+  private glade() {
+    return this.doc.zones.find((zone) => zone.trigger === 'dance') ?? null;
+  }
+
+  private bothInGlade() {
+    const glade = this.glade();
+    return glade !== null && this.state.bodies.every((body) => insideZone(glade, body.pos.x, body.pos.z));
+  }
+
+  private setProposal(proposal: Proposal | null) {
+    this.proposal = proposal;
+    this.broadcast({ type: 'proposal', proposal });
+  }
+
+  private propose(from: Seat, kind: Proposal['kind']) {
+    if (this.phase !== 'experience' || this.minigame) return;
+    if (kind === 'dance' && (this.dance || !this.bothInGlade())) return;
+    if (kind === 'kiss' && (!this.dance?.message.zoneId || this.dance.message.kissAt !== undefined || this.songTime() < kissReadyTime(FABLE))) return;
+    // Si el otro ya había propuesto lo mismo, proponerlo también es aceptar.
+    if (this.proposal?.kind === kind && this.proposal.from !== from) return this.respond(from, true);
+    this.setProposal({ kind, from });
+  }
+
+  private respond(seat: Seat, accept: boolean) {
+    const proposal = this.proposal;
+    if (!proposal) return;
+    this.setProposal(null);
+    // Quien propuso solo puede retirarla.
+    if (!accept || seat === proposal.from) return;
+    if (proposal.kind === 'dance') {
+      const glade = this.glade();
+      if (glade && this.bothInGlade()) this.startDance(glade.id, { x: glade.x, z: glade.z });
+      return;
+    }
+    if (!this.dance) return;
+    const kissAt = performance.now() + 700;
+    this.dance.message.kissAt = kissAt;
+    this.broadcast({ type: 'kiss', kissAt });
+    // Después del beso, todo vuelve a la normalidad.
+    this.danceTimer = setTimeout(() => this.stopDance(), kissAt - performance.now() + KISS_SECONDS * 1000 + 1200);
+  }
+
+  // `skipSeconds`: solo para probar, empieza la canción ya avanzada.
+  private startDance(zoneId?: string, center?: { x: number; z: number }, skipSeconds = 0) {
     if (this.dance) return;
     const [a, b] = this.state.bodies;
     const dx = b.pos.x - a.pos.x;
     const dz = b.pos.z - a.pos.z;
+    let start = {
+      center: center ?? { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
+      heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
+    };
+    // Bajo una glorieta, el beso de perfil no puede quedar con una columna detrás de las caras.
+    const ring = CATALOG.glorieta.ring;
+    const glorieta = zoneId && ring ? (this.doc.objects.glorieta ?? []).find((item) => Math.hypot(item.x - start.center.x, item.z - start.center.z) < 1.5) : undefined;
+    if (glorieta && ring) start = alignWithColumns(start, FABLE, this.danceStyle, ring.count, glorieta.r);
     const message: DanceStartMessage = {
       type: 'danceStart',
-      startsAt: performance.now() + DANCE_LEAD_MS,
-      start: {
-        center: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 },
-        heading: Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, dz) : a.yaw,
-      },
+      startsAt: performance.now() + DANCE_LEAD_MS - skipSeconds * 1000,
+      start,
+      zoneId,
+      style: zoneId ? this.danceStyle : undefined,
     };
-    this.dance = { state: createDance(PLACEHOLDER_SONG), message, announced: new Set() };
+    this.dance = { state: createDance(zoneId ? FABLE : PLACEHOLDER_SONG), message, announced: new Set() };
     this.broadcast(message);
+    if (zoneId) console.log(`[sala ${this.id}] baile del claro`);
   }
 
   // Al terminar, la pareja queda donde el baile la dejó.
   private stopDance() {
     if (!this.dance) return;
     const phase = dancePhase(this.dance.state, this.songTime());
-    const poses = partnerPoses(formationAt(this.dance.message.start, phase.progress));
+    const figure = figureAt(this.dance.message.style ?? DEFAULT_STYLE, this.dance.message.start, phase);
+    // Del claro salen tomados de las manos, de frente y a la distancia justa para no empujarse.
+    const poses = partnerPoses(figure.formation, this.dance.message.zoneId ? HOLD_GAP : figure.gap);
     this.state.bodies.forEach((body, i) => {
       body.pos = { ...poses[i].pos };
       body.yaw = poses[i].yaw;
       body.vel = { x: 0, z: 0 };
       body.speed = 0;
+      // El baile los levantó del banco.
+      body.seat = null;
     });
     this.state.holding = false;
+    // Después del baile del claro, el jardín se queda de noche.
+    if (this.dance.message.zoneId && !this.night) {
+      this.night = true;
+      this.broadcast({ type: 'night' });
+    }
     this.dance = null;
+    if (this.danceTimer) clearTimeout(this.danceTimer);
+    this.danceTimer = null;
+    if (this.proposal) this.setProposal(null);
     this.broadcast({ type: 'danceStop' });
   }
 

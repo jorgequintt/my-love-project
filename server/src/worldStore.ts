@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { WORLD_FORMAT, type MediaRef, type WorldDoc } from '../../shared/src/world/types.ts';
 import { worldFromGarden } from '../../shared/src/world/world.ts';
+import { DATA_DIR } from './dataDir.ts';
 
 // El mundo que Jorge edita vive en el servidor, con un historial para poder volver atrás.
-const DATA_DIR = new URL('../data/', import.meta.url);
 const WORLD_FILE = new URL('world.json', DATA_DIR);
 const HISTORY_DIR = new URL('world-history/', DATA_DIR);
 const MEDIA_DIR = new URL('media/', DATA_DIR);

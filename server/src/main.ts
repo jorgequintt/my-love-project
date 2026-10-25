@@ -5,6 +5,8 @@ import { MAIN_ROOM, ROLE_SEAT, SERVER_PORT, type ClientMessage, type LoginRespon
 import { hasPasswords, login, verifyToken } from './auth.ts';
 import { getWorld, MEDIA_MAX_BYTES, onWorldChange, readMedia, saveMedia, saveWorld } from './worldStore.ts';
 import { Client, Room } from './Room.ts';
+import { hasClientBuild, serveClient } from './static.ts';
+import { PRODUCTION } from './dataDir.ts';
 
 // Una sala vacía se conserva un rato: si los dos recargan a la vez, no pierden dónde estaban.
 const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
@@ -173,6 +175,7 @@ const http = createServer((request, response) => {
     const list: RoomSummary[] = [...rooms.values()].map((room) => ({ id: room.id, connected: room.connected }));
     return json(response, list);
   }
+  if (request.method === 'GET' && serveClient(request, response, url.pathname)) return;
   response.writeHead(404).end();
 });
 
@@ -211,7 +214,10 @@ onWorldChange((doc) => {
   for (const room of rooms.values()) room.setWorld(doc);
 });
 
-http.listen(SERVER_PORT, '0.0.0.0', () => {
-  console.log(`Servidor en ws://0.0.0.0:${SERVER_PORT}`);
+// Los hostings eligen el puerto con la variable PORT.
+const PORT = Number(process.env.PORT) || SERVER_PORT;
+
+http.listen(PORT, '0.0.0.0', () => {
+  console.log(`Servidor ${PRODUCTION ? 'de producción (data-prod/)' : 'de desarrollo (data/)'} en http://localhost:${PORT}${hasClientBuild() ? ', también sirve el juego compilado' : ''}`);
   if (!hasPasswords()) console.warn('Faltan contraseñas. Defínelas con: npm run password -- <el|ella> <contraseña>');
 });

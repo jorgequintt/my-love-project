@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/main.ts",
-    "start": "node src/main.ts",
+    "start": "MLP_ENV=prod node src/main.ts",
     "bot": "node src/bot.ts",
     "password": "node src/setPassword.ts",
     "typecheck": "tsc --noEmit"

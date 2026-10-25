@@ -1,6 +1,7 @@
 // Compañero de prueba: entra a una sala como un teléfono listo, sigue al otro y le da la mano, baila a
 // tiempo, se marca lista en el portal y juega los minijuegos. Lo usa `npm run bot` y el servidor mismo
 // cuando Él lanza la experiencia sin ella.
+import { neighborSpot } from '../../shared/src/benches.ts';
 import { PLACEHOLDER_SONG, pulseDuration, pulseTime } from '../../shared/src/dance.ts';
 import { COOK, KITCHEN, Kitchen, SLOTS, STATIONS, cookFinish, guide, itemsOf, readSnapshot, rolesFor, type Seen } from '../../shared/src/minigames/cook.ts';
 import { Climber, climbFinish, climbProgress, slabBands, type Side } from '../../shared/src/minigames/climb.ts';
@@ -82,8 +83,11 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
   };
 
   // Se acerca al otro mientras no estén de la mano; ya de la mano, se deja llevar.
+  // Si el otro se sienta en un banco, se sienta a su lado y se recuesta; si se levanta, se levanta con él.
   const input = () => {
     let move = { x: 0, z: 0 };
+    const theirSeat = snapshot?.bodies[other].seat ?? null;
+    if (theirSeat !== null) return { move, offerHand: true, seat: neighborSpot(theirSeat), cuddle: true };
     if (snapshot && !snapshot.holding) {
       const me = snapshot.bodies[seat];
       const them = snapshot.bodies[other];
@@ -142,6 +146,10 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
       }
       case 'snapshot':
         snapshot = message;
+        break;
+      // A todo lo que le proponen dice que sí, después de pensarlo un segundo.
+      case 'proposal':
+        if (message.proposal && message.proposal.from !== seat) setTimeout(() => send({ type: 'respond', accept: true }), 1200);
         break;
       case 'danceStart':
         dance = message;
