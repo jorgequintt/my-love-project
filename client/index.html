@@ -2,10 +2,29 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>My Love Project</title>
     <style>
       html, body, #root { margin: 0; height: 100%; background: #241a30; overflow: hidden; }
+      /* Que el navegador no se meta mientras juegan: nada de seleccionar texto, menús al mantener apretado, zoom con
+         doble toque, rebote ni «tirar para recargar», ni el sombreado gris al tocar. El zoom con dos dedos del iPhone
+         se frena en src/noBrowserGestures.ts. */
+      html, body {
+        overscroll-behavior: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-text-size-adjust: 100%;
+      }
+      canvas { touch-action: none; }
+      /* Donde se escribe (el chat, la contraseña) sí se puede seleccionar y pegar. */
+      input, textarea, [contenteditable='true'] {
+        -webkit-touch-callout: default;
+        -webkit-user-select: text;
+        user-select: text;
+      }
     </style>
   </head>
   <body>

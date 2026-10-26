@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
   BufferGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
   Color,
@@ -35,6 +34,7 @@ import type { LiveAtmosphere } from './atmosphere';
 import { assetGeometry, BUILDERS } from './builders';
 import { FountainWater } from './FountainWater';
 import { Horizon } from './Horizon';
+import { radialGlow } from './radialGlow';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -322,14 +322,9 @@ function pathGeometry(points: Vec2[], width: number, random: Random) {
 }
 
 function haloTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const context = canvas.getContext('2d')!;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, 'rgba(255,255,255,1)');
-  gradient.addColorStop(0.35, 'rgba(255,255,255,0.35)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-  return new CanvasTexture(canvas);
+  return radialGlow(64, [
+    [0, 1],
+    [0.35, 0.35],
+    [1, 0],
+  ]);
 }

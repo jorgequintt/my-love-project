@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Figure } from '@shared/dance.ts';
-import type { CharacterRig } from '../characters/CharacterRig';
+import type { CharacterRig, DanceBody } from '../characters/CharacterRig';
 import { dancePose, type Triple } from './dancePose';
 
 type Rigs = readonly [CharacterRig, CharacterRig];
@@ -144,7 +144,14 @@ export function updateDanceArmGoals([el, ella]: Rigs, rest: number, figure: Figu
 }
 
 // Lo que la variante del vals le suma al cuerpo de cada uno. De frente, la izquierda de él es la derecha de ella:
-// para inclinarse los dos hacia el mismo lado, ella se inclina al revés. Solo ella arquea la espalda.
-export function danceBody(figure: Figure, index: number) {
-  return { drop: figure.drop, lean: index === 0 ? -figure.tilt : figure.tilt, arch: index === 1 ? figure.arch : 0 };
+// para inclinarse los dos hacia el mismo lado, ella se inclina al revés. Solo ella arquea la espalda, y ella mira hacia
+// arriba, a la cara de él (cuánto, en el editor de poses).
+export function danceBody(figure: Figure, index: number): DanceBody {
+  return {
+    lift: figure.lift,
+    lean: index === 0 ? -figure.tilt : figure.tilt,
+    arch: index === 1 ? figure.arch : 0,
+    gaze: index === 1 ? dancePose.waltz.gaze : undefined,
+    hair: index === 1 ? (dancePose.waltz as { hair?: number[] }).hair : undefined,
+  };
 }

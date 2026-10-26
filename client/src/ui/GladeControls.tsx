@@ -10,9 +10,12 @@ import { COLORS, PALETTE, SANS, alpha } from './theme';
 type Props = { net: Connection; world: WorldDoc; danceActive: boolean };
 
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
+// El baile es una sorpresa: nada dice «bailar». Él dice «listo» y ella «lista».
+const ready = (seat: Seat) => (seat === 0 ? 'listo' : 'lista');
 
 /**
- * El claro de la luna: uno propone bailar (los dos dentro del claro) y el otro acepta; al terminar la canción,
+ * El claro de la luna: uno dice que está listo (los dos dentro del claro) y el otro también; ahí empieza el baile,
+ * que es una sorpresa (nada en pantalla dice «bailar»). Al terminar la canción,
  * uno propone el beso y el otro acepta. Mientras suena la canción no hay nada en pantalla: solo mirar y leer.
  */
 export function GladeControls({ net, world, danceActive }: Props) {
@@ -32,7 +35,7 @@ export function GladeControls({ net, world, danceActive }: Props) {
   const dance = net.dance;
 
   if (proposal && proposal.from === other) {
-    const question = proposal.kind === 'dance' ? `${name(other)} quiere bailar contigo` : `${name(other)} quiere besarte`;
+    const question = proposal.kind === 'dance' ? `${name(other)} está ${ready(other)}` : `${name(other)} quiere besarte`;
     return (
       <div style={card}>
         <p style={cardText}>{question}</p>
@@ -41,7 +44,7 @@ export function GladeControls({ net, world, danceActive }: Props) {
             Ahora no
           </button>
           <button style={primary} onClick={() => net.send({ type: 'respond', accept: true })}>
-            {proposal.kind === 'dance' ? 'Bailar 💫' : 'Besar 💋'}
+            {proposal.kind === 'dance' ? `Estoy ${ready(me)}` : 'Besar 💋'}
           </button>
         </div>
       </div>
@@ -82,7 +85,7 @@ export function GladeControls({ net, world, danceActive }: Props) {
   return (
     <div style={pillRow}>
       <button style={pill} onClick={() => net.send({ type: 'propose', kind: 'dance' })}>
-        Bailar aquí 💫
+        Estoy {ready(me)}
       </button>
     </div>
   );

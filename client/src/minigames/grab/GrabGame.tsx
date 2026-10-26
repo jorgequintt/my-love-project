@@ -46,6 +46,7 @@ import { Chibi } from '../Chibi';
 import { DAY, DaySky } from '../DaySky';
 import { snapshotObject } from '../snapshot';
 import type { MinigameContext } from '../types';
+import { radialGlow } from '../../world/radialGlow';
 
 // Un pícnic en el jardín: la canasta en el medio del mantel, Él a la izquierda y Ella a la derecha, agachados
 // y listos para lanzarse. La cámara, de frente y un poco desde arriba.
@@ -446,18 +447,11 @@ function GrabScene({ ctx, rounds, reactionsOf, onPreviews }: SceneProps) {
       all[item as Item] = group;
     }
     // El brillo y las chispitas (o el halo rojo de la abeja).
-    const glowTexture = (() => {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 64;
-      const g = canvas.getContext('2d')!;
-      const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gradient.addColorStop(0, 'rgba(255,255,255,1)');
-      gradient.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-      gradient.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gradient;
-      g.fillRect(0, 0, 64, 64);
-      return new CanvasTexture(canvas);
-    })();
+    const glowTexture = radialGlow(64, [
+      [0, 1],
+      [0.35, 0.45],
+      [1, 0],
+    ]);
     const fx = {} as Record<Item, { glow: Sprite; sparks: Mesh[] }>;
     for (const item of Object.keys(all) as Item[]) {
       const style = GLOW[item];

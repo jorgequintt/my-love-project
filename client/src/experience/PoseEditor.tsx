@@ -18,7 +18,6 @@ import {
   holdStartTime,
 } from '@shared/dance.ts';
 import { danceBody, updateDanceArmGoals } from '../couple/danceArms';
-import { pullToHim } from '../couple/Couple';
 import { dancePose, savedDancePose, type ArmName, type DancePose } from '../couple/dancePose';
 import { COLORS, PALETTE, SANS, SERIF } from '../ui/theme';
 
@@ -66,7 +65,6 @@ function Dancers({ view, rigsRef }: { view: RefObject<View>; rigsRef: RefObject<
     const near = moment === 'beso' ? 1 : 0;
     const gap = figure.gap + (HOLD_GAP - figure.gap) * rest + (dancePose.kiss.gap - HOLD_GAP) * near;
     const poses = partnerPoses(figure.formation, gap);
-    pullToHim(poses, figure.formation.heading, (HOLD_GAP - dancePose.kiss.gap) * near);
     poses[1].yaw += figure.spin;
     const shift = dancePose.kiss.side * near;
     poses[1].pos.x += Math.cos(figure.formation.heading) * shift;
@@ -196,6 +194,9 @@ function armSliders(elbows: Record<string, number[]>, hands: Record<string, numb
 
 function Controls({ moment, onChange, hasHair }: { moment: Moment; onChange: () => void; hasHair: boolean }) {
   const p = dancePose;
+  // Una página abierta antes de que existiera la mirada no la trae: empieza como quedó por omisión.
+  const gaze = ((p.waltz as typeof p.waltz & { gaze?: { up: number; turn: number } }).gaze ??= { up: 18, turn: 0 });
+  const danceHair = ((p.waltz as typeof p.waltz & { hair?: number[] }).hair ??= [0, 0, 0]);
   const list = (sliders: Slider[]) => sliders.map((s) => <SliderRow key={s.label} s={s} onChange={onChange} />);
   const arms = (entries: ReturnType<typeof armSliders>) =>
     entries.map(({ arm, sliders }) => (
@@ -215,6 +216,15 @@ function Controls({ moment, onChange, hasHair }: { moment: Moment; onChange: () 
             offset('Hacia el hombro', p.waltz.held, 'toward', 0, 0.1),
             { label: 'Dedos cerrados (°)', get: () => p.waltz.curl, set: (v) => (p.waltz.curl = v), min: 0, max: 110, step: 1 },
           ])}
+        </Group>
+        <Group title="Ella lo mira" hint="Grados. Hacia arriba, a la cara de él; y cuánto gira la cabeza (positivo: hacia su izquierda).">
+          {list([
+            { label: 'Hacia arriba', get: () => gaze.up, set: (v) => (gaze.up = v), min: -20, max: 45, step: 0.5 },
+            { label: 'Girar', get: () => gaze.turn, set: (v) => (gaze.turn = v), min: -40, max: 40, step: 0.5 },
+          ])}
+        </Group>
+        <Group title="El pelo de ella (bailando)" hint="Grados, desde la nuca: la parte de atrás de la melena mientras bailan y se toman de las manos. En el beso manda la del beso.">
+          {list(triple(['Hacia atrás', 'Girar', 'De lado'], danceHair, -90, 90, 0.5).map((slider) => ({ ...slider, label: `Pelo: ${slider.label.toLowerCase()}` })))}
         </Group>
         <Group title="Mano de él en la espalda de ella" hint="Desde el pecho de ella, en alturas de ella.">
           {list([offset('Al costado', p.waltz.back, 'side'), offset('Adelante', p.waltz.back, 'forward'), offset('Arriba', p.waltz.back, 'up')])}

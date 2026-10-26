@@ -49,7 +49,14 @@ export type AssetType =
   | 'picnic-blanket'
   | 'paper-lantern'
   | 'string-lights'
-  | 'candles';
+  | 'candles'
+  // La feria de la plaza de los juegos.
+  | 'bunting'
+  | 'fair-booth'
+  | 'fair-arch'
+  | 'game-floor'
+  | 'balloons'
+  | 'dice';
 
 // Una copia de un asset. Claves cortas: un jardín tiene miles.
 // r: rotación en Y (radianes), s: escala, v: variante de geometría.

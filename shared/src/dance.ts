@@ -228,10 +228,11 @@ export const isDanceStyle = (value: unknown): value is DanceStyle => typeof valu
 
 /**
  * Un momento del baile: dónde están, a qué distancia, cuánto lleva ella girada (`spin`, radianes extra), cuánto del
- * giro bajo el brazo va (`turn`, 0–1, para los brazos) y lo que el cuerpo agrega a la animación: cuánto baja (`drop`, m),
+ * giro bajo el brazo va (`turn`, 0–1, para los brazos) y lo que el cuerpo agrega a la animación: cuánto sube en puntas
+ * de pie (`lift`, m),
  * cuánto se inclina hacia la izquierda de él (`tilt`, radianes) y cuánto se arquea ella (`arch`, radianes).
  */
-export type Figure = { formation: Formation; gap: number; spin: number; turn: number; drop: number; tilt: number; arch: number };
+export type Figure = { formation: Formation; gap: number; spin: number; turn: number; lift: number; tilt: number; arch: number };
 type FigurePhase = Pick<DancePhase, 'progress' | 'stepIndex' | 'barU' | 'stepping'>;
 
 const SPIN_GAP = 0.55;
@@ -253,11 +254,12 @@ export function figureAt(style: DanceStyle, start: Formation, phase: FigurePhase
     const side = from * (1 - 2 * (phase.progress - step)) * (v.step / 2);
     formation = { center: { x: start.center.x + Math.cos(heading) * side, z: start.center.z - Math.sin(heading) * side }, heading };
   }
-  // Mientras dan los pasos: bajan en el uno y suben hacia la mitad del compás; se inclinan hacia donde van.
+  // Mientras dan los pasos: en el uno apoyan los pies enteros y hacia la mitad del compás suben en puntas de pie (subir,
+  // no bajar: bajando, los pies se hundían en el piso); se inclinan hacia donde van.
   const moving = phase.stepping ? 1 : 0;
   const u = phase.barU * v.swaysPerBar;
   const alternate = phase.stepIndex % 2 === 0 ? 1 : -1;
-  const drop = moving * v.rise * (1 + Math.cos(2 * Math.PI * u)) * 0.5;
+  const lift = moving * v.rise * (1 - Math.cos(2 * Math.PI * u)) * 0.5;
   const tilt = moving * alternate * v.sway * DEG_TO_RAD * Math.sin(Math.PI * u);
   const arch = moving * v.arch * DEG_TO_RAD;
 
@@ -272,5 +274,5 @@ export function figureAt(style: DanceStyle, start: Formation, phase: FigurePhase
     spin = Math.PI * 2 * smooth(Math.min(1, Math.max(0, (t - 0.12) / 0.76)));
     gap = v.gap + (SPIN_GAP - v.gap) * turn;
   }
-  return { formation, gap, spin, turn, drop, tilt: tilt * (1 - turn), arch: arch * (1 - turn) };
+  return { formation, gap, spin, turn, lift, tilt: tilt * (1 - turn), arch: arch * (1 - turn) };
 }

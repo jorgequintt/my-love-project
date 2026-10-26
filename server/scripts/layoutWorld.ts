@@ -1,6 +1,7 @@
 // Arma la distribución del jardín, de sur a norte, en el orden en que se recorre: la salida; el paseo, con la plaza
 // de los juegos a un costado a mitad de camino; el claro de la luna, donde bailan, apartado en su propio bosque; y por
 // otro paseo que serpentea, el banco frente a la fuente, mirando las estrellas. Deja copia de la versión anterior en el historial.
+// La feria de los juegos se arma después, con patchFair.ts.
 // Uso: node server/scripts/layoutWorld.ts server/data [--from mundo-base.json]
 //   --from: arma sobre ese mundo (uno sin distribución, el original) en vez del guardado; las zonas (y sus textos)
 //   se toman igual del guardado, y el claro del baile se muda a su lugar nuevo.
@@ -31,10 +32,8 @@ const START: Point = { x: 0, z: 36 };
 // El paseo serpenteante hasta el claro de la luna. Entra al claro por el sudeste: desde la salida no se ve el claro
 // de frente, ni la fuente a través de él.
 const MIDDLE_PATH: Point[] = [START, { x: 1.2, z: 31 }, { x: 0.3, z: 26.5 }, { x: -1.2, z: 21.5 }, { x: 1.5, z: 16.5 }, { x: 3.4, z: 12.6 }, { x: 4.2, z: 9.6 }];
-// La plaza de los juegos, a mitad del paseo, a la derecha: primero juegan, después el claro y la fuente. El camino
-// pasa por su borde (a 5 m del portal, que no se abre solo al pasar) y un ramal corto entra a la plaza.
-const PLAZA = { x: PORTAL.x, z: PORTAL.z + 0.5, radius: 6.5 };
-const RIGHT_PATH: Point[] = [{ x: 0.6, z: 26.2 }, { x: 2.6, z: 25.4 }];
+// La plaza de los juegos (la feria) la arma después patchFair.ts, junto a la salida; acá solo se le deja lugar.
+const PLAZA = { x: PORTAL.x, z: PORTAL.z, radius: 6.5 };
 // El claro de la luna: amplio y apartado, rodeado de su propio bosque.
 const GLADE = { x: 0, z: 3, radius: 7.5 };
 const GLADE_CLEARING = 10;
@@ -103,7 +102,7 @@ for (const [type, items] of Object.entries(objects) as [AssetType, Item[]][]) {
   const keep = items.filter((item) => {
     const p = { x: item.x, z: item.z };
     const blocked =
-      [MIDDLE_PATH, RIGHT_PATH, NORTH_PATH].some((path) => distanceToPath(p, path) < PATH_WIDTH / 2 + margin) ||
+      [MIDDLE_PATH, NORTH_PATH].some((path) => distanceToPath(p, path) < PATH_WIDTH / 2 + margin) ||
       near(p, START, 4 + margin) ||
       near(p, GLADE, GLADE_CLEARING + (type.startsWith('tree') ? 1 : 0)) ||
       near(p, PLAZA, PLAZA.radius + margin * 0.5) ||
@@ -125,7 +124,6 @@ for (const [type, items] of Object.entries(objects) as [AssetType, Item[]][]) {
 doc.spawn = { x: START.x, z: START.z, yaw: Math.PI };
 doc.paths = [
   { id: 'paseo-luna', points: MIDDLE_PATH, width: PATH_WIDTH },
-  { id: 'a-la-plaza', points: RIGHT_PATH, width: PATH_WIDTH },
   { id: 'a-la-fuente', points: NORTH_PATH, width: PATH_WIDTH },
 ];
 doc.ponds = [];
@@ -214,27 +212,6 @@ for (let i = 0; i < 70; i++) {
   const crowded = (objects['tree-pine'] ?? []).concat(objects['tree-round'] ?? []).some((tree) => Math.hypot(tree.x - p.x, tree.z - p.z) < 2.2);
   if (!clearOfPaths(p, 2.4) || crowded || near(p, PLAZA, PLAZA.radius + 2)) continue;
   add(random() < 0.55 ? 'tree-pine' : 'tree-round', p.x, p.z);
-}
-
-// La plaza de los juegos: el portal en el centro, enmarcado por cuatro guirnaldas, faroles, una mesa y un banco.
-const P = PLAZA;
-add('string-lights', P.x, P.z + 4.6, 0, 1);
-add('string-lights', P.x, P.z - 4.6, 0, 1);
-add('string-lights', P.x - 4.6, P.z, Math.PI / 2, 1);
-add('string-lights', P.x + 4.6, P.z, Math.PI / 2, 1);
-for (const [dx, dz] of [
-  [-4, -4],
-  [4, -4],
-  [-4, 4],
-  [4, 4],
-]) {
-  add('paper-lantern', P.x + dx, P.z + dz);
-}
-add('picnic-table', P.x + 3.2, P.z - 2.8, 0.3, 1);
-add('bench', P.x - 3.4, P.z - 2.6, Math.atan2(3.4, 2.6), 1);
-for (let i = 0; i < 10; i++) {
-  const angle = (i / 10) * Math.PI * 2;
-  flowerPatch(P.x + Math.cos(angle) * (P.radius - 0.3), P.z + Math.sin(angle) * (P.radius - 0.3), 3, 0.8);
 }
 
 // --- Guardar ----------------------------------------------------------------------------------------------------

@@ -35,7 +35,7 @@ import {
 } from '@shared/simulation.ts';
 import type { SongPlayer } from './SongPlayer';
 import type { WorldDoc } from '@shared/world/types.ts';
-import { spawnOf, worldCollision } from '@shared/world/world.ts';
+import { floorHeightAt, floorsOf, spawnOf, worldCollision, type Floor } from '@shared/world/world.ts';
 import { nearestFreeSpot, neighborSpot, type BenchSpot } from '@shared/benches.ts';
 import { IDLE_INPUT, KISS_SECONDS } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
@@ -129,8 +129,11 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     return createCouple(spawn.leader, spawn.follower, spawn.yaw);
   }, [doc]);
   const world = useMemo(() => worldCollision(doc), [doc]);
+  const floors = useMemo(() => floorsOf(doc), [doc]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
+  // Si iban de la mano en el cuadro anterior: al tomarse, los dos sonríen con los ojos.
+  const wasHolding = useRef(false);
   const display = useRef<[Display, Display]>([
     { x: 0, z: 0, yaw: 0 },
     { x: 0, z: 0, yaw: 0 },
@@ -255,8 +258,6 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       const figure = figureAt(current.style, current.start, phase);
       const gap = figure.gap + (HOLD_GAP - figure.gap) * rest + (dancePose.kiss.gap - HOLD_GAP) * near;
       const poses = partnerPoses(figure.formation, gap);
-      // Para el beso él se queda donde está y ella se acerca a él (como si él la atrajera hacia sí).
-      pullToHim(poses, figure.formation.heading, (HOLD_GAP - dancePose.kiss.gap) * near);
       // Para que los labios coincidan, ella se corre un poco hacia la izquierda de él al acercarse.
       const shift = dancePose.kiss.side * near;
       poses[1].pos.x += Math.cos(figure.formation.heading) * shift;
@@ -271,7 +272,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         body.vel.x = body.vel.z = body.speed = 0;
       });
       rigs.forEach((rig, i) => {
-        placeRig(rig, showAt(display.current[i], state.bodies[i], 1));
+        placeRig(rig, showAt(display.current[i], state.bodies[i], 1), floors);
         // Si se pierde la conexión, el paso se detiene: la canción sigue, pero no hay con quién darlo.
         const stepping = phase.stepping && !phase.finished && !partnerStale;
         rig.animate({ mode: 'dance', barU: phase.barU, pulse: phase.pulse, stepping, stepIndex: phase.stepIndex, rest, body: danceBody(figure, i) }, dt);
@@ -314,12 +315,15 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       const follow = settle > 0 ? 1 - Math.exp(-2 * (1 - settle) * dt - 0.4 * dt) : 1;
       rigs.forEach((rig, i) => {
         const body = state.bodies[i];
-        placeRig(rig, showAt(display.current[i], body, follow));
+        placeRig(rig, showAt(display.current[i], body, follow), floors);
         rig.setSitting(body.seat !== null);
         // Ella se recuesta en el hombro de él: hacia el lado donde él está.
         rig.setLean(i === 1 && body.cuddling ? sideToward(body, state.bodies[0]) : 0);
+        rig.setPartner(rigs[1 - i].root.position, state.holding);
+        if (state.holding && !wasHolding.current) rig.smile(1.4);
         rig.animate({ mode: 'walk', speed: body.speed }, dt);
       });
+      wasHolding.current = state.holding;
       updateWalkArmGoals(rigs, state);
       updateSeatArmGoals(rigs, state);
       publishSeatStatus(input, state, mine, world.seats ?? []);
@@ -472,17 +476,6 @@ function sceneShot(session: DanceSession, scene: { startsAt: number; kissAt: num
   return { position: shotPosition, look: shotLook };
 }
 
-// Lo que se acercan para el beso lo pone ella entera: los dos se corren hacia él la mitad de ese trecho, y así él
-// queda quieto. `heading` es hacia donde mira él (hacia ella).
-export function pullToHim(poses: { pos: { x: number; z: number } }[], heading: number, closing: number) {
-  const dx = Math.sin(heading) * (closing / 2);
-  const dz = Math.cos(heading) * (closing / 2);
-  for (const pose of poses) {
-    pose.pos.x -= dx;
-    pose.pos.z -= dz;
-  }
-}
-
 // Lleva lo que se dibuja hacia el cuerpo simulado (`follow` 1 = de una vez).
 function showAt(shown: Display, body: BodyState, follow: number) {
   shown.x += (body.pos.x - shown.x) * follow;
@@ -491,8 +484,8 @@ function showAt(shown: Display, body: BodyState, follow: number) {
   return shown;
 }
 
-function placeRig(rig: CharacterRig, shown: Display) {
-  rig.root.position.set(shown.x, 0, shown.z);
+function placeRig(rig: CharacterRig, shown: Display, floors: readonly Floor[]) {
+  rig.root.position.set(shown.x, floorHeightAt(floors, shown.x, shown.z), shown.z);
   rig.root.rotation.y = shown.yaw;
 }
 

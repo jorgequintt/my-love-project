@@ -1,6 +1,6 @@
 import type { AssetType } from './types.ts';
 
-export type AssetCategory = 'Árboles' | 'Arbustos y setos' | 'Flores y pasto' | 'Agua' | 'Estructuras' | 'Luces y detalles';
+export type AssetCategory = 'Árboles' | 'Arbustos y setos' | 'Flores y pasto' | 'Agua' | 'Estructuras' | 'Luces y detalles' | 'Feria';
 
 export type CatalogEntry = {
   label: string;
@@ -14,6 +14,8 @@ export type CatalogEntry = {
   // Si lo sólido es solo un anillo de postes (se puede entrar): cuántos, a qué radio y de qué grosor (por escala).
   // Reemplaza a `collide`.
   ring?: { count: number; radius: number; post: number };
+  // Si tiene un piso propio sobre el pasto (la glorieta): su radio y su alto (por escala). Quien lo pisa se para encima.
+  floor?: { radius: number; height: number };
 };
 
 export const VARIANTS = 3;
@@ -58,11 +60,19 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
   pedestal: { label: 'Pedestal', category: 'Estructuras', collide: 0.5, scale: [0.8, 1.3], spacing: 3 },
   birdbath: { label: 'Pila de pájaros', category: 'Estructuras', collide: 0.45, scale: [0.9, 1.2], spacing: 2.5 },
   'picnic-blanket': { label: 'Manta de picnic', category: 'Luces y detalles', collide: null, scale: [0.9, 1.2], spacing: 3 },
-  glorieta: { label: 'Glorieta (se baila debajo)', category: 'Estructuras', collide: null, ring: { count: 8, radius: 3, post: 0.12 }, scale: [1, 1], spacing: 9 },
+  glorieta: { label: 'Glorieta (se baila debajo)', category: 'Estructuras', collide: null, ring: { count: 8, radius: 3, post: 0.12 }, floor: { radius: 3.4, height: 0.036 }, scale: [1, 1], spacing: 9 },
   'hook-lantern': { label: 'Farol de gancho (alto)', category: 'Luces y detalles', collide: 0.12, scale: [0.95, 1.1], spacing: 2.5 },
   'paper-lantern': { label: 'Farol de papel', category: 'Luces y detalles', collide: 0.1, scale: [0.8, 1.3], spacing: 2 },
   'string-lights': { label: 'Guirnalda de luces', category: 'Luces y detalles', collide: null, scale: [0.9, 1.3], spacing: 4 },
   candles: { label: 'Velas', category: 'Luces y detalles', collide: null, scale: [0.8, 1.4], spacing: 0.6 },
+
+  // La feria de la plaza de los juegos.
+  bunting: { label: 'Banderines (un poste; la cuerda va al siguiente)', category: 'Feria', collide: 0.1, scale: [1, 1], spacing: 4.6 },
+  'fair-booth': { label: 'Caseta de feria', category: 'Feria', collide: 1.25, scale: [1, 1], spacing: 3 },
+  'fair-arch': { label: 'Arco de entrada', category: 'Feria', collide: null, ring: { count: 2, radius: 1.5, post: 0.12 }, scale: [1, 1], spacing: 4 },
+  'game-floor': { label: 'Piso de tablero', category: 'Feria', collide: null, floor: { radius: 4.4, height: 0.025 }, scale: [1, 1], spacing: 9 },
+  balloons: { label: 'Globos', category: 'Feria', collide: 0.15, scale: [0.9, 1.1], spacing: 1.5 },
+  dice: { label: 'Dado gigante', category: 'Feria', collide: 0.4, scale: [0.8, 1.2], spacing: 1.2 },
 };
 
 export const ASSET_TYPES = Object.keys(CATALOG) as AssetType[];

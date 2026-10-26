@@ -4,7 +4,6 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   CircleGeometry,
   Color,
   CylinderGeometry,
@@ -17,6 +16,7 @@ import {
 import type { Item } from '@shared/world/types.ts';
 import { GRAND_FOUNTAIN } from '../garden/park';
 import type { LiveAtmosphere } from './atmosphere';
+import { radialGlow } from './radialGlow';
 
 /**
  * El agua viva de las fuentes grandes: los espejos de agua de los tres pisos, con ondas que salen de donde cae el
@@ -208,14 +208,9 @@ function makeJet() {
 }
 
 function dropTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const context = canvas.getContext('2d')!;
-  const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gradient.addColorStop(0, 'rgba(255,255,255,1)');
-  gradient.addColorStop(0.5, 'rgba(255,255,255,0.4)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 32, 32);
-  return new CanvasTexture(canvas);
+  return radialGlow(32, [
+    [0, 1],
+    [0.5, 0.4],
+    [1, 0],
+  ]);
 }

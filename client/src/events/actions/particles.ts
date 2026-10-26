@@ -2,7 +2,7 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
+  Texture,
   Color,
   DoubleSide,
   InstancedMesh,
@@ -17,6 +17,7 @@ import {
 import { createRandom } from '@shared/random.ts';
 import { PALETTE } from '../../ui/theme';
 import type { ActionDefinition, EventContext } from '../types';
+import { radialGlow } from '../../world/radialGlow';
 
 const FADE_SECONDS = 2;
 
@@ -98,20 +99,13 @@ function spawnPetal(random: () => number, context: EventContext, radius: number,
   };
 }
 
-let glowTexture: CanvasTexture | null = null;
+let glowTexture: Texture | null = null;
 function softDot() {
-  if (glowTexture) return glowTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const context = canvas.getContext('2d')!;
-  const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gradient.addColorStop(0, 'rgba(255,255,255,1)');
-  gradient.addColorStop(0.3, 'rgba(255,255,255,0.6)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 32, 32);
-  glowTexture = new CanvasTexture(canvas);
-  return glowTexture;
+  return (glowTexture ??= radialGlow(32, [
+    [0, 1],
+    [0.3, 0.6],
+    [1, 0],
+  ]));
 }
 
 // Luciérnagas que flotan y titilan alrededor de la zona.

@@ -34,10 +34,10 @@ export function HostExperienceSection({ net }: { net: Connection }) {
         {/* Cada una queda elegida para los próximos bailes del claro (hasta reiniciar el servidor). */}
         {DANCE_STYLES.map((style) => (
           <div key={style.id} style={{ display: 'flex', gap: 6 }}>
-            <button style={{ ...actionButton(false), flex: 1 }} onClick={() => net.send({ type: 'devDance', style: style.id })}>
+            <button style={{ ...actionButton(false), flex: 1, minWidth: 0 }} onClick={() => net.send({ type: 'devDance', style: style.id })}>
               {style.name}
             </button>
-            <button style={{ ...actionButton(false), flex: '0 0 auto' }} onClick={() => net.send({ type: 'devDance', style: style.id, fromEnd: true })}>
+            <button style={{ ...actionButton(false), flex: '0 0 auto', width: 'auto' }} onClick={() => net.send({ type: 'devDance', style: style.id, fromEnd: true })}>
               Final
             </button>
           </div>

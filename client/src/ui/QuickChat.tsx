@@ -22,8 +22,8 @@ export function QuickChat({ net }: { net: Connection }) {
     field.current?.focus();
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
     const text = draft.trim();
     if (!text || !canSend) return;
     net.send({ type: 'chat', text });
@@ -40,28 +40,46 @@ export function QuickChat({ net }: { net: Connection }) {
       </button>
 
       {open && (
-        <form style={bar} onSubmit={submit}>
-          <input
-            ref={field}
-            style={input}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            // Al cerrar el teclado (o tocar fuera) se va la barra; el borrador queda para la próxima.
-            onBlur={() => setOpen(false)}
-            maxLength={CHAT_MAX_LENGTH}
-            placeholder="Escribe algo bonito…"
-            enterKeyHint="send"
-            autoComplete="off"
-          />
-          {/* Sin esto, tocar «enviar» quita el foco antes del envío y la barra se cierra sin mandar nada. */}
-          <button type="submit" style={send(canSend && draft.trim().length > 0)} onPointerDown={(e) => e.preventDefault()} aria-label="Enviar">
-            ➤
-          </button>
-        </form>
+        // Tocar cualquier parte de la barra que no sea el campo (el borde, el espacio junto al botón), o justo al lado de
+        // ella, no le quita el foco: si no, la barra se cerraba sin mandar nada cuando el dedo caía apenas fuera del botón.
+        <div style={margin} onPointerDown={keepFocus} onMouseDown={keepFocus}>
+          <form style={bar} onSubmit={submit}>
+            <input
+              ref={field}
+              style={input}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              // Al cerrar el teclado (o tocar fuera) se va la barra; el borrador queda para la próxima.
+              onBlur={() => setOpen(false)}
+              maxLength={CHAT_MAX_LENGTH}
+              placeholder="Escribe algo bonito…"
+              enterKeyHint="send"
+              autoComplete="off"
+            />
+            {/* Manda al apoyar el dedo, antes de que nada pueda quitarle el foco al campo y cerrar la barra. */}
+            <button
+              type="submit"
+              style={send(canSend && draft.trim().length > 0)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+              onClick={(e) => e.preventDefault()}
+              aria-label="Enviar"
+            >
+              ➤
+            </button>
+          </form>
+        </div>
       )}
     </>
   );
 }
+
+// Lo que no es el campo de texto no se lleva el foco.
+const keepFocus = (e: { target: EventTarget; preventDefault: () => void }) => {
+  if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+};
 
 const SIZE = 52;
 
@@ -82,12 +100,17 @@ const quickButton: CSSProperties = {
   touchAction: 'manipulation',
 };
 
-const bar: CSSProperties = {
+// Un margen invisible alrededor de la barra, donde un toque errado tampoco la cierra.
+const margin: CSSProperties = {
   position: 'fixed',
-  top: 'max(12px, env(safe-area-inset-top))',
-  left: 12,
-  right: 12,
+  top: 0,
+  left: 0,
+  right: 0,
   zIndex: 5,
+  padding: 'max(12px, env(safe-area-inset-top)) 12px 24px',
+};
+
+const bar: CSSProperties = {
   display: 'flex',
   gap: 8,
   padding: 6,
@@ -109,11 +132,14 @@ const input: CSSProperties = {
   font: `16px ${SANS}`,
 };
 
+// Ancho, y tan alto como la barra: un blanco cómodo para el pulgar.
 const send = (enabled: boolean): CSSProperties => ({
-  width: 44,
+  width: 56,
+  minHeight: 44,
   borderRadius: 12,
   border: 'none',
   background: enabled ? COLORS.candle : alpha(PALETTE.pink, 0.2),
   color: enabled ? COLORS.onCandle : COLORS.muted,
   fontSize: 18,
+  touchAction: 'manipulation',
 });

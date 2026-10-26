@@ -26,7 +26,36 @@ function readOpen() {
   }
 }
 
-// Panel plegable de herramientas de desarrollo. Cada vista le pone sus propias secciones.
+// Las herramientas que hicimos, cada una en su pestaña. El editor de poses guarda solo en desarrollo (npm run dev).
+const TOOLS: [string, string][] = [
+  ['Editor del jardín', '?editor'],
+  ['Editor de poses del baile', '?modelos=pose'],
+  ['Variantes del baile', '?modelos=baile'],
+  ['Ojos de los chibis', '?modelos=ojos'],
+  ['Ojos de los personajes', '?modelos=caras'],
+  ['Personajes', '?modelos'],
+  ['Chibis de los minijuegos', '?modelos=chibi'],
+  ['Cara de él', '?modelos=el'],
+  ['Cara de ella', '?modelos=ella'],
+  ['Galería de assets', '?assets'],
+];
+
+function ToolsSection() {
+  return (
+    <Section title="Herramientas">
+      <div style={tools}>
+        {TOOLS.map(([label, href]) => (
+          <a key={href} style={toolLink} href={href} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+// Panel plegable de herramientas de desarrollo. Cada vista le pone sus propias secciones; al final, los enlaces a
+// las herramientas.
 export function DevPanel({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(readOpen);
 
@@ -44,7 +73,12 @@ export function DevPanel({ children }: { children: ReactNode }) {
       <button style={toggleButton(open)} onClick={toggleOpen} aria-expanded={open}>
         {open ? '✕ Dev' : 'Dev'}
       </button>
-      {open && <div style={panel}>{children}</div>}
+      {open && (
+        <div style={panel}>
+          {children}
+          <ToolsSection />
+        </div>
+      )}
     </>
   );
 }
@@ -182,6 +216,19 @@ const panel: CSSProperties = {
   color: TEXT,
 };
 
+const tools: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6 };
+const toolLink: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  minHeight: 36,
+  padding: '6px 8px',
+  borderRadius: 8,
+  border: `1px solid ${ON_DARK.muted}`,
+  color: TEXT,
+  textDecoration: 'none',
+  fontSize: 12,
+  lineHeight: 1.2,
+};
 const section: CSSProperties = { borderTop: `1px solid ${ON_DARK.line}`, paddingTop: 8, marginTop: 8 };
 const sectionTitle: CSSProperties = { margin: '0 0 6px', font: '600 11px system-ui, sans-serif', letterSpacing: '0.08em', textTransform: 'uppercase', color: ACCENT };
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 32 };

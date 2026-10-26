@@ -1,25 +1,21 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { AdditiveBlending, CanvasTexture, type Mesh, MeshBasicMaterial } from 'three';
+import { AdditiveBlending, type Mesh, MeshBasicMaterial, type Texture } from 'three';
 import { PORTAL } from '@shared/portal.ts';
 import { PALETTE } from '../ui/theme';
+import { radialGlow } from './radialGlow';
 
 // Igual que el halo de los farolitos: un degradado radial, pero pensado para un disco grande en el suelo.
 function ringTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext('2d')!;
-  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.05)');
-  gradient.addColorStop(0.75, 'rgba(255,255,255,0.55)');
-  gradient.addColorStop(0.92, 'rgba(255,255,255,0.9)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  return new CanvasTexture(canvas);
+  return radialGlow(128, [
+    [0, 0.05],
+    [0.75, 0.55],
+    [0.92, 0.9],
+    [1, 0],
+  ]);
 }
 
-let texture: CanvasTexture | null = null;
+let texture: Texture | null = null;
 
 /**
  * Un halo suave en el suelo que marca dónde está el portal de los minijuegos. Pulsa despacio para

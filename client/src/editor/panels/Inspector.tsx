@@ -190,7 +190,7 @@ function PathPanel({ doc, change, setSelection, id, point }: Props & { id: strin
   );
 }
 
-const CATEGORIES: AssetCategory[] = ['Árboles', 'Arbustos y setos', 'Flores y pasto', 'Agua', 'Estructuras', 'Luces y detalles'];
+const CATEGORIES: AssetCategory[] = ['Árboles', 'Arbustos y setos', 'Flores y pasto', 'Agua', 'Estructuras', 'Luces y detalles', 'Feria'];
 
 function AssetOptions({ tool, placeType, setPlaceType, placeOptions, setPlaceOptions, brush, setBrush, eraseFilter, setEraseFilter, doc, change }: Props) {
   const multi = tool !== 'place';

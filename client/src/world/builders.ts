@@ -41,6 +41,7 @@ import {
   topiary,
   willow,
 } from '../garden/park';
+import { balloons, bunting, buntingGlow, buntingHalos, dice, fairArch, fairArchGlow, fairArchHalos, fairBooth, fairBoothGlow, fairBoothHalos, gameFloor } from '../garden/fair';
 
 type Builder = {
   build: (random: Random, variant: number) => BufferGeometry;
@@ -99,6 +100,12 @@ export const BUILDERS: Record<AssetType, Builder> = {
   'paper-lantern': { build: paperLantern, glow: paperLanternGlow, halos: () => [[0, 1.32, 0]] },
   'string-lights': { build: stringLights, glow: stringLightsGlow, halos: stringLightHalos },
   candles: { build: candles, glow: candlesGlow, halos: () => [[0, 0.3, 0]] },
+  bunting: { build: bunting, thin: true, glow: buntingGlow, halos: buntingHalos },
+  'fair-booth': { build: fairBooth, thin: true, glow: fairBoothGlow, halos: fairBoothHalos },
+  'fair-arch': { build: fairArch, thin: true, glow: fairArchGlow, halos: fairArchHalos },
+  'game-floor': { build: gameFloor },
+  balloons: { build: balloons },
+  dice: { build: dice },
 };
 
 const cache = new Map<string, BufferGeometry>();

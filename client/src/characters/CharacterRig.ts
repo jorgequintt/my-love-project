@@ -18,6 +18,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { BodyParams, Side } from '@shared/simulation.ts';
 import { resolveHumanoidBones, type HumanoidBoneName, type HumanoidBones } from './bones';
 import { solveTwoBoneIK } from './twoBoneIK';
+import { blinker, FACES, FaceEyes, hideModelEyes, OPEN_EYES, type EyeLook } from './faceEyes';
 
 // Ground speed at which the placeholder Walk clip doesn't slide, per meter of character height.
 const WALK_CLIP_SPEED_PER_METER = 1.26 / 1.78;
@@ -34,9 +35,16 @@ export type ArmStyle = 'relaxed' | 'embrace' | 'frame';
 export type Motion =
   | { mode: 'walk'; speed: number }
   // `rest` (0–1): al terminar el baile del claro se van quedando quietos, de pie, sin mecerse.
-  // `body`: lo que la variante del vals agrega encima de la animación: bajar (m), inclinarse de costado (radianes,
-  // positivo levanta el lado izquierdo) y arquear la espalda hacia atrás (radianes).
-  | { mode: 'dance'; barU: number; pulse: number; stepping: boolean; stepIndex: number; rest?: number; body?: { drop: number; lean: number; arch: number } };
+  // `body`: lo que la variante del vals agrega encima de la animación (ver DanceBody).
+  | { mode: 'dance'; barU: number; pulse: number; stepping: boolean; stepIndex: number; rest?: number; body?: DanceBody };
+
+// Subir en puntas de pie (m), inclinarse de costado (radianes, positivo levanta el lado izquierdo), arquear la espalda
+// hacia atrás (radianes) y, si se da, adónde mira la cabeza.
+// `hair`: cómo se acomoda la parte de atrás del pelo largo mientras baila (grados [x, y, z]); en el beso manda la del beso.
+export type DanceBody = { lift: number; lean: number; arch: number; gaze?: Gaze; hair?: readonly number[] };
+export type Gaze = { up: number; turn: number };
+// Del tobillo a la punta del pie, en alturas de cuerpo: para estirar el pie lo justo al subir en puntas.
+const FOOT_LENGTH = 0.11;
 
 const parity = (n: number) => ((n % 2) + 2) % 2;
 
@@ -159,6 +167,20 @@ export class CharacterRig {
   private readonly hair: Bone | null;
   // Menos de 1 hace más lentos los cambios de pose y de brazos: al volver del baile del claro, todo se acomoda despacio.
   blendScale = 1;
+  // Los ojos (los dibuja el juego; ver faceEyes.ts). null si el modelo no es ni él ni ella.
+  readonly eyes: FaceEyes | null = null;
+  private readonly face: 'el' | 'ella' | null = null;
+  // Solo para los visores: si se da, los ojos van a esto (igual parpadean) en vez de seguir el momento.
+  eyeOverride: EyeLook | null = null;
+  private eyeLook: EyeLook = { ...OPEN_EYES };
+  private eyeTime = 0;
+  private readonly blink = blinker(Math.random() * 3);
+  private smileLeft = 0;
+  // Dónde está el otro y si van de la mano: así, cada tanto, lo mira de reojo.
+  private partner = new Vector3();
+  private hasPartner = false;
+  private holdingHands = false;
+  private glanceAt = 4 + Math.random() * 4;
 
   constructor(source: { scene: Object3D; animations: AnimationClip[] }) {
     const model = cloneSkinned(source.scene);
@@ -199,6 +221,25 @@ export class CharacterRig {
       mesh.material = (mesh.material as Material).clone();
       this.materials.push(mesh.material as Material);
     });
+
+    this.face = model.getObjectByName('Ella') ? 'ella' : model.getObjectByName('El') ? 'el' : null;
+    if (this.face) {
+      hideModelEyes(model, FACES[this.face]);
+      this.eyes = new FaceEyes(this.bones.Head, FACES[this.face]);
+      this.materials.push(...this.eyes.materials);
+    }
+  }
+
+  // Una sonrisa con los ojos (los arquitos felices) por unos segundos: al tomarse de la mano.
+  smile(seconds: number) {
+    this.smileLeft = Math.max(this.smileLeft, seconds);
+  }
+
+  // Dónde está el otro (null si no hay), y si van de la mano.
+  setPartner(position: Vector3 | null, holding: boolean) {
+    this.hasPartner = position !== null;
+    if (position) this.partner.copy(position);
+    this.holdingHands = holding;
   }
 
   // 0 = presente, 1 = fantasma: se desvanece cuando la conexión con esa persona se pierde.
@@ -268,13 +309,58 @@ export class CharacterRig {
     this.sway.setEffectiveWeight(this.danceWeight * (1 - this.stepWeight));
     this.step.setEffectiveWeight(this.danceWeight * this.stepWeight);
 
-    this.undoDanceBody();
-    this.undoArmIK();
+    this.restoreClipPose();
     this.mixer.update(dt);
     if (dancing && motion.body) this.applyDanceBody(motion.body);
+    this.applyGaze(dancing ? motion.body?.gaze : undefined, dt);
+    this.danceHair = dancing ? motion.body?.hair : undefined;
+    this.danceHairWeight += ((this.danceHair ? 1 : 0) - this.danceHairWeight) * (1 - Math.exp(-3 * dt));
+    if (this.danceHair) this.lastDanceHair = this.danceHair;
     this.applySit(dt);
     this.applyKiss(dt);
+    this.applyEyes(dancing, dt);
     this.root.updateMatrixWorld(true);
+  }
+
+  // Los ojos según el momento: abiertos y parpadeando al caminar (de la mano, cada tanto lo mira de reojo);
+  // bailando, entrecerrados (ella mira hacia arriba, a él; él hacia abajo); en el beso se cierran a medida que se
+  // acercan; y al tomarse de la mano, una sonrisa con los ojos.
+  private applyEyes(dancing: boolean, dt: number) {
+    if (!this.eyes) return;
+    this.eyeTime += dt;
+    this.smileLeft = Math.max(0, this.smileLeft - dt);
+    let goal: EyeLook;
+    if (this.eyeOverride) {
+      goal = this.eyeOverride;
+    } else {
+      goal = { ...OPEN_EYES };
+      if (dancing && this.danceWeight > 0.5) {
+        goal = this.face === 'ella' ? { ...goal, open: 0.8, gazeY: 0.5, brows: 0.15 } : { ...goal, open: 0.72, gazeY: -0.45, brows: 0.15 };
+      } else if (this.hasPartner && this.holdingHands) {
+        // Un vistazo de un segundo y medio cada 5 a 9 s.
+        if (this.eyeTime > this.glanceAt + 1.5) this.glanceAt = this.eyeTime + 5 + Math.random() * 4;
+        if (this.eyeTime > this.glanceAt) {
+          const toward = this.partner.clone().sub(this.root.position);
+          const left = new Vector3(1, 0, 0).applyQuaternion(this.root.quaternion);
+          goal.gazeX = Math.max(-1, Math.min(1, (toward.dot(left) / Math.max(toward.length(), 0.01)) * 1.4));
+          goal.brows = 0.25;
+        }
+      }
+      // El beso: se cierran mientras se acercan.
+      const closing = Math.min(1, Math.max(0, (this.kissWeight - 0.15) / 0.5));
+      goal.open *= 1 - closing * closing * (3 - 2 * closing);
+      if (this.smileLeft > 0 && closing === 0) goal = { ...goal, happy: 1 };
+    }
+    const k = 1 - Math.exp(-6 * dt);
+    const look = this.eyeLook;
+    look.open += (goal.open - look.open) * k;
+    look.gazeX += (goal.gazeX - look.gazeX) * k;
+    look.gazeY += (goal.gazeY - look.gazeY) * k;
+    look.brows += (goal.brows - look.brows) * k;
+    look.happy = goal.happy;
+    // Bailando, parpadean más despacio.
+    const blink = look.happy > 0.5 || look.open < 0.3 ? 1 : this.blink(dancing ? this.eyeTime * 0.6 : this.eyeTime);
+    this.eyes.set({ ...look, open: look.open * blink });
   }
 
   // Sentarse o pararse; la pose cambia en medio segundo.
@@ -317,6 +403,9 @@ export class CharacterRig {
     const hair = this.kissPose.hair;
     if (this.hair) {
       this.hair.quaternion.identity();
+      // Bailando, como quedó para el baile; y en el beso, hacia la del beso.
+      const dance = this.lastDanceHair;
+      if (this.danceHairWeight > 0.001) this.hair.quaternion.slerp(sitQuat.setFromEuler(sitEuler.set(dance[0] * DEG, dance[1] * DEG, dance[2] * DEG)), this.danceHairWeight);
       if (hair && k >= 0.001) this.hair.quaternion.slerp(sitQuat.setFromEuler(sitEuler.set(hair[0] * DEG, hair[1] * DEG, hair[2] * DEG)), k);
     }
     if (k < 0.001) return;
@@ -329,39 +418,69 @@ export class CharacterRig {
       ['Head', p.head, p.turn, -p.tilt],
     ] as const) {
       sitQuat.setFromEuler(sitEuler.set(x * DEG, y * DEG, z * DEG));
-      b[bone].quaternion.slerp(sitQuat, k);
+      this.touch(b[bone]).quaternion.slerp(sitQuat, k);
     }
   }
 
-  // Lo que la variante del vals sumó en el último cuadro, para quitarlo antes del siguiente.
-  private readonly danceBody = { drop: 0, lean: 0, arch: 0 };
+  /**
+   * Lo que se pone encima de las animaciones (el vals, sentarse, el beso, los brazos) se pone sobre la pose que dejó la
+   * animación en este cuadro, y antes del siguiente se la devuelve. Ojo: el mezclador de three.js solo vuelve a escribir
+   * un hueso si su valor animado cambió desde el cuadro anterior (en el vals el pecho, la cabeza y los brazos son fijos;
+   * al caminar, la cabeza también). Sin esto, lo puesto encima se quedaba pegado o se acumulaba: la espalda doblada en
+   * el vals, los brazos torcidos según lo de antes, la cabeza inclinada del beso al volver a caminar.
+   */
+  private readonly clipPose = new Map<Object3D, { quaternion: Quaternion; position: Vector3; saved: boolean }>();
 
-  // Se suma encima de la animación. Ojo: el mezclador solo vuelve a escribir un hueso si su valor animado cambió
-  // (el pecho y la cabeza del vals son fijos), así que lo sumado se quita siempre antes de mezclar (`undoDanceBody`):
-  // si no, se acumula cuadro a cuadro hasta doblarla.
-  private applyDanceBody({ drop, lean, arch }: { drop: number; lean: number; arch: number }) {
+  // Antes de tocar un hueso: se anota cómo lo dejó la animación (una vez por cuadro).
+  private touch(bone: Object3D) {
+    let saved = this.clipPose.get(bone);
+    if (!saved) {
+      saved = { quaternion: new Quaternion(), position: new Vector3(), saved: false };
+      this.clipPose.set(bone, saved);
+    }
+    if (saved.saved) return bone;
+    saved.quaternion.copy(bone.quaternion);
+    saved.position.copy(bone.position);
+    saved.saved = true;
+    return bone;
+  }
+
+  private restoreClipPose() {
+    for (const [bone, saved] of this.clipPose) {
+      if (!saved.saved) continue;
+      bone.quaternion.copy(saved.quaternion);
+      bone.position.copy(saved.position);
+      saved.saved = false;
+    }
+  }
+
+  // La variante del vals encima de la animación: sube en puntas de pie (la cadera sube y los pies se estiran, así no
+  // se hunden en el piso), se inclina hacia donde va y ella arquea la espalda.
+  private applyDanceBody({ lift, lean, arch }: DanceBody) {
     const w = this.danceWeight;
-    const d = this.danceBody;
-    d.drop = drop * w;
-    d.lean = lean * w;
-    d.arch = arch * w;
-    this.offsetDanceBody(1);
-  }
-
-  private undoDanceBody() {
-    const d = this.danceBody;
-    if (d.drop === 0 && d.lean === 0 && d.arch === 0) return;
-    this.offsetDanceBody(-1);
-    d.drop = d.lean = d.arch = 0;
-  }
-
-  private offsetDanceBody(sign: 1 | -1) {
-    const { drop, lean, arch } = this.danceBody;
     const b = this.bones;
-    b.Hips.position.y -= sign * drop;
-    b.Spine.quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(0, 0, sign * lean)));
-    b.Chest.quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(-sign * arch, 0, 0)));
-    b.Head.quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(-sign * arch * 0.6, 0, 0)));
+    this.touch(b.Hips).position.y += lift * w;
+    const toes = Math.asin(Math.min(1, (lift * w) / (FOOT_LENGTH * this.height)));
+    if (toes > 0.001) {
+      for (const side of ['Left', 'Right'] as const) this.touch(b[`${side}Foot`]).quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(toes, 0, 0)));
+    }
+    this.touch(b.Spine).quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(0, 0, lean * w)));
+    this.touch(b.Chest).quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(-arch * w, 0, 0)));
+    this.touch(b.Head).quaternion.multiply(sitQuat.setFromEuler(sitEuler.set(-arch * 0.6 * w, 0, 0)));
+  }
+
+  // Bailando, adónde mira (ella, hacia arriba, a la cara de él): grados hacia arriba y de giro.
+  private gazeWeight = 0;
+  private danceHair: readonly number[] | undefined;
+  private lastDanceHair: readonly number[] = [0, 0, 0];
+  private danceHairWeight = 0;
+  private gaze: Gaze = { up: 0, turn: 0 };
+  private applyGaze(gaze: Gaze | undefined, dt: number) {
+    if (gaze) this.gaze = gaze;
+    this.gazeWeight += ((gaze ? 1 : 0) - this.gazeWeight) * (1 - Math.exp(-3 * dt));
+    if (this.gazeWeight < 0.001) return;
+    sitQuat.setFromEuler(sitEuler.set(-this.gaze.up * DEG, this.gaze.turn * DEG, 0));
+    this.touch(this.bones.Head).quaternion.slerp(sitQuat, this.gazeWeight);
   }
 
   private applySit(dt: number) {
@@ -373,49 +492,30 @@ export class CharacterRig {
     const b = this.bones;
     const pose = (bone: HumanoidBoneName, x: number, y = 0, z = 0, weight = w) => {
       sitQuat.setFromEuler(sitEuler.set(x * DEG, y * DEG, z * DEG));
-      b[bone].quaternion.slerp(sitQuat, weight);
+      this.touch(b[bone]).quaternion.slerp(sitQuat, weight);
     };
     for (const side of ['Left', 'Right'] as const) {
       pose(`${side}UpperLeg`, -88, 0, 0);
       pose(`${side}LowerLeg`, 92, 0, 0);
       pose(`${side}Foot`, -4, 0, 0);
     }
-    b.Hips.position.y += (SIT_HIPS_Y - b.Hips.position.y) * w;
+    this.touch(b.Hips).position.y += (SIT_HIPS_Y - b.Hips.position.y) * w;
     const l = this.leanWeight;
     if (l < 0.001) return;
     // Rotar en Z positivo levanta el lado izquierdo: para inclinarse hacia la izquierda va negativo.
     // Se fija la rotación entera (no se suma a la de la animación): no todos los huesos los vuelve a poner
     // el mezclador en cada cuadro, y sumada se acumularía hasta dar vueltas.
     const tilt = -this.leanSide * l;
-    b.Spine.quaternion.setFromEuler(sitEuler.set(0, 0, tilt * LEAN.spine * DEG));
-    b.Chest.quaternion.setFromEuler(sitEuler.set(0, 0, tilt * LEAN.chest * DEG));
-    b.Head.quaternion.setFromEuler(sitEuler.set(4 * l * DEG, this.leanSide * l * LEAN.headTurn * DEG, tilt * LEAN.head * DEG));
-  }
-
-  // Los brazos como estaban antes del IK del cuadro anterior (lo que puso la animación). El mezclador solo vuelve a
-  // escribir un hueso si su valor animado cambió (en el vals los brazos son fijos): sin esto, el IK arrancaría de su
-  // propio resultado anterior y el brazo se iría torciendo sobre sí mismo según lo que hicieron antes del baile.
-  private readonly armBase = {
-    Left: { upper: new Quaternion(), lower: new Quaternion(), saved: false },
-    Right: { upper: new Quaternion(), lower: new Quaternion(), saved: false },
-  };
-
-  private undoArmIK() {
-    for (const side of ['Left', 'Right'] as const) {
-      const base = this.armBase[side];
-      if (!base.saved) continue;
-      this.bones[`${side}UpperArm`].quaternion.copy(base.upper);
-      this.bones[`${side}LowerArm`].quaternion.copy(base.lower);
-      base.saved = false;
-    }
+    this.touch(b.Spine).quaternion.setFromEuler(sitEuler.set(0, 0, tilt * LEAN.spine * DEG));
+    this.touch(b.Chest).quaternion.setFromEuler(sitEuler.set(0, 0, tilt * LEAN.chest * DEG));
+    this.touch(b.Head).quaternion.setFromEuler(sitEuler.set(4 * l * DEG, this.leanSide * l * LEAN.headTurn * DEG, tilt * LEAN.head * DEG));
   }
 
   applyArmIK(dt: number) {
+    // Los brazos también se devuelven a la animación antes del cuadro siguiente (ver `clipPose`).
     for (const side of ['Left', 'Right'] as const) {
-      const base = this.armBase[side];
-      base.upper.copy(this.bones[`${side}UpperArm`].quaternion);
-      base.lower.copy(this.bones[`${side}LowerArm`].quaternion);
-      base.saved = true;
+      this.touch(this.bones[`${side}UpperArm`]);
+      this.touch(this.bones[`${side}LowerArm`]);
     }
     const blend = 1 - Math.exp(-IK_BLEND_RATE * this.blendScale * dt);
     this.basis(forward, left);

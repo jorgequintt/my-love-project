@@ -8,6 +8,7 @@ import {
   CylinderGeometry,
   Group,
   Mesh,
+  PlaneGeometry,
   MeshBasicMaterial,
   MeshLambertMaterial,
   OctahedronGeometry,
@@ -273,6 +274,12 @@ function RunScene({ ctx, hurdles, runners, views }: SceneProps) {
             pivot.add(stripe);
           }
           group.add(pivot);
+          // Su sombra en el piso, justo debajo (como la de los que corren): se ve dónde está la valla respecto de la
+          // propia sombra, y cuándo saltar.
+          const shadow = new Mesh(new PlaneGeometry(0.86, 0.2).rotateX(-Math.PI / 2), mats.shadow);
+          shadow.position.y = 0.011;
+          shadow.renderOrder = 1;
+          group.add(shadow);
           group.position.set(LANE_X[seat], 0, -at);
           return { group, pivot, knockedAt: -1 };
         }),

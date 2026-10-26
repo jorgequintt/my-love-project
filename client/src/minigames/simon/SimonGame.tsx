@@ -8,6 +8,7 @@ import {
   CylinderGeometry,
   Float32BufferAttribute,
   Group,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -629,25 +630,32 @@ function SimonScene({ ctx, timeline, dancers, views }: SceneProps) {
         else if (d >= 0.12 && d < 0.36) raise = Math.min(raise, (d - 0.12) / 0.24);
       }
     }
-    // Lo balancea desde el hombro que da a la cámara, de arriba abajo por el costado: así las manos no le
-    // pasan por la cabeza (tan grande) y el martillo en alto se ve.
+    // Lo balancea desde el hombro que da a la cámara, por el costado (así no le pasa por la cabeza, tan grande): en un
+    // solo plano vertical, desde arriba y un poco atrás hasta la cabeza del otro, con la cara del martillo siempre por
+    // delante en el movimiento (antes la cabeza del martillo quedaba girada de cualquier modo alrededor del mango).
     const side = new Vector3(Math.cos(facing), 0, -Math.sin(facing));
     const shoulder = side.z >= 0 ? 1 : -1;
     const pivot = chibi.root.position
       .clone()
       .add(new Vector3(Math.sin(facing) * 0.06, chibi.height * 0.55, Math.cos(facing) * 0.06))
       .addScaledVector(side, shoulder * chibi.height * 0.3);
-    const aimAt = target === null ? pivot.clone().add(new Vector3(0, -0.3, 0.4)) : new Vector3(PLAYER_X[target], STAGE_TOP + chibis[target].height * 0.95, PLAYER_Z);
-    const down = aimAt.clone().sub(pivot);
+    const aimAt = target === null ? pivot.clone().add(new Vector3(Math.sin(facing) * 0.4, -0.3, Math.cos(facing) * 0.4)) : new Vector3(PLAYER_X[target], STAGE_TOP + chibis[target].height * 0.95, PLAYER_Z);
+    const toward = aimAt.clone().sub(pivot);
     // La cabeza del martillo (más grande) apoya sobre la cabeza del otro, no adentro.
-    const length = Math.max(0.35, down.length() - 0.14);
-    down.normalize();
-    // Arriba y bien atrás: el martillo queda detrás del hombro antes de bajar.
-    const up = new Vector3(-down.x * 0.9, 1, -down.z * 0.9).normalize();
-    const dir = up.multiplyScalar(raise).add(down.clone().multiplyScalar(1 - raise)).normalize();
+    const length = Math.max(0.35, toward.length() - 0.14);
+    // El plano del golpe: la vertical y la dirección (horizontal) hacia el otro.
+    const ahead = new Vector3(toward.x, 0, toward.z);
+    if (ahead.lengthSq() < 1e-6) ahead.set(Math.sin(facing), 0, Math.cos(facing));
+    ahead.normalize();
+    // Ángulo desde la vertical hacia adelante: arriba un poco atrás (−0,35) y abajo, justo sobre la cabeza del otro.
+    const hitAngle = Math.atan2(toward.dot(ahead), toward.y);
+    const angle = hitAngle + (-0.35 - hitAngle) * (raise * raise * (3 - 2 * raise));
+    const dir = new Vector3(0, Math.cos(angle), 0).addScaledVector(ahead, Math.sin(angle));
+    // Hacia dónde se mueve al bajar: la cara del martillo apunta para ahí.
+    const swing = new Vector3(0, -Math.sin(angle), 0).addScaledVector(ahead, Math.cos(angle));
     mallet.group.visible = true;
     mallet.group.position.copy(pivot);
-    mallet.group.quaternion.setFromUnitVectors(X_AXIS, dir);
+    mallet.group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(dir, new Vector3().crossVectors(swing, dir), swing));
     mallet.setLength(length);
     // Las dos manos en el mango, con los codos hacia afuera y abajo.
     const low = new Vector3(0, -0.45, 0);
@@ -840,7 +848,6 @@ function makeMallet() {
   return { group, setLength };
 }
 
-const X_AXIS = new Vector3(1, 0, 0);
 // Raíces del bajo, un compás cada una (Do, La, Fa, Sol: alegre y sin sorpresas).
 const BASS_ROOTS = [130.81, 110, 87.31, 98];
 

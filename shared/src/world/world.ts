@@ -69,6 +69,20 @@ export function worldFromGarden(): WorldDoc {
   };
 }
 
+// Los pisos sobre el pasto (el de la glorieta): quien está encima se para a esa altura, sin hundir los pies.
+export type Floor = { x: number; z: number; radius: number; height: number };
+export function floorsOf(doc: WorldDoc): Floor[] {
+  return (Object.entries(doc.objects) as [AssetType, Item[]][]).flatMap(([type, items]) => {
+    const floor = CATALOG[type].floor;
+    return floor ? items.map((item) => ({ x: item.x, z: item.z, radius: floor.radius * item.s, height: floor.height * item.s })) : [];
+  });
+}
+export function floorHeightAt(floors: readonly Floor[], x: number, z: number) {
+  let height = 0;
+  for (const floor of floors) if (Math.hypot(x - floor.x, z - floor.z) < floor.radius) height = Math.max(height, floor.height);
+  return height;
+}
+
 // Obstáculos para caminar: troncos, arbustos, rocas, bancos, farolitos y el agua.
 export function worldCollision(doc: WorldDoc): World {
   const obstacles: Obstacle[] = [];

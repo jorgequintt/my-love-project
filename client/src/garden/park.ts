@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry, OctahedronGeometry, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Float32BufferAttribute, IcosahedronGeometry, OctahedronGeometry, Quaternion, SphereGeometry, Vector3 } from 'three';
 import type { Random } from '@shared/random.ts';
 import { PALETTE } from '../ui/theme';
 import { around, bake, blade, FLOWER_HEX, GARDEN_COLORS as C, piece, place, tilt } from './assets';
@@ -321,7 +321,7 @@ const garland = (from: number, to: number, t: number) => {
 const columnAngle = (i: number) => (i / GLORIETA.columns) * Math.PI * 2;
 
 // Una vara recta de `a` a `b` (para costillas, vigas y guirnaldas).
-function rod(a: Vector3, b: Vector3, width: number, color: string, random: Random) {
+export function rod(a: Vector3, b: Vector3, width: number, color: string, random: Random) {
   const length = a.distanceTo(b);
   const geometry = piece(new BoxGeometry(width, length, width), color, random, { vary: 0.05 });
   const direction = b.clone().sub(a).normalize();
@@ -329,10 +329,87 @@ function rod(a: Vector3, b: Vector3, width: number, color: string, random: Rando
   return place(geometry, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, rotation);
 }
 
+// La rosa de piedra del piso: colores y radios (de afuera hacia adentro).
+const ROSETTE = {
+  grout: '#6f5f6d',
+  pale: '#ddd0d4',
+  rose: '#c49fb1',
+  field: '#e9ddd8',
+  starLight: '#d8b2c3',
+  starDark: '#9a6681',
+  starBack: '#c7a6b6',
+  center: '#e9c47e',
+  // Anillos de baldosas: [radio de adentro, radio de afuera, cuántas].
+  rings: [
+    [2.28, 3.0, 24],
+    [1.5, 2.16, 16],
+  ] as const,
+  fieldRadius: 1.38,
+};
+
+// Triángulos chatos sobre el piso, a la altura `y`, mirando hacia arriba. Puntos en (x, z).
+export function flat(triangles: [number, number][][], y: number, color: string, random: Random) {
+  const positions: number[] = [];
+  for (const [a, b, c] of triangles) {
+    // Que mire hacia arriba: la normal (b − a) × (c − a) tiene que apuntar a +y, o sea este producto, negativo.
+    const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const ordered = cross < 0 ? [a, b, c] : [a, c, b];
+    for (const [x, z] of ordered) positions.push(x, y, z);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  return piece(geometry, color, random, { vary: 0.05 });
+}
+export const at = (angle: number, r: number): [number, number] => [Math.sin(angle) * r, Math.cos(angle) * r];
+
+// Un tramo de anillo (una baldosa curva), con una junta angosta a cada lado.
+export function sector(inner: number, outer: number, from: number, to: number, y: number, color: string, random: Random) {
+  const steps = 3;
+  const triangles: [number, number][][] = [];
+  for (let k = 0; k < steps; k++) {
+    const a = from + ((to - from) * k) / steps;
+    const b = from + ((to - from) * (k + 1)) / steps;
+    triangles.push([at(a, inner), at(a, outer), at(b, outer)], [at(a, inner), at(b, outer), at(b, inner)]);
+  }
+  return flat(triangles, y, color, random);
+}
+
+// La rosa: dos anillos de baldosas curvas que alternan piedra pálida y rosada, un círculo de piedra clara, y en el
+// centro una estrella de ocho puntas (una hacia cada columna, cada punta mitad clara y mitad oscura, como una rosa
+// de los vientos) sobre otra más chica girada, y un medallón dorado en el medio.
+function rosette(random: Random) {
+  const pieces: BufferGeometry[] = [];
+  const grout = 0.012;
+  for (const [inner, outer, count] of ROSETTE.rings) {
+    const step = (Math.PI * 2) / count;
+    for (let i = 0; i < count; i++) {
+      // Las juntas en ángulo, más finas por fuera: la misma separación en metros.
+      const gap = grout / outer;
+      pieces.push(sector(inner, outer, i * step + gap, (i + 1) * step - gap, 0.032, i % 2 === 0 ? ROSETTE.pale : ROSETTE.rose, random));
+    }
+  }
+  pieces.push(sector(0, ROSETTE.fieldRadius, 0, Math.PI * 2, 0.032, ROSETTE.field, random));
+  const columns = GLORIETA.columns;
+  const star = (offset: number, tip: number, waist: number, y: number, light: string, dark: string) => {
+    for (let i = 0; i < columns; i++) {
+      const angle = columnAngle(i) + offset;
+      const half = Math.PI / columns;
+      pieces.push(flat([[[0, 0], at(angle - half, waist), at(angle, tip)]], y, light, random));
+      pieces.push(flat([[[0, 0], at(angle, tip), at(angle + half, waist)]], y, dark, random));
+    }
+  };
+  // La de atrás, más chica y entre las puntas de la grande.
+  star(Math.PI / columns, 0.86, 0.32, 0.035, ROSETTE.starBack, ROSETTE.starBack);
+  star(0, 1.26, 0.42, 0.038, ROSETTE.starLight, ROSETTE.starDark);
+  pieces.push(sector(0, 0.2, 0, Math.PI * 2, 0.04, ROSETTE.center, random));
+  return pieces;
+}
+
 export function glorieta(random: Random) {
   const cream = (geometry: BufferGeometry) => piece(geometry, CREAM, random, { vary: 0.05 });
   const { columns, radius, height } = GLORIETA;
-  const pieces = [place(piece(new CylinderGeometry(GLORIETA.floor, GLORIETA.floor + 0.08, 0.03, 16), '#b9a9b6', random, { vary: 0.04 }), 0, 0.015, 0)];
+  // El piso: la base oscura (que es también la junta entre baldosas y el borde) y encima la rosa de piedra.
+  const pieces = [place(piece(new CylinderGeometry(GLORIETA.floor, GLORIETA.floor + 0.08, 0.03, 24), ROSETTE.grout, random, { vary: 0.03 }), 0, 0.015, 0), ...rosette(random)];
   for (let i = 0; i < columns; i++) {
     const angle = columnAngle(i);
     const next = columnAngle(i + 1);
@@ -396,7 +473,7 @@ export function glorieta(random: Random) {
     const angle = random() * Math.PI * 2;
     const r = Math.sqrt(random()) * (radius - 0.2);
     const color = [C.blossom, C.blossomLight, PALETTE.wine][Math.floor(random() * 3)];
-    pieces.push(place(piece(new CircleGeometry(0.045, 5), color, random, { vary: 0.1 }), Math.sin(angle) * r, 0.034, Math.cos(angle) * r, tilt(X, -Math.PI / 2).premultiply(tilt(Y, random() * 6))));
+    pieces.push(place(piece(new CircleGeometry(0.045, 5), color, random, { vary: 0.1 }), Math.sin(angle) * r, 0.042, Math.cos(angle) * r, tilt(X, -Math.PI / 2).premultiply(tilt(Y, random() * 6))));
   }
   return bake(pieces);
 }
