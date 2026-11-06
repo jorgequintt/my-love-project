@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -130 260 260" width="780" height="780" font-family="Georgia, serif">
+<rect x="-130" y="-130" width="260" height="260" fill="#241a30"/>
+<defs><clipPath id="mundo"><circle cx="0" cy="0" r="109"/></clipPath><radialGradient id="fog"><stop offset="0.75" stop-color="#3a4a45"/><stop offset="1" stop-color="#5b4466"/></radialGradient></defs>
+<circle cx="0" cy="0" r="110" fill="url(#fog)" stroke="#c98aa2" stroke-width="0.8"/>
+<circle cx="0" cy="0" r="61" fill="none" stroke="#f6e3ea" stroke-opacity="0.35" stroke-dasharray="2 2" stroke-width="0.5"/>
+<text x="30" y="46" fill="#f6e3ea" fill-opacity="0.6" font-size="3.2" text-anchor="middle">el jardín de hoy (61 m)</text>
+<path d="M-78,-110 -80,-70 -72,-40 -76,-10 -68,20 -74,60 -70,110" fill="none" stroke="#7fa6c9" stroke-width="3.2" stroke-linecap="round" opacity="0.85" clip-path="url(#mundo)"/>
+<circle cx="0" cy="0" r="64" fill="none" stroke="#e8d3b0" stroke-opacity="0.7" stroke-width="1"/>
+<polyline points="-7,-35 -3,-33 1,-31 0,-26 -1,-22 2,-16 0,-13 0,-10" fill="none" stroke="#e8d3b0" stroke-width="1.6"/>
+<polyline points="-5,4 -7,8 -6,14 -2,17 1,20 0,23" fill="none" stroke="#e8d3b0" stroke-width="1.6"/>
+<polyline points="-10,-47 -10,-43" fill="none" stroke="#e8d3b0" stroke-width="1.6"/>
+<polyline points="-45,0 -25,-4 -6,-3" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-45,0 -30,-20 -12,-34" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-45,0 -64,0" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="0,31 0,64" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="0,64 0,100" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-6,-40 -5,-64 -5,-95" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="64,0 75,-15" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-35,-70 -28,-58" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="50,-55 45,-45" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="55,20 62,10" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="50,70 45,47" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-55,60 -45,46" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<polyline points="-15,70 -12,62" fill="none" stroke="#e8d3b0" stroke-width="1.2" stroke-dasharray="2 1.2"/>
+<circle cx="0" cy="-3" r="7.5" fill="#ffd68c" fill-opacity="0.35" stroke="#ffd68c" stroke-width="0.6"/>
+<text x="0" y="-3" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">Claro de la luna</text>
+<text x="0" y="1.4000000000000004" fill="#f6e3ea" font-size="2.8" text-anchor="middle">el baile</text>
+<circle cx="-10" cy="-38" r="8" fill="#c98aa2" fill-opacity="0.35" stroke="#c98aa2" stroke-width="0.6"/>
+<text x="-10" y="-38" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">La feria</text>
+<text x="-10" y="-33.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">los juegos · banco</text>
+<circle cx="0" cy="31" r="6" fill="#a8c0d8" fill-opacity="0.35" stroke="#a8c0d8" stroke-width="0.6"/>
+<text x="0" y="31" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">La fuente</text>
+<text x="0" y="35.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">banco</text>
+<circle cx="-45" cy="0" r="11" fill="#f0a8c4" fill-opacity="0.55" stroke="#f0a8c4" stroke-width="0.6"/>
+<text x="-45" y="0" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">♡ La casita</text>
+<text x="-45" y="4.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">aquí empiezan · columpio · buzón</text>
+<circle cx="-35" cy="-70" r="16" fill="#e9c46a" fill-opacity="0.55" stroke="#e9c46a" stroke-width="0.6"/>
+<text x="-35" y="-70" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El prado de las flores</text>
+<text x="-35" y="-65.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">correr · círculo de hongos (saltar)</text>
+<circle cx="-72" cy="-15" r="6" fill="#7fa6c9" fill-opacity="0.55" stroke="#7fa6c9" stroke-width="0.6"/>
+<text x="-72" y="-16" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">Islita del sauce</text>
+<text x="-72" y="-11.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">piedras para cruzar (saltar)</text>
+<circle cx="-55" cy="60" r="12" fill="#b07fd0" fill-opacity="0.55" stroke="#b07fd0" stroke-width="0.6"/>
+<text x="-55" y="60" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El bosque de los hongos</text>
+<text x="-55" y="64.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">rebotar · nido (saltar)</text>
+<circle cx="50" cy="-55" r="13" fill="#e77f9b" fill-opacity="0.55" stroke="#e77f9b" stroke-width="0.6"/>
+<text x="50" y="-55" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El jardín secreto</text>
+<text x="50" y="-50.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">laberinto · puerta de hiedra (llamar)</text>
+<circle cx="55" cy="20" r="9" fill="#8ec5c1" fill-opacity="0.55" stroke="#8ec5c1" stroke-width="0.6"/>
+<text x="55" y="20" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El laguito del puente</text>
+<text x="55" y="24.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">patitos · botellitas</text>
+<circle cx="75" cy="-15" r="7" fill="#9c7b5b" fill-opacity="0.55" stroke="#9c7b5b" stroke-width="0.6"/>
+<text x="75" y="-15" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El árbol viejo</text>
+<text x="75" y="-10.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">ardilla (llamar)</text>
+<circle cx="50" cy="70" r="10" fill="#5e7a6a" fill-opacity="0.55" stroke="#5e7a6a" stroke-width="0.6"/>
+<text x="50" y="70" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El pinar del búho</text>
+<text x="50" y="74.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">de noche (llamar)</text>
+<circle cx="-15" cy="70" r="5" fill="#8a9a6a" fill-opacity="0.55" stroke="#8a9a6a" stroke-width="0.6"/>
+<text x="-15" y="70" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El tronco caído</text>
+<text x="-15" y="74.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">caminar por arriba (saltar)</text>
+<circle cx="0" cy="100" r="7" fill="#d8c3e8" fill-opacity="0.55" stroke="#d8c3e8" stroke-width="0.6"/>
+<text x="0" y="98" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">El mirador</text>
+<text x="0" y="102.4" fill="#f6e3ea" font-size="2.8" text-anchor="middle">el borde: mar de niebla</text>
+<circle cx="-5" cy="-95" r="9" fill="#ffe7a0" fill-opacity="0.55" stroke="#ffe7a0" stroke-width="0.6"/>
+<text x="-5" y="-96" fill="#fff3f7" font-size="4" text-anchor="middle" font-weight="bold">Campo de luciérnagas</text>
+<text x="-5" y="-91.6" fill="#f6e3ea" font-size="2.8" text-anchor="middle">el borde: de noche</text>
+<text x="118" y="-118" fill="#f6e3ea" font-size="4" text-anchor="middle">N ↑</text>
+<g font-size="3" fill="#f6e3ea"><text x="-126" y="116">— sendero · - - - sendero nuevo · azul: arroyo</text><text x="-126" y="121">círculos claros: lugares de siempre · fuertes: nuevos</text><text x="-126" y="126">radio para caminar: 110 m (antes 61) · niebla a ~80 m</text></g>
+</svg>

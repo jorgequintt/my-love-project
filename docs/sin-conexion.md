@@ -428,6 +428,12 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   desarrollo: `?estres`, `?sinparcelas`, `?parcela=N`, y `window.__render` (dibujos y triángulos). *borrador*: no
   hizo falta simplificar los árboles lejanos con estos números; queda para cuando se mida en su iPhone. La meta de 30
   cuadros por segundo hay que medirla en el teléfono (el panel del navegador no sirve para eso).
+- **Fase 7 (hecha, 6 nov).** La propuesta del bosque está en `docs/bosque.md`, con su mapa (`bosque-mapa.png`):
+  radio de 110 m, niebla a unos 80 m, un sendero en anillo con farolitos, la casita al oeste del Claro de la luna, y
+  once lugares nuevos con lo que se hace juntos, sus secretos de saltar y llamar y sus materiales (el prado de las
+  flores, el arroyo con la islita del sauce, el bosque de los hongos, el jardín secreto, el laguito del puente, el
+  árbol viejo, el pinar del búho, el tronco caído, el mirador y el campo de luciérnagas en los bordes). Lo de siempre
+  queda donde está. Preguntas para Jorge al final del spec (lomas, tamaño, lugares, animales nuevos).
 
 ## Preguntas abiertas
 
