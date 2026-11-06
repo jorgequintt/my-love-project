@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
+  BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
   CircleGeometry,
@@ -370,9 +371,9 @@ function buildLayer(type: AssetType, items: Item[], glade: Zone | null = null) {
       const colors = new Float32Array(halos.length * 3);
       const sizes = new Float32Array(halos.length);
       const geometry = new BufferGeometry();
-      geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-      geometry.setAttribute('aSize', new Float32BufferAttribute(sizes, 1));
+      geometry.setAttribute('position', new BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new BufferAttribute(colors, 3));
+      geometry.setAttribute('aSize', new BufferAttribute(sizes, 1));
       // Encendido: el color de la vela; los del claro, cada uno con su brillo (y un poco más chico apagado).
       const light = (i: number, level: number) => {
         const { size } = halos[i];
