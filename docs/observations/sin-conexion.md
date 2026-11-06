@@ -51,3 +51,9 @@ Con respecto a tus preguntas restantes:
 * Las puede borrar solo quien las escribió, pero al colectarse, se borran del mundo y pasan a guardarse a un archivo en la casita
 * Las cosas para encontrar las reparte el juego ya que yo tambien deberia poder jugar esto con ella.
 * Si, ella puede mover lo que yo puse
+
+## Sexta parte (6 nov 2026)
+
+* Si, diseñalo. Ten sensibilidad y hazlo bonito y divertido para ambos. Deseo jugar y divertirme con esto junto a ella tambien.
+* Si, me gusta ese nombre
+* [publicar] sería ideal que pueda cuando la casita esté lista.

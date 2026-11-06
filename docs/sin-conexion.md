@@ -295,11 +295,11 @@ juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no
 - Prueba: el navegador del panel en modo «sin conexión» debe abrir y jugar. En el iPhone de verdad lo prueba Jorge
   (el panel no puede imitar «Agregar a inicio» de iOS).
 
-**Fase 4. Dirección fija, gratis** (SC-8, SC-8a, SC-9) **⏸ Jorge**
+**Fase 4. Dirección fija, gratis** (SC-8, SC-8a, SC-9) — Jorge ya inició sesión en Cloudflare (6 nov). La dirección
+es `nuestra-casita.pages.dev` (Jorge, 6 nov).
 - La app lee `servidor.json` para encontrar al servidor. Un comando de Jorge abre el túnel y actualiza ese archivo. La
   página de referencia para instalar.
-- Necesita de Jorge: crear el proyecto de Cloudflare Pages en su cuenta e iniciar sesión una vez en la computadora
-  (`wrangler login`). Lo demás queda listo antes.
+- Se crea el proyecto en Pages, pero no se publica el juego ahí hasta la fase 13.
 
 **Fase 5. Lo que queda: guardar y juntar** (SC-40 a SC-43)
 - La lista de cambios: se guarda en el teléfono, se manda y se recibe al conectarse, el servidor guarda la lista
@@ -318,10 +318,11 @@ juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no
 - Prueba: el contador de cuadros y cuántas cosas se dibujan, antes y después. Lo fino lo mide Jorge en su iPhone
   (o en uno parecido).
 
-**Fase 7. El bosque nuevo: propuesta** (SC-100, SC-102) **⏸ Jorge**
+**Fase 7. El bosque nuevo: propuesta** (SC-100, SC-102) — Jorge (6 nov): «Sí, diseñalo. Ten sensibilidad y hazlo
+bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jorge lo ajusta después.
 - Un spec aparte, `docs/bosque.md`: el mapa más grande, sus zonas y paisajes, los caminos desde la casita, las zonas
   de siempre, y dónde va cada secreto. Con un dibujo del mapa para que Jorge lo mire y lo cambie.
-- Necesita de Jorge: decidir sobre la propuesta. Mientras tanto, la casita se construye en un claro provisional.
+- Bonito y divertido para los dos: Jorge también quiere jugarlo y divertirse con ella.
 
 **Fase 8. El bosque nuevo: construirlo**
 - Armar el mundo según lo que Jorge decidió en `docs/bosque.md`, como un mundo del editor (para que él lo pueda
@@ -361,8 +362,7 @@ juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no
 - Juntar la rama con `master`, subir el juego a Pages, pasar los datos de producción y abrir el túnel con el comando
   nuevo. Jorge instala la app en el teléfono de ella.
 - Necesita de Jorge: el permiso para publicar, y elegir el momento (no mientras estén jugando).
-- Se puede publicar antes por partes (por ejemplo, después de la fase 5, para que ella ya pueda jugar sin conexión)
-  si Jorge quiere.
+- Se publica todo junto cuando la casita esté lista (Jorge, 6 nov).
 
 ### Cómo va
 
@@ -384,5 +384,5 @@ juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no
 10. **Repartir (SC-79a):** ¿cuántas cosas nuevas por día, y se acumulan las de los días que nadie entró? *borrador*:
     unas 3 a 5 por día; se acumulan hasta una semana.
 11. **Encontrar juntos:** si están los dos y uno recoge algo, ¿es de los dos? *borrador*: sí; hay una sola casita.
-12. **Plan por fases:** ¿te parece bien el orden? ¿Quieres que ella pueda jugar sin conexión cuanto antes (publicar
+12. ~~Plan por fases~~ Respondida: se publica todo junto cuando la casita esté lista. Era: ¿te parece bien el orden? ¿Quieres que ella pueda jugar sin conexión cuanto antes (publicar
     después de la fase 5, antes de la casita), o publicamos todo junto al final?
