@@ -449,6 +449,20 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   Probado en la sala de prueba: entrar y salir, las paredes desde adentro y desde afuera, acostarse y levantarse.
   Falta probar a los dos juntos en la cama (con la bot no se puede) y verla en su iPhone. *borrador*: medidas
   (8 × 7 m por fuera), colores y la cámara de adentro.
+- **Fase 10 (hecha, 6 nov).** Adentro de la casita aparece «Decorar» (arriba al medio), que abre una hoja abajo con
+  tres pestañas. «Pintar»: las cuatro paredes de adentro, el piso, la puerta y el techo de afuera, con los 10 colores
+  del spec; las paredes con sus 8 patrones (liso, rayas, lunares, vichy, florecitas, corazoncitos, moñitos, friso y
+  papel) y el piso con 5 (madera clara, madera blanca, damero, baldosas de flores, alfombrado). Los patrones se
+  dibujan en el momento (no se bajan imágenes) y las paredes pintadas respetan los huecos de ventanas y puerta.
+  «Muebles»: la primera tanda de 15 (sillón capitoné, puf, silla de mimbre, tocador con espejo, mesita con lámpara de
+  flecos, mesita con juego de té, cómoda con flores, estante de libros, alfombra de flores, alfombra corazón, florero
+  de rosas, osito con moño, gramófono, lámpara de pie con flecos, maceta de peonías); tocar uno lo pone delante,
+  mirando a quien lo puso. «Mover»: el mueble más cercano se gira, se trae delante o se guarda. Todo va a lo que
+  queda (fase 5), con posiciones relativas a la casa, así que funciona sin conexión y lo ve el otro. Si dos muebles
+  quedan encimados, el más nuevo se dibuja corrido (SC-42), y nada queda sobre la cama. Probado a 375 px: pintar
+  las siete partes, poner un sillón; se ve adentro. *borrador*: por ahora están todos los muebles disponibles (en la
+  fase 12 salen de lo encontrado), los muebles no chocan (se atraviesan) y los marcos de las ventanas de afuera no se
+  pintan todavía.
 
 ## Preguntas abiertas
 

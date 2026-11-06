@@ -22,12 +22,12 @@ const LEAF = '#6f8f68';
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
-const DOOR_HEIGHT = 2.15;
+export const DOOR_HEIGHT = 2.15;
 // El techo: qué tan empinado (rad) y cuánto sobresale (m).
-const ROOF_PITCH = (44 * Math.PI) / 180;
-const ROOF_OVERHANG = 0.6;
+export const ROOF_PITCH = (44 * Math.PI) / 180;
+export const ROOF_OVERHANG = 0.6;
 // Ventanas: al frente (a los lados de la puerta), a los costados y atrás. [x o z del centro, en qué pared].
-const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[] = [
+export const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[] = [
   { wall: 'front', at: -2.45 },
   { wall: 'front', at: 2.45 },
   { wall: 'left', at: -1.4 },
@@ -37,7 +37,7 @@ const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[] = [
   { wall: 'back', at: -2 },
   { wall: 'back', at: 2 },
 ];
-const WINDOW = { width: 1, height: 1.1, sill: 1 };
+export const WINDOW = { width: 1, height: 1.1, sill: 1 };
 
 const box = (w: number, h: number, d: number, color: string, random: Random, x: number, y: number, z: number) => place(piece(new BoxGeometry(w, h, d), color, random), x, y, z);
 

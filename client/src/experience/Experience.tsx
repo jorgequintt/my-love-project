@@ -17,6 +17,8 @@ import { MinigameHost } from '../minigames/MinigameHost';
 import { useMinigames } from '../minigames/useMinigames';
 import { Curtain } from '../ui/Curtain';
 import { Presence } from '../ui/Presence';
+import { DecorPanel } from '../house/DecorPanel';
+import { HouseDecor } from '../house/HouseDecor';
 import type { KeepStore } from '../keep/store';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { EmoteButtons, HandButton, Joystick } from '../ui/TouchControls';
@@ -62,7 +64,7 @@ type Props = {
 // ?estres (solo en desarrollo): el jardín cuatro veces más grande, para medir el culling (SC-101).
 const STRESS = import.meta.env.DEV && new URLSearchParams(location.search).has('estres');
 
-export function Experience({ net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
+export function Experience({ keep, net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
   const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
@@ -86,6 +88,8 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   const beatRingRef = useRef<HTMLDivElement>(null);
   const atmosphere = useMemo(() => new LiveAtmosphere(world.atmosphere), [world]);
   const sceneWorld = useMemo(() => (STRESS ? stressWorld(world) : world), [world]);
+  // La casita (SC-29): la primera del mundo.
+  const house = world.objects.cottage?.[0] ?? null;
   if (import.meta.env.DEV) (window as unknown as { __atmosphere: LiveAtmosphere }).__atmosphere = atmosphere;
   const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
   const zones = useMemo(() => new ZoneTracker(), [world]);
@@ -300,6 +304,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
             {net && <Critters net={net} input={input} couple={coupleState} world={world} />}
             <ReactiveForest world={world} />
+            {keep && house && <HouseDecor house={house} keep={keep} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
@@ -381,6 +386,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
 
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {net && <Presence net={net} />}
+      {keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
       <Curtain visible={target !== shown || !shownReady} coverKey={target} onCovered={swapView} />
     </>
   );
