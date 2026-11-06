@@ -33,6 +33,7 @@ export function mergeInputs(a: BodyInput, b: BodyInput): BodyInput {
     offerHand: a.offerHand || b.offerHand,
     seat: a.seat ?? b.seat ?? null,
     cuddle: a.cuddle === true || b.cuddle === true,
+    emote: Math.max(a.emote ?? 0, b.emote ?? 0),
   };
 }
 

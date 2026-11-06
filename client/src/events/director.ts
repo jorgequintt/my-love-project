@@ -93,6 +93,67 @@ export class SoundBank implements Sounds {
     this.media = media;
   }
 
+  // Campanitas: cuatro notas que suben (do, mi, sol, do), cada una con su brillo que se apaga, por el mismo audio
+  // que la canción. Si se escuchan, la canción también se va a escuchar.
+  chime() {
+    const context = this.getContext();
+    if (!context) return;
+    if (context.state !== 'running') void context.resume();
+    const start = context.currentTime + 0.05;
+    [1046.5, 1318.5, 1568, 2093].forEach((frequency, i) => {
+      const at = start + i * 0.16;
+      for (const [ratio, level] of [
+        [1, 0.28],
+        [2.76, 0.07],
+        [5.4, 0.03],
+      ] as const) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency * ratio;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(level, at + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 1.6 / ratio);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(at);
+        oscillator.stop(at + 1.7);
+      }
+    });
+  }
+
+  // Llamar (SV-25): un silbidito de dos notas que suben («fiu-fiuuu»), con un poco de vibrato. `volume` baja con la
+  // distancia cuando llama el otro.
+  whistle(volume = 1) {
+    const context = this.getContext();
+    if (!context) return;
+    if (context.state !== 'running') void context.resume();
+    const start = context.currentTime + 0.03;
+    for (const [at, from, to, length] of [
+      [0, 1250, 1750, 0.16],
+      [0.24, 1150, 2100, 0.38],
+    ] as const) {
+      const oscillator = context.createOscillator();
+      const vibrato = context.createOscillator();
+      const depth = context.createGain();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(from, start + at);
+      oscillator.frequency.exponentialRampToValueAtTime(to, start + at + length * 0.7);
+      vibrato.frequency.value = 7;
+      depth.gain.value = 22;
+      vibrato.connect(depth).connect(oscillator.frequency);
+      gain.gain.setValueAtTime(0.0001, start + at);
+      gain.gain.exponentialRampToValueAtTime(0.16 * volume, start + at + 0.03);
+      gain.gain.setValueAtTime(0.16 * volume, start + at + length - 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
+      oscillator.connect(gain).connect(context.destination);
+      for (const node of [oscillator, vibrato]) {
+        node.start(start + at);
+        node.stop(start + at + length + 0.05);
+      }
+    }
+  }
+
   // Se decodifica de antemano para que el sonido empiece justo a tiempo.
   prepare() {
     const context = this.getContext();
@@ -180,6 +241,8 @@ export class EventDirector {
         () => {
           const context: EventContext = {
             zone,
+            at: action.at,
+            startedAt: startsAt + action.at * 1000,
             atmosphere: this.atmosphere,
             overlay: this.overlay,
             effects: this.effects,

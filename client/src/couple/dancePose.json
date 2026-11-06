@@ -99,7 +99,7 @@
     }
   },
   "hold": {
-    "down": 0.25,
+    "down": 0.285,
     "toward": 0.055,
     "spread": 0,
     "elbows": {
@@ -149,17 +149,17 @@
   },
   "kiss": {
     "gap": 0.19,
-    "side": -0.01,
+    "side": -0.015,
     "el": {
       "spine": 2,
       "chest": 12,
-      "head": 21.5,
+      "head": 30,
       "turn": 0,
       "tilt": 9.5
     },
     "ella": {
       "spine": -2.5,
-      "chest": -1.5,
+      "chest": -3.5,
       "head": -36.5,
       "turn": 0,
       "tilt": 10,

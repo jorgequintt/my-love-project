@@ -170,7 +170,7 @@ export class Connection {
 
   // Se envía al cambiar y, si no cambia, como latido periódico para que el servidor no la dé por perdida.
   sendInput(input: BodyInput) {
-    const key = `${input.move.x.toFixed(2)},${input.move.z.toFixed(2)},${input.offerHand}`;
+    const key = `${input.move.x.toFixed(2)},${input.move.z.toFixed(2)},${input.offerHand},${input.emote ?? 0}`;
     const now = performance.now();
     if (key === this.lastInputKey && now - this.lastInputSentAt < INPUT_HEARTBEAT_MS) return;
     this.lastInputKey = key;

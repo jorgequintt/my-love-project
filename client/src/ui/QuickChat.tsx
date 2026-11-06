@@ -15,6 +15,7 @@ export function QuickChat({ net }: { net: Connection }) {
   const [draft, setDraft] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const canSend = net.status === 'online';
+  const recent = net.chat.slice(-RECENT);
 
   // El foco tiene que darse dentro del mismo toque: si no, iOS no abre el teclado.
   const show = () => {
@@ -22,8 +23,8 @@ export function QuickChat({ net }: { net: Connection }) {
     field.current?.focus();
   };
 
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
     const text = draft.trim();
     if (!text || !canSend) return;
     net.send({ type: 'chat', text });
@@ -56,20 +57,25 @@ export function QuickChat({ net }: { net: Connection }) {
               enterKeyHint="send"
               autoComplete="off"
             />
-            {/* Manda al apoyar el dedo, antes de que nada pueda quitarle el foco al campo y cerrar la barra. */}
-            <button
-              type="submit"
-              style={send(canSend && draft.trim().length > 0)}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-              onClick={(e) => e.preventDefault()}
-              aria-label="Enviar"
-            >
+            {/* Manda al soltar el dedo (el clic normal): si mandara al apoyarlo, la barra se cerraría ahí y el toque
+                caería en el botón del historial, que queda justo debajo. Apoyar el dedo no le quita el foco al campo. */}
+            <button type="submit" style={send(canSend && draft.trim().length > 0)} onPointerDown={(e) => e.preventDefault()} aria-label="Enviar">
               ➤
             </button>
           </form>
+          {/* Los últimos mensajes, para contestar sin abrir la conversación entera (SV-19). */}
+          {recent.length > 0 && (
+            <div style={recentList}>
+              {recent.map((message) => {
+                const mine = message.seat === net.seat;
+                return (
+                  <div key={message.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+                    <span style={recentBubble(mine)}>{message.text}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </>
@@ -82,6 +88,20 @@ const keepFocus = (e: { target: EventTarget; preventDefault: () => void }) => {
 };
 
 const SIZE = 52;
+// Cuántos mensajes recientes se ven mientras se escribe.
+const RECENT = 3;
+const recentList: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, padding: '0 4px' };
+const recentBubble = (mine: boolean): CSSProperties => ({
+  maxWidth: '80%',
+  padding: '5px 10px',
+  borderRadius: 12,
+  background: mine ? alpha(PALETTE.candle, 0.88) : alpha(PALETTE.dusk, 0.88),
+  border: mine ? 'none' : `1px solid ${COLORS.overlayLine}`,
+  color: mine ? COLORS.onCandle : COLORS.overlayText,
+  font: `13px ${SANS}`,
+  lineHeight: 1.3,
+  overflowWrap: 'anywhere',
+});
 
 const quickButton: CSSProperties = {
   position: 'fixed',

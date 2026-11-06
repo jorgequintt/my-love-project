@@ -14,7 +14,8 @@ globalThis.FileReader ??= class {
   }
 };
 
-const OUT_DIR = new URL('../public/models/', import.meta.url);
+// MODELS_OUT cambia la carpeta de salida (p. ej. para comparar con los modelos de siempre sin pisarlos).
+const OUT_DIR = process.env.MODELS_OUT ? new URL(`file://${process.env.MODELS_OUT.replace(/\/?$/, '/')}`) : new URL('../public/models/', import.meta.url);
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -153,6 +154,55 @@ const bevel = (k) => [
 const LIMB = bevel(0.3);
 const FACE = bevel(0.4);
 const CLOTH = bevel(0.45);
+// Casi redonda (una superelipse de 12 lados): para el pelo nuevo, sin las aristas de caja.
+const ROUND = Array.from({ length: 12 }, (_, i) => {
+  const a = (i / 12) * Math.PI * 2;
+  const soft = (v) => Math.sign(v) * Math.abs(v) ** 0.8;
+  return [soft(Math.cos(a)), soft(Math.sin(a))];
+});
+// Las capas del rapado, en coordenadas de la sección de la cabeza (la misma forma biselada de la cara, FACE):
+// la de atrás abraza la nuca y las esquinas; las de los costados van por encima y detrás de las orejas. Por dentro
+// quedan escondidas en la cabeza; por fuera, a unos milímetros de ella.
+const FADE_BACK = [
+  [-1, -0.6],
+  [-0.6, -1],
+  [0.6, -1],
+  [1, -0.6],
+  [0.9, -0.3],
+  [-0.9, -0.3],
+];
+const FADE_SIDE = (s) =>
+  [
+    [1, -0.62],
+    [1, 0.3],
+    [0.86, 0.3],
+    [0.86, -0.62],
+  ].map(([u, v]) => [s * u, v]);
+
+// La parte de arriba del pelo de él: el contorno de la cabeza con el frente metido hacia adentro.
+const CROWN = [
+  [-1, -0.6],
+  [-0.6, -1],
+  [0.6, -1],
+  [1, -0.6],
+  [1, 0.5],
+  [0.62, 0.86],
+  [-0.62, 0.86],
+  [-1, 0.5],
+];
+
+// La cabeza a una altura dada (interpolando sus secciones): centro en z, ancho y fondo.
+function headAt(sections, y) {
+  for (let i = 1; i < sections.length; i++) {
+    const [, y0, z0, w0, d0] = sections[i - 1];
+    const [, y1, z1, w1, d1] = sections[i];
+    if (y <= y1 || i === sections.length - 1) {
+      const t = Math.max(0, Math.min(1, (y - y0) / (y1 - y0)));
+      return { z: z0 + (z1 - z0) * t, w: w0 + (w1 - w0) * t, d: d0 + (d1 - d0) * t };
+    }
+  }
+}
+const mixColor = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
 // Secciones en unidades de altura: [x, y, z, ancho, fondo].
 // vertical: a lo largo de Y (ancho en X, fondo en Z). arm: a lo largo de X en pose T (ancho en Z, alto en Y).
@@ -166,6 +216,83 @@ function makePart(H, axes, bone, color, shape, sections, s = 1) {
     dAxis: axes[1],
     sections: sections.map(([x, y, z, w, d]) => ({ c: P(s * x * H, y * H, z * H), w: w * H, d: d * H })),
   };
+}
+
+const EL_HEAD = [
+  [0, 0.8665, 0.0286, 0.0333, 0.0367],
+  [0, 0.8881, 0.0122, 0.0749, 0.0816],
+  [0, 0.9257, 0.0041, 0.0863, 0.1],
+  [0, 0.968, 0, 0.0915, 0.1061],
+  [0, 0.9962, -0.0031, 0.0832, 0.0969],
+  [0, 1.0075, -0.0041, 0.0572, 0.0714],
+];
+
+/**
+ * El pelo nuevo de él: arriba con volumen (un copete que se levanta y se va un poco hacia su derecha, y mechones
+ * sueltos para que no sea un bloque) y a los costados y atrás un rapado «fade»: capas finas pegadas a la cabeza que
+ * se aclaran hacia abajo, del color del pelo a casi el de la piel, dejando las orejas a la vista.
+ */
+// Desde dónde empieza el rapado de atrás (la nuca), en alturas de cuerpo.
+const FADE_LOW = 0.9;
+function elHair(H, k, vertical) {
+  const T = (mm) => mm / 1000 / H;
+  // El rapado: una capa pegada a la cabeza entre esas alturas, cada vez más gruesa hacia arriba (`mm` en cada una),
+  // y del color casi de la piel abajo al del pelo arriba, en degradé (el color va por altura, vértice por vértice).
+  const shell = (shape, heights, mm) =>
+    vertical(
+      'Head',
+      k.hair,
+      shape,
+      heights.map((y, i) => {
+        const h = headAt(EL_HEAD, y);
+        return [0, y, h.z, h.w + 2 * T(mm[i]), h.d + 2 * T(mm[i])];
+      }),
+    );
+  const fade = { from: (FADE_LOW + 0.004) * H, to: 0.968 * H, low: mixColor(k.hair, k.skin, 0.6), high: k.hair };
+  const dark = k.hair;
+  const parts = [
+    // La parte de arriba: sigue la forma de la cabeza (sus mismas esquinas, así la piel no asoma entre las aristas)
+    // con el frente metido hacia adentro, que hace la línea del nacimiento del pelo en la frente y las sienes.
+    vertical(
+      'Head',
+      dark,
+      CROWN,
+      [
+        // Abajo, apenas más fino que el rapado en esa altura: sale de él sin escalón.
+        [0.962, 2.2],
+        [0.985, 4.5],
+        [1.0, 9],
+      ].map(([y, mm]) => {
+        const h = headAt(EL_HEAD, y);
+        return [0, y, h.z, h.w + 2 * T(mm), h.d + 2 * T(mm)];
+      }).concat([
+        [0, 1.02, -0.008, 0.072, 0.086],
+        [0, 1.034, -0.012, 0.044, 0.054],
+      ]),
+    ),
+    // El copete: se levanta sobre la frente y se va un poco hacia su derecha.
+    vertical('Head', dark, ROUND, [
+      [-0.002, 0.98, 0.034, 0.07, 0.03],
+      [-0.006, 1.004, 0.043, 0.076, 0.036],
+      [-0.012, 1.03, 0.032, 0.062, 0.038],
+      [-0.018, 1.044, 0.014, 0.034, 0.03],
+    ]),
+    // Mechones sueltos arriba.
+    vertical('Head', dark, LIMB, [[-0.026, 1.012, -0.012, 0.03, 0.042], [-0.032, 1.036, -0.018, 0.016, 0.022]]),
+    vertical('Head', dark, LIMB, [[0.022, 1.016, -0.026, 0.03, 0.04], [0.026, 1.037, -0.032, 0.016, 0.02]]),
+    vertical('Head', dark, LIMB, [[-0.004, 1.018, -0.038, 0.034, 0.034], [-0.006, 1.034, -0.046, 0.018, 0.018]]),
+    // El rapado de atrás, desde la nuca.
+    { ...shell(FADE_BACK, [FADE_LOW, 0.925, 0.948, 0.976], [0.9, 1.5, 2.3, 3.2]), gradient: fade },
+  ];
+  for (const s of [1, -1]) {
+    parts.push(
+      // Los costados, por encima y detrás de las orejas.
+      { ...shell(FADE_SIDE(s), [0.92, 0.94, 0.958, 0.976], [0.9, 1.5, 2.3, 3.2]), gradient: { ...fade, from: 0.924 * H } },
+      // La patilla, corta y rapada.
+      { ...vertical('Head', k.hair, BOX, [[s * 0.0458, 0.93, 0.016, 0.006, 0.016], [s * 0.0462, 0.955, 0.014, 0.006, 0.02]]), gradient: { ...fade, from: 0.932 * H } },
+    );
+  }
+  return parts;
 }
 
 function elParts(c) {
@@ -186,25 +313,22 @@ function elParts(c) {
     vertical('Chest', k.accent, LIMB, [[0, 0.815, -0.004, 0.104, 0.092], [0, 0.852, -0.006, 0.088, 0.08]]),
     vertical('Neck', k.skin, LIMB, [[0, 0.83, 0, 0.055, 0.058], [0, 0.88, 0.002, 0.05, 0.055]]),
     // Cabeza de mandíbula marcada, mentón firme y nariz recta.
-    vertical('Head', k.skin, FACE, [
-      [0, 0.8665, 0.0286, 0.0333, 0.0367],
-      [0, 0.8881, 0.0122, 0.0749, 0.0816],
-      [0, 0.9257, 0.0041, 0.0863, 0.1],
-      [0, 0.968, 0, 0.0915, 0.1061],
-      [0, 0.9962, -0.0031, 0.0832, 0.0969],
-      [0, 1.0075, -0.0041, 0.0572, 0.0714],
-    ]),
+    vertical('Head', k.skin, FACE, EL_HEAD),
     vertical('Head', k.skin, BOX, [[0, 0.9229, 0.0571, 0.0135, 0.0133], [0, 0.9539, 0.0541, 0.0104, 0.0041]]),
-    vertical('Head', k.hair, LIMB, [[0, 0.9492, -0.0082, 0.1019, 0.1142], [0, 0.9915, -0.0061, 0.1019, 0.1142], [0, 1.0244, -0.0122, 0.077, 0.0918]]),
-    vertical('Head', k.hair, LIMB, [[0, 0.9793, 0.0347, 0.0957, 0.049], [0, 1.0169, 0.0245, 0.0832, 0.051]]),
-    vertical('Head', k.hair, LIMB, [[0, 0.9022, -0.0449, 0.0874, 0.0306], [0, 0.9868, -0.051, 0.1019, 0.0408]]),
+    ...(c.newHair
+      ? elHair(H, k, vertical)
+      : [
+          vertical('Head', k.hair, LIMB, [[0, 0.9492, -0.0082, 0.1019, 0.1142], [0, 0.9915, -0.0061, 0.1019, 0.1142], [0, 1.0244, -0.0122, 0.077, 0.0918]]),
+          vertical('Head', k.hair, LIMB, [[0, 0.9793, 0.0347, 0.0957, 0.049], [0, 1.0169, 0.0245, 0.0832, 0.051]]),
+          vertical('Head', k.hair, LIMB, [[0, 0.9022, -0.0449, 0.0874, 0.0306], [0, 0.9868, -0.051, 0.1019, 0.0408]]),
+        ]),
   ];
 
   for (const [, s] of SIDES) {
     parts.push(
       vertical('Head', k.eyes, BOX, [[0.0208, 0.9436, 0.053, 0.0198, 0.0061], [0.0208, 0.9502, 0.053, 0.0198, 0.0061]], s),
       vertical('Head', k.skin, BOX, [[0.0478, 0.9229, -0.0061, 0.0104, 0.0245], [0.0478, 0.9539, -0.0061, 0.0104, 0.0306]], s),
-      vertical('Head', k.hair, BOX, [[0.0458, 0.9257, 0.0143, 0.0125, 0.0286], [0.0478, 0.9699, 0.0102, 0.0125, 0.0408]], s),
+      ...(c.newHair ? [] : [vertical('Head', k.hair, BOX, [[0.0458, 0.9257, 0.0143, 0.0125, 0.0286], [0.0478, 0.9699, 0.0102, 0.0125, 0.0408]], s)]),
       // Brazos: hombrera, bíceps, antebrazo con puño y mano con pulgar.
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.1, 0.806, 0, 0.078, 0.082], [0.135, 0.81, 0, 0.082, 0.086], [0.175, 0.805, 0, 0.066, 0.07]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.115, 0.805, 0, 0.066, 0.068], [0.2, 0.805, 0, 0.058, 0.058], [0.292, 0.805, 0, 0.047, 0.047]], s),
@@ -215,6 +339,59 @@ function elParts(c) {
       vertical(`${s === 1 ? 'Left' : 'Right'}UpperLeg`, k.legs, LIMB, [[0.052, 0.5, 0, 0.088, 0.095], [0.054, 0.42, 0.004, 0.078, 0.085], [0.052, 0.27, 0, 0.056, 0.062]], s),
       vertical(`${s === 1 ? 'Left' : 'Right'}LowerLeg`, k.legs, LIMB, [[0.052, 0.276, 0.002, 0.056, 0.06], [0.052, 0.2, -0.006, 0.058, 0.066], [0.052, 0.07, 0, 0.04, 0.045]], s),
       forward(`${s === 1 ? 'Left' : 'Right'}Foot`, k.feet, LIMB, [[0.052, 0.03, -0.035, 0.05, 0.056], [0.052, 0.025, 0.05, 0.056, 0.046], [0.052, 0.016, 0.115, 0.046, 0.026]], s),
+    );
+  }
+  return parts;
+}
+
+/**
+ * El pelo nuevo de ella, menos de bloques: un casquete redondo, el flequillo en tres mechones con el borde curvo, y
+ * la melena en cuatro mechones de largos distintos que terminan en punta. Como antes, de la coronilla a la nuca va
+ * con la cabeza y de la nuca para abajo cuelga del hueso «Hair» (el que mueven el baile y el beso), empezando en el
+ * mismo lugar: los ajustes del pelo siguen sirviendo igual.
+ */
+function ellaHair(k, vertical) {
+  const NAPE = 0.8653;
+  const parts = [
+    // El casquete, redondo, con el frente escondido detrás de la frente.
+    vertical('Head', k.hair, ROUND, [
+      [0, 0.936, -0.009, 0.098, 0.108],
+      [0, 0.962, -0.006, 0.1, 0.112],
+      [0, 0.988, -0.008, 0.093, 0.104],
+      [0, 1.006, -0.011, 0.072, 0.084],
+      [0, 1.015, -0.012, 0.04, 0.05],
+    ]),
+    // La melena de arriba, de la coronilla a la nuca, redondeada.
+    vertical('Head', k.hair, ROUND, [
+      [0, 0.99, -0.034, 0.094, 0.06],
+      [0, 0.93, -0.048, 0.108, 0.058],
+      [0, NAPE, -0.051, 0.114, 0.05],
+    ]),
+  ];
+  // El flequillo: cuatro mechones planos que se pisan, peinados un poco hacia su izquierda, con la punta más angosta.
+  for (const [x, bottom] of [
+    [-0.03, 0.956],
+    [-0.011, 0.951],
+    [0.01, 0.952],
+    [0.029, 0.957],
+  ]) {
+    // Arriba, los de afuera se juntan hacia el centro: el casquete es redondo y por ahí es más angosto.
+    parts.push(vertical('Head', k.hair, ROUND, [[x * 0.75, 0.998, 0.03, 0.032, 0.05], [x + 0.003, 0.972, 0.041, 0.031, 0.022], [x + 0.008, bottom, 0.046, 0.016, 0.012]]));
+  }
+  // La melena de abajo: cuatro mechones lado a lado, cada uno de su largo, terminando en punta. Colgados del hueso.
+  for (const [x, end, drift] of [
+    [-0.042, 0.672, -0.006],
+    [-0.014, 0.648, -0.002],
+    [0.014, 0.658, 0.002],
+    [0.042, 0.68, 0.006],
+  ]) {
+    parts.push(
+      vertical('Hair', k.hair, ROUND, [
+        [x, NAPE, -0.051, 0.034, 0.05],
+        [x + drift * 0.5, 0.79, -0.055, 0.036, 0.042],
+        [x + drift, 0.72, -0.058, 0.03, 0.032],
+        [x + drift * 0.8, end, -0.06, 0.008, 0.01],
+      ]),
     );
   }
   return parts;
@@ -249,17 +426,24 @@ function ellaParts(c) {
     ]),
     vertical('Head', k.skin, BOX, [[0, 0.9121, 0.053, 0.0104, 0.0102], [0, 0.9311, 0.051, 0.0083, 0.0031]]),
     // Pelo largo: casquete con flequillo, melena que cae por la espalda y mechones enmarcando la cara.
-    vertical('Head', k.hair, LIMB, [[0, 0.9389, -0.0061, 0.0978, 0.1102], [0, 0.9821, -0.0051, 0.0988, 0.1102], [0, 1.009, -0.0102, 0.0728, 0.0867]]),
-    vertical('Head', k.hair, LIMB, [[0, 0.9502, 0.0367, 0.0894, 0.0408], [0, 0.9934, 0.0286, 0.079, 0.051]]),
-    // La melena: de la coronilla a la nuca va con la cabeza; de la nuca para abajo cuelga de su propio hueso.
-    vertical('Head', k.hair, CLOTH, [[0, 0.9864, -0.0408, 0.0998, 0.051], [0, 0.8653, -0.05, 0.1165, 0.051]]),
-    vertical('Hair', k.hair, CLOTH, [[0, 0.8653, -0.05, 0.1165, 0.051], [0, 0.651, -0.0581, 0.1269, 0.0347]]),
+    ...(c.newHair
+      ? ellaHair(k, vertical)
+      : [
+          vertical('Head', k.hair, LIMB, [[0, 0.9389, -0.0061, 0.0978, 0.1102], [0, 0.9821, -0.0051, 0.0988, 0.1102], [0, 1.009, -0.0102, 0.0728, 0.0867]]),
+          vertical('Head', k.hair, LIMB, [[0, 0.9502, 0.0367, 0.0894, 0.0408], [0, 0.9934, 0.0286, 0.079, 0.051]]),
+          // La melena: de la coronilla a la nuca va con la cabeza; de la nuca para abajo cuelga de su propio hueso.
+          vertical('Head', k.hair, CLOTH, [[0, 0.9864, -0.0408, 0.0998, 0.051], [0, 0.8653, -0.05, 0.1165, 0.051]]),
+          vertical('Hair', k.hair, CLOTH, [[0, 0.8653, -0.05, 0.1165, 0.051], [0, 0.651, -0.0581, 0.1269, 0.0347]]),
+        ]),
   ];
 
   for (const [, s] of SIDES) {
     parts.push(
       vertical('Head', k.eyes, BOX, [[0.0187, 0.9276, 0.051, 0.0187, 0.0061], [0.0187, 0.9354, 0.051, 0.0208, 0.0061]], s),
-      vertical('Head', k.hair, LIMB, [[0.0447, 0.9648, 0.0082, 0.0208, 0.051], [0.0489, 0.8999, 0.0061, 0.025, 0.0459], [0.0499, 0.8523, 0.0041, 0.0208, 0.0347]], s),
+      // Los mechones que enmarcan la cara (con el pelo nuevo, redondeados y afinándose hacia la punta).
+      c.newHair
+        ? vertical('Head', k.hair, ROUND, [[0.0452, 0.968, 0.008, 0.026, 0.05], [0.0495, 0.925, 0.008, 0.03, 0.042], [0.0508, 0.88, 0.008, 0.028, 0.034], [0.047, 0.847, 0.014, 0.012, 0.016]], s)
+        : vertical('Head', k.hair, LIMB, [[0.0447, 0.9648, 0.0082, 0.0208, 0.051], [0.0489, 0.8999, 0.0061, 0.025, 0.0459], [0.0499, 0.8523, 0.0041, 0.0208, 0.0347]], s),
       // Brazos finos con manga corta.
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.top, LIMB, [[0.098, 0.803, 0, 0.054, 0.056], [0.145, 0.803, 0, 0.05, 0.051]], s),
       arm(`${s === 1 ? 'Left' : 'Right'}UpperArm`, k.skin, LIMB, [[0.1, 0.805, 0, 0.051, 0.055], [0.19, 0.805, 0, 0.044, 0.044], [0.278, 0.805, 0, 0.036, 0.036]], s),
@@ -567,11 +751,22 @@ function buildCharacter(c) {
   const skinIndices = [];
   const skinWeights = [];
   const color = new THREE.Color();
+  const low = new THREE.Color();
+  const high = new THREE.Color();
   for (const p of parts) {
     color.set(p.color);
+    if (p.gradient) {
+      low.set(p.gradient.low);
+      high.set(p.gradient.high);
+    }
     for (const tri of loftTriangles(p)) {
       for (const vertex of tri) {
         positions.push(vertex.x, vertex.y, vertex.z);
+        // Degradé por altura (el rapado de él): de `low` abajo a `high` arriba, con una curva suave.
+        if (p.gradient) {
+          const t = Math.max(0, Math.min(1, (vertex.y - p.gradient.from) / (p.gradient.to - p.gradient.from)));
+          color.copy(low).lerp(high, t * t * (3 - 2 * t));
+        }
         colors.push(color.r, color.g, color.b);
         skinIndices.push(boneIndex[p.bone], 0, 0, 0);
         skinWeights.push(1, 0, 0, 0);
@@ -613,8 +808,12 @@ function buildCharacter(c) {
 // Las versiones chibi de los minijuegos: mismos colores y mismo esqueleto.
 CHARACTERS.push(...CHARACTERS.map((c) => ({ ...c, file: c.file.replace('.glb', '-chibi.glb'), name: `${c.name}Chibi`, chibi: true })));
 
+// `--pelo-nuevo`: los dos adultos con el pelo nuevo, en archivos aparte (…-pelo.glb), para compararlos en ?modelos=pelo.
+const NEW_HAIR = process.argv.includes('--pelo-nuevo');
+if (NEW_HAIR) CHARACTERS.splice(0, CHARACTERS.length, ...CHARACTERS.filter((c) => !c.chibi).map((c) => ({ ...c, file: c.file.replace('.glb', '-pelo.glb'), newHair: true })));
+
 // Un argumento filtra por nombre de archivo (p. ej. `chibi`), para no pisar modelos retocados a mano.
-const only = process.argv[2];
+const only = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 
 await mkdir(OUT_DIR, { recursive: true });
 const exporter = new GLTFExporter();

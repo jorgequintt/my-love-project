@@ -2,6 +2,7 @@ import type { DanceStyle, Formation } from './dance.ts';
 import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from './minigames/catalog.ts';
 import type { PortalState } from './portal.ts';
 import type { BodyInput, BodyParams, Side } from './simulation.ts';
+import type { CritterSnapshot } from './critters.ts';
 
 // Puesto 0 = Él (guía), puesto 1 = Ella. Coincide con el índice de cada cuerpo en la simulación.
 export type Seat = 0 | 1;
@@ -131,6 +132,8 @@ export type SnapshotMessage = {
   bodies: [BodySnapshot, BodySnapshot];
   inputs: [BodyInput, BodyInput];
   holding: boolean;
+  // Los animalitos del bosque (ver critters.ts).
+  critters?: CritterSnapshot[];
 };
 
 export type DanceStartMessage = {

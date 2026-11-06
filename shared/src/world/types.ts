@@ -98,7 +98,11 @@ export type Zone = {
   // Una vez por experiencia, o cada vez que vuelven a entrar.
   repeat: boolean;
   actions: EventAction[];
+  // Copias guardadas de la línea de tiempo, para probar otra sin perder la anterior. El juego usa solo `actions`.
+  versions?: ZoneVersion[];
 };
+
+export type ZoneVersion = { id: string; name: string; savedAt: number; actions: EventAction[] };
 
 // Archivos subidos (fotos, audio). `id` es el nombre del archivo en el servidor.
 export type MediaRef = { id: string; name: string; kind: 'image' | 'audio'; bytes: number };

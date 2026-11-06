@@ -1,5 +1,6 @@
 import { newId, type EventAction } from '@shared/world/types.ts';
-import { photoAction, skyAction, soundAction, textAction } from './actions/basic';
+import { chimeAction, photoAction, skyAction, soundAction, textAction } from './actions/basic';
+import { lightsAction } from './actions/lights';
 import { firefliesAction, petalsAction } from './actions/particles';
 import type { ActionDefinition } from './types';
 
@@ -8,7 +9,7 @@ import type { ActionDefinition } from './types';
  * crear su definición en `actions/` —campos para el editor, valores por defecto, duración y qué hace al correr—
  * y agregarla a esta lista. El editor y la experiencia la toman solos.
  */
-export const ACTIONS: ActionDefinition[] = [textAction, photoAction, soundAction, skyAction, petalsAction, firefliesAction] as unknown as ActionDefinition[];
+export const ACTIONS: ActionDefinition[] = [textAction, photoAction, soundAction, chimeAction, skyAction, lightsAction, petalsAction, firefliesAction] as unknown as ActionDefinition[];
 
 export const actionDefinition = (type: string) => ACTIONS.find((action) => action.type === type);
 

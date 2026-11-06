@@ -16,6 +16,9 @@ export type BodyInput = {
   seat?: number | null;
   // Sentados juntos: ella se recuesta en el hombro de él y él la abraza.
   cuddle?: boolean;
+  // Saltar o girar (SV-35): cuenta que sube con cada toque; el par es saltar y el impar girar. Al cambiar, el otro
+  // teléfono también lo hace.
+  emote?: number;
 };
 
 export type BodyState = {
@@ -38,6 +41,9 @@ export const LEADER = 0;
 export const FOLLOWER = 1;
 
 const ACCELERATION = 8;
+// Correr: desde qué inclinación del joystick (0–1) y cuánto más rápido que caminar.
+export const RUN_THRESHOLD = 0.92;
+export const RUN_FACTOR = 1.9;
 const TURN_RATE = 7;
 const SPEED_SMOOTHING = 10;
 const BODY_RADIUS = 0.22;
@@ -156,7 +162,8 @@ export function stepCouple(
     body.offering = offerHand;
     if (body.seat !== null) return;
     const length = Math.hypot(move.x, move.z);
-    const scale = (length > 1 ? 1 / length : 1) * params[i].maxSpeed;
+    // Con el joystick a fondo se corre; a medias, se camina (SV-16).
+    const scale = (length > 1 ? 1 / length : 1) * params[i].maxSpeed * (length >= RUN_THRESHOLD ? RUN_FACTOR : 1);
     body.vel.x += (move.x * scale - body.vel.x) * blend;
     body.vel.z += (move.z * scale - body.vel.z) * blend;
     body.pos.x += body.vel.x * dt;

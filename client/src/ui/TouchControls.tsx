@@ -78,6 +78,38 @@ export function HandButton({ input, label, ringRef }: HandButtonProps) {
   );
 }
 
+/** Saltar y llamar (SV-23, SV-25): dos botones chicos encima del de la mano. El otro también lo ve (y lo oye). */
+export function EmoteButtons({ input }: { input: InputState }) {
+  return (
+    <>
+      <div role="button" style={emoteButton(EMOTE_RIGHT + EMOTE_SIZE + 10)} onPointerDown={() => input.doEmote('call')}>
+        Llamar
+      </div>
+      <div role="button" style={emoteButton(EMOTE_RIGHT)} onPointerDown={() => input.doEmote('jump')}>
+        Saltar
+      </div>
+    </>
+  );
+}
+
+const EMOTE_SIZE = 50;
+const EMOTE_RIGHT = 28;
+const emoteButton = (right: number): CSSProperties => ({
+  ...noTouchDefaults,
+  // Encima del botón de la mano (104 px), con un respiro.
+  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 116px)',
+  right,
+  width: EMOTE_SIZE,
+  height: EMOTE_SIZE,
+  borderRadius: '50%',
+  display: 'grid',
+  placeItems: 'center',
+  font: '600 12px system-ui, sans-serif',
+  color: COLORS.overlayText,
+  background: COLORS.overlay,
+  border: `1px solid ${alpha(PALETTE.pink, 0.45)}`,
+});
+
 const beatRing: CSSProperties = {
   position: 'absolute',
   inset: -6,

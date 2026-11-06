@@ -27,7 +27,6 @@ import {
   MINIGAME_STOP_GRACE_MS,
   NET_PRESETS,
   PRESS_ARRIVAL_GRACE_S,
-  SERVER_PORT,
   SNAPSHOT_EVERY_TICKS,
   TICK_RATE,
   ZONE_LEAD_MS,
@@ -46,9 +45,11 @@ import {
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
+import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, type Critter } from '../../shared/src/critters.ts';
+import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
-import { DATA_DIR } from './dataDir.ts';
+import { DATA_DIR, PORT } from './dataDir.ts';
 
 export class Client {
   readonly socket: WebSocket;
@@ -109,6 +110,15 @@ export class Room {
   private params: [BodyParams, BodyParams] = DEFAULT_BODY_PARAMS;
   private doc: WorldDoc = getWorld();
   private world: World = worldCollision(this.doc);
+  // Los animalitos del bosque (ver critters.ts): nacen con el mundo y los mueve la sala.
+  private critters: Critter[] = [];
+  private critterRandom = createRandom('bichos');
+  // «Mano» apretada en el cuadro anterior (para ver cuándo se toca), y si ese toque ya se usó para agarrar o soltar
+  // (entonces no cuenta para darse la mano hasta que se suelte el botón).
+  private readonly handWas: [boolean, boolean] = [false, false];
+  // El último contador de gestos de cada uno (impar: llamó).
+  private readonly emoteWas: [number, number] = [0, 0];
+  private readonly handUsed: [boolean, boolean] = [false, false];
   private readonly zones = new ZoneTracker();
   private portal: PortalState = CLOSED_PORTAL;
   private minigame: MinigameSession | null = null;
@@ -129,6 +139,8 @@ export class Room {
 
   constructor(id: string) {
     this.id = id;
+    this.critters = spawnCritters(this.world, id);
+    this.critterRandom = createRandom(`${id}-bichos`);
     this.state = this.spawn();
     this.chat = this.loadChat();
     this.stats = this.loadStats();
@@ -190,12 +202,27 @@ export class Room {
       case 'input':
         // Durante un minijuego los dos se quedan quietos junto al portal.
         if (this.minigame) break;
-        this.inputs[client.seat] = {
-          move: { x: clampUnit(message.input?.move?.x), z: clampUnit(message.input?.move?.z) },
-          offerHand: message.input?.offerHand === true,
-          seat: Number.isInteger(message.input?.seat) ? message.input.seat : null,
-          cuddle: message.input?.cuddle === true,
-        };
+        {
+          const seat = client.seat;
+          let hand = message.input?.offerHand === true;
+          // Tocar «Mano» con un animalito al alcance lo agarra (o suelta el que se carga): ese toque no es para darse la mano.
+          if (hand && !this.handWas[seat] && !this.dance && grabOrRelease(this.critters, this.state.bodies, seat, performance.now() / 1000)) this.handUsed[seat] = true;
+          this.handWas[seat] = hand;
+          if (!hand) this.handUsed[seat] = false;
+          // Cargando un animalito no se puede dar la mano.
+          if (this.handUsed[seat] || carrying(this.critters, seat)) hand = false;
+          // Un llamado nuevo (SV-25): los animalitos cercanos acuden.
+          const emote = Number.isInteger(message.input?.emote) ? (message.input.emote as number) : 0;
+          if (emote > this.emoteWas[seat] && emote % 2 === 1 && !this.dance) callCritters(this.critters, this.state.bodies, seat, performance.now() / 1000);
+          this.emoteWas[seat] = emote;
+          this.inputs[seat] = {
+            move: { x: clampUnit(message.input?.move?.x), z: clampUnit(message.input?.move?.z) },
+            offerHand: hand,
+            seat: Number.isInteger(message.input?.seat) ? message.input.seat : null,
+            cuddle: message.input?.cuddle === true,
+            emote,
+          };
+        }
         break;
       case 'chat': {
         const text = typeof message.text === 'string' ? message.text.trim().slice(0, CHAT_MAX_LENGTH) : '';
@@ -269,7 +296,7 @@ export class Room {
         // se conecta, ocupa su puesto y el bot se va solo.
         if (!this.seats[1]) {
           const net = message.botNet && message.botNet in NET_PRESETS ? message.botNet : 'local';
-          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${SERVER_PORT}`, leaveOnLobby: true, net });
+          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${PORT}`, leaveOnLobby: true, net });
           console.log(`[sala ${this.id}] entra una Ella bot (red: ${net})`);
         }
         break;
@@ -362,6 +389,7 @@ export class Room {
     if (!this.pendingWorld) return;
     this.doc = this.pendingWorld;
     this.world = worldCollision(this.doc);
+    this.critters = spawnCritters(this.world, this.id);
     this.pendingWorld = null;
     this.state = this.spawn();
   }
@@ -393,7 +421,16 @@ export class Room {
     return stored && { type: 'report', seat, report: stored.report, ageMs: Date.now() - stored.receivedAt };
   }
 
+  // Al bailar o jugar se sueltan los animalitos que se estén cargando: quedan donde estaban.
+  private releaseCritters() {
+    for (const critter of this.critters) {
+      critter.heldBy = null;
+      critter.mode = 'idle';
+    }
+  }
+
   private startMinigame() {
+    this.releaseCritters();
     this.minigame = {
       message: {
         type: 'minigameStart',
@@ -491,6 +528,7 @@ export class Room {
       // Una invitación a bailar se retira sola si alguno sale del claro.
       if (this.proposal?.kind === 'dance' && !this.bothInGlade()) this.setProposal(null);
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world);
+      stepCritters(this.critters, this.state.bodies, 1 / TICK_RATE, this.world, performance.now() / 1000, this.critterRandom);
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
         this.broadcast({ type: 'zone', zoneId: zone.id, startsAt: performance.now() + ZONE_LEAD_MS });
         console.log(`[sala ${this.id}] zona «${zone.name}»`);
@@ -517,7 +555,7 @@ export class Room {
           cuddling: b.cuddling,
         }),
       ) as [BodySnapshot, BodySnapshot];
-      this.broadcast({ type: 'snapshot', serverTime: performance.now(), bodies, inputs: [...this.inputs], holding: this.state.holding });
+      this.broadcast({ type: 'snapshot', serverTime: performance.now(), bodies, inputs: [...this.inputs], holding: this.state.holding, critters: critterSnapshot(this.critters) });
     }
   }
 
@@ -570,6 +608,7 @@ export class Room {
 
   // `skipSeconds`: solo para probar, empieza la canción ya avanzada.
   private startDance(zoneId?: string, center?: { x: number; z: number }, skipSeconds = 0) {
+    this.releaseCritters();
     if (this.dance) return;
     const [a, b] = this.state.bodies;
     const dx = b.pos.x - a.pos.x;

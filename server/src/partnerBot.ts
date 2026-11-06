@@ -84,8 +84,21 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
 
   // Se acerca al otro mientras no estén de la mano; ya de la mano, se deja llevar.
   // Si el otro se sienta en un banco, se sienta a su lado y se recuesta; si se levanta, se levanta con él.
+  // Después del baile del claro se queda quieta, tomada de las manos, hasta que el otro mueve su joystick (como haría
+  // ella). Se mira el joystick y no la posición: al terminar el baile el servidor recién los pone en su lugar, y ese
+  // salto parecería que se movió.
+  let stillAfterDance = false;
   const input = () => {
     let move = { x: 0, z: 0 };
+    if (stillAfterDance && snapshot) {
+      const theirs = snapshot.inputs[other]?.move;
+      const me = snapshot.bodies[seat];
+      const them = snapshot.bodies[other];
+      // O si ya se alejó (un toque corto del joystick puede pasar entre dos vistazos).
+      const away = Math.hypot(them.x - me.x, them.z - me.z) > 1;
+      if ((theirs && Math.hypot(theirs.x, theirs.z) > 0.2) || away) stillAfterDance = false;
+      else return { move, offerHand: false };
+    }
     const theirSeat = snapshot?.bodies[other].seat ?? null;
     if (theirSeat !== null) return { move, offerHand: true, seat: neighborSpot(theirSeat), cuddle: true };
     if (snapshot && !snapshot.holding) {
@@ -156,6 +169,8 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
         pressed.clear();
         break;
       case 'danceStop':
+        // El del claro (con canción de verdad): se queda quieta hasta que el otro se mueve.
+        if (dance?.zoneId) stillAfterDance = true;
         dance = null;
         break;
       // Siempre lista: en cuanto se abre el portal (o cambian de juego), confirma.

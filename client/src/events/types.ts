@@ -33,10 +33,16 @@ export interface Effects {
 
 export interface Sounds {
   play(mediaId: string, options: { volume: number; fadeIn: number; loop: boolean }): (fadeOut: number) => void;
+  // Unas campanitas hechas al momento (sin archivo): para probar que el teléfono suena.
+  chime(): void;
 }
 
 export type EventContext = {
   zone: Zone;
+  // En qué segundo de la línea de tiempo empieza esta acción, y a qué hora (performance.now()) le tocaba empezar:
+  // si se llega tarde (al recargar a mitad del baile), puede seguir desde donde iría.
+  at: number;
+  startedAt: number;
   atmosphere: LiveAtmosphere;
   overlay: Overlay;
   effects: Effects;

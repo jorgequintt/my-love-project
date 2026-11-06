@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FABLE, kissReadyTime } from '@shared/dance.ts';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
 import { insideZone } from '@shared/world/world.ts';
@@ -26,6 +26,10 @@ export function GladeControls({ net, world, danceActive }: Props) {
     const timer = window.setInterval(() => setTick((n) => n + 1), 400);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Después del baile, «Estoy listo» no vuelve enseguida (no interrumpe el momento): recién cuando salen del claro y
+  // vuelven a entrar. Si se recarga ya de noche (ya bailaron) estando en el claro, también espera a que salgan.
+  const waitingToLeave = useRef(net.night === true);
 
   const glade = world.zones.find((zone) => zone.trigger === 'dance');
   const me = net.seat;
@@ -62,6 +66,7 @@ export function GladeControls({ net, world, danceActive }: Props) {
     );
   }
 
+  if (dance?.zoneId) waitingToLeave.current = true;
   if (dance?.zoneId) {
     // Al terminar los pasos se toman de las manos y, un momento después, aparece el beso. Durante el beso, nada.
     const songTime = (net.serverNow() - dance.startsAt) / 1000;
@@ -81,7 +86,11 @@ export function GladeControls({ net, world, danceActive }: Props) {
   if (danceActive) return null;
   const bodies = net.snapshot?.bodies;
   const bothInside = bodies?.every((body) => insideZone(glade, body.x, body.z)) ?? false;
-  if (!bothInside) return null;
+  if (!bothInside) {
+    waitingToLeave.current = false;
+    return null;
+  }
+  if (waitingToLeave.current) return null;
   return (
     <div style={pillRow}>
       <button style={pill} onClick={() => net.send({ type: 'propose', kind: 'dance' })}>

@@ -17,17 +17,21 @@ import { MinigameHost } from '../minigames/MinigameHost';
 import { useMinigames } from '../minigames/useMinigames';
 import { Curtain } from '../ui/Curtain';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
-import { HandButton, Joystick } from '../ui/TouchControls';
+import { EmoteButtons, HandButton, Joystick } from '../ui/TouchControls';
 import { COLORS } from '../ui/theme';
 import { Vignette } from '../ui/Vignette';
 import { LiveAtmosphere } from '../world/atmosphere';
+import { gladeLights } from '../world/gladeLights';
 import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
+import { ReactiveForest } from './ReactiveForest';
+import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
 import { QuickChat } from '../ui/QuickChat';
 import { GladeAnimals } from './GladeAnimals';
 import { WalkAnimals } from './WalkAnimals';
 import { FountainAnimals } from './FountainAnimals';
+import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
 import { GladeControls } from '../ui/GladeControls';
 import { PortalPanel } from './PortalPanel';
@@ -59,6 +63,8 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [devHands, setDevHands] = useState<[boolean, boolean]>([false, false]);
   const [danceActive, setDanceActive] = useState(false);
+  // «Mano», o «Agarrar» / «Soltar» / «Dárselo» con los animalitos.
+  const handLabel = useHandLabel(net, 'Mano');
   // El baile del claro en curso (canción de verdad, pasos solos, textos y beso), o null.
   const [scene, setScene] = useState<DanceStartMessage | null>(null);
   const sceneRef = useRef(scene);
@@ -116,9 +122,22 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
    * de la escena del baile); y caminando hacia la fuente también anochece, y las estrellas van apareciendo de a poco.
    */
   const fountain = world.objects['grand-fountain']?.[0] ?? null;
+  // Las luces del claro empiezan apagadas en cada experiencia (si el baile tiene el momento de encenderlas).
+  useEffect(() => {
+    gladeLights.armed = true;
+    gladeLights.start = null;
+    gladeLights.resetOnStop = false;
+    return () => {
+      gladeLights.armed = false;
+      gladeLights.start = null;
+      gladeLights.alwaysOn = false;
+    };
+  }, []);
   const updateNight = (state: CoupleState) => {
     const now = performance.now();
     const danced = net?.night ? 1 : 0;
+    // Ya bailaron: las luces del claro quedan encendidas toda la noche (también al recargar).
+    gladeLights.alwaysOn = danced === 1;
     // Al entrar ya de noche (por ejemplo, al recargar), sin transición.
     const ramp = (nightRamp.current ??= { value: danced, at: now });
     ramp.value = danced > ramp.value ? Math.min(danced, ramp.value + (now - ramp.at) / NIGHT_FALL_MS) : danced;
@@ -133,6 +152,8 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
     atmosphere.nightAmount = Math.max(ramp.value, approach);
     atmosphere.starsAmount = Math.max(approach, NIGHT_STARS * ramp.value);
   };
+  // Cuánto anocheció por el baile (no por acercarse a la fuente): la cámara de la caminata se va hacia el cielo.
+  const afterDance = () => nightRamp.current?.value ?? 0;
   // Un reloj común a los dos teléfonos, en segundos.
   const sharedClock = useMemo(() => () => (net ? net.serverNow() : performance.now()) / 1000, [net]);
 
@@ -263,11 +284,15 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
                 danceActive={danceActive}
                 showSkeleton={showSkeleton}
                 beatRingRef={beatRingRef}
+                afterDance={afterDance}
               />
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
             <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
+            {net && <Critters net={net} />}
+            <ReactiveForest world={world} />
+            <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
           <Vignette />
@@ -278,7 +303,8 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
           {!danceActive && !seated && <Joystick input={input} />}
           {!danceActive && <SeatControls input={input} seat={net?.seat ?? controlled} />}
           {/* En el claro no hay nada que tocar: solo mirar y leer, hasta el beso. */}
-          {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : 'Mano'} ringRef={beatRingRef} />}
+          {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
+          {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>

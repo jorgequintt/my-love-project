@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { FABLE } from '@shared/dance.ts';
 import type { AssetType } from '@shared/world/types.ts';
 import { EventDirector } from '../events/director';
 import { EventOverlay } from '../events/EventOverlay';
@@ -7,6 +8,7 @@ import type { Preloader } from '../session/preload';
 import { referencedMedia } from '../world/media';
 import { saveWorld } from '../world/api';
 import { LiveAtmosphere } from '../world/atmosphere';
+import { gladeLights } from '../world/gladeLights';
 import { COLORS } from '../ui/theme';
 import { EditorCanvas, type BrushSettings, type CameraMemory, type EraseFilter, type PlaceOptions } from './EditorCanvas';
 import { estimateDownload, removeItems, sameWorld, updateItems, useEditorDoc, withItems, type Selection, type Tool } from './model';
@@ -47,19 +49,43 @@ export function Editor({ token, song, preloader, onExit }: { token: string; song
 
   const atmosphere = useMemo(() => new LiveAtmosphere(initial.atmosphere), [initial]);
   const director = useMemo(() => new EventDirector(atmosphere, preloader.media, () => song.audioContext), [atmosphere, preloader, song]);
+  // La prueba de un lugar, desde el segundo `from`. La del claro suena con la canción, sincronizada como en el juego
+  // (el segundo 0 de la línea de tiempo es el de la canción). `playStart`: cuándo fue (o sería) el segundo 0.
+  const playStart = useRef<number | null>(null);
+  const playEnd = useRef(Infinity);
   const playZone = useCallback(
-    (id: string) => {
+    (id: string, from: number) => {
       song.unlock();
       director.stopAll();
+      song.stop();
       const zone = doc.zones.find((z) => z.id === id);
-      if (zone) director.play(zone);
+      if (!zone) return;
+      const delay = 0.15 - from;
+      // Mientras se prueba el claro, sus luces se apagan hasta su momento (y «Detener» las vuelve a encender).
+      gladeLights.armed = zone.trigger === 'dance';
+      gladeLights.resetOnStop = true;
+      gladeLights.start = null;
+      if (zone.trigger === 'dance') song.start(delay, FABLE);
+      playStart.current = performance.now() + delay * 1000;
+      playEnd.current = zone.trigger === 'dance' ? FABLE.durationSeconds : Infinity;
+      director.play(zone, playStart.current);
     },
     [director, doc, song],
   );
   const stopEvents = useCallback(() => {
     director.stopAll();
+    song.stop(0.4);
+    playStart.current = null;
+    gladeLights.armed = false;
+    gladeLights.start = null;
     atmosphere.restore(0.5);
-  }, [atmosphere, director]);
+  }, [atmosphere, director, song]);
+  const playTime = useCallback(() => {
+    if (playStart.current === null) return null;
+    const time = (performance.now() - playStart.current) / 1000;
+    if (time > playEnd.current) playStart.current = null;
+    return time;
+  }, []);
 
   // Se guarda solo poco después de cada cambio. La versión que conoce el servidor vive en una referencia:
   // si un cambio llega mientras se está guardando, el siguiente guardado usa la versión ya confirmada.
@@ -105,7 +131,13 @@ export function Editor({ token, song, preloader, onExit }: { token: string; song
     return () => window.removeEventListener('beforeunload', warn);
   }, [save.status]);
 
-  useEffect(() => () => director.stopAll(), [director]);
+  useEffect(
+    () => () => {
+      director.stopAll();
+      song.stop();
+    },
+    [director, song],
+  );
 
   // Atajos de teclado. No actúan mientras se escribe en un campo.
   useEffect(() => {
@@ -269,6 +301,7 @@ export function Editor({ token, song, preloader, onExit }: { token: string; song
           media={preloader.media}
           onPlayZone={playZone}
           onStopEvents={stopEvents}
+          playTime={playTime}
         />
       </div>
     </div>

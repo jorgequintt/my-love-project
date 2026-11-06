@@ -8,7 +8,7 @@ const KEYMAPS: [KeyMap, KeyMap] = [
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hand: ['Enter', 'ShiftRight'] },
 ];
 
-const CONTROL_CODES = new Set(KEYMAPS.flatMap((m) => [m.up, m.down, m.left, m.right, ...m.hand]));
+const CONTROL_CODES = new Set([...KEYMAPS.flatMap((m) => [m.up, m.down, m.left, m.right, ...m.hand]), 'KeyJ', 'KeyK']);
 
 const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
 
@@ -20,9 +20,14 @@ export type SeatStatus = { canSit: number | null; seated: boolean; beside: boole
 const NO_SEAT: SeatStatus = { canSit: null, seated: false, beside: false, cuddling: false };
 
 export class InputState {
+  // Hacia dónde mira la cámara (radianes; 0: hacia el norte, como siempre). El joystick y las teclas mueven según la
+  // pantalla, así que se giran con ella: arriba es siempre «hacia adelante en la pantalla».
+  cameraYaw = 0;
   touchTarget: 0 | 1 = 1;
   touchMove: Vec2 = { x: 0, z: 0 };
   touchHand = false;
+  // Saltar y girar: cada toque sube la cuenta (par: saltar, impar: girar).
+  emote = 0;
   devHands: [boolean, boolean] = [false, false];
   // Lo que pide quien maneja este teléfono: sentarse en ese lugar (o null, de pie) y acurrucarse.
   seatRequest: number | null = null;
@@ -53,6 +58,12 @@ export class InputState {
     if (spot === null) this.cuddle = false;
   }
 
+  // Un salto o un llamado (con los botones, o J y K en el teclado). Pares: salto; impares: llamado.
+  doEmote(kind: 'jump' | 'call') {
+    const next = this.emote + 1;
+    this.emote = kind === 'jump' ? (next % 2 === 0 ? next : next + 1) : next % 2 === 1 ? next : next + 1;
+  }
+
   press(player: 0 | 1, timeStamp: number) {
     this.presses.push({ player, timeStamp });
   }
@@ -69,6 +80,8 @@ export class InputState {
       if (!CONTROL_CODES.has(e.code) || isTyping(e)) return;
       e.preventDefault();
       this.keys.add(e.code);
+      if (!e.repeat && e.code === 'KeyJ') this.doEmote('jump');
+      if (!e.repeat && e.code === 'KeyK') this.doEmote('call');
       const player = KEYMAPS.findIndex((m) => m.hand.includes(e.code));
       if (player !== -1 && !e.repeat) this.press(player as 0 | 1, e.timeStamp);
     };
@@ -99,8 +112,15 @@ export class InputState {
       move.x += this.touchMove.x;
       move.z += this.touchMove.z;
       offerHand ||= this.touchHand;
-      return { move, offerHand, seat: this.seatRequest, cuddle: this.cuddle };
+      return { move: this.toWorld(move), offerHand, seat: this.seatRequest, cuddle: this.cuddle, emote: this.emote };
     }
-    return { move, offerHand };
+    return { move: this.toWorld(move), offerHand };
+  }
+
+  // De la pantalla al mundo: derecha de la pantalla = (cos, −sen); abajo de la pantalla = (sen, cos).
+  private toWorld(move: Vec2): Vec2 {
+    const cos = Math.cos(this.cameraYaw);
+    const sin = Math.sin(this.cameraYaw);
+    return { x: move.x * cos + move.z * sin, z: -move.x * sin + move.z * cos };
   }
 }

@@ -11,10 +11,33 @@ async function failure(response: Response) {
   }
 }
 
+// El mundo se guarda en el teléfono con su versión: al volver, solo se pregunta si cambió (por su conexión, cada KB
+// cuenta). Sin almacenamiento (ventana privada), se baja siempre.
+const WORLD_KEY = 'mlp.world';
+function savedWorld(): WorldDoc | null {
+  try {
+    const text = localStorage.getItem(WORLD_KEY);
+    return text ? (JSON.parse(text) as WorldDoc) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchWorld(token: string): Promise<WorldDoc> {
-  const response = await fetch(serverHttpUrl('/world'), { headers: auth(token), cache: 'no-store' });
+  const saved = savedWorld();
+  const headers: Record<string, string> = { ...auth(token) };
+  if (saved) headers['x-have-revision'] = String(saved.revision);
+  const response = await fetch(serverHttpUrl('/world'), { headers, cache: 'no-store' });
   if (!response.ok) throw await failure(response);
-  return response.json();
+  const body = (await response.json()) as WorldDoc | { unchanged: true; revision: number };
+  if ('unchanged' in body && saved && body.revision === saved.revision) return saved;
+  const world = body as WorldDoc;
+  try {
+    localStorage.setItem(WORLD_KEY, JSON.stringify(world));
+  } catch {
+    // Sin espacio o sin almacenamiento: se usará igual, y la próxima vez se baja de nuevo.
+  }
+  return world;
 }
 
 // baseRevision: la versión que el editor cargó. Si el servidor tiene otra, rechaza para no pisar cambios.

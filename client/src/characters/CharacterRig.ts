@@ -62,7 +62,8 @@ const sitQuat = new Quaternion();
 // Se suaviza, así cambiar de estilo no hace saltar el codo de un lado al otro.
 // `grip`: si la mano está tomada de otra, hacia dónde mira la palma (en el mundo); null si está libre.
 // `hand`: giro extra de la mano (grados, [x, y, z] en la base de la mano), ya suavizado; `curl`: cuánto se cierran los
-// dedos al tomar otra mano (grados).
+// dedos al tomar otra mano (grados); `fingersDown`: tomada con los dedos hacia abajo (al caminar, con los brazos
+// colgando) en vez de hacia arriba (en el baile).
 type ArmState = {
   target: Vector3;
   goal: number;
@@ -76,9 +77,10 @@ type ArmState = {
   hand: Vector3;
   handGoal: Vector3;
   curl: number;
+  fingersDown: boolean;
 };
-// Lo que el editor de poses del baile puede fijar de cada brazo, además del estilo.
-export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number };
+// Lo que el editor de poses del baile puede fijar de cada brazo, además del estilo (y, al caminar, los dedos abajo).
+export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number; fingersDown?: boolean };
 const newArm = (): ArmState => ({
   target: new Vector3(),
   goal: 0,
@@ -92,6 +94,7 @@ const newArm = (): ArmState => ({
   hand: new Vector3(),
   handGoal: new Vector3(),
   curl: GRIP_CURL,
+  fingersDown: false,
 });
 // Un beso: grados hacia adelante de espalda, pecho y cabeza; la cabeza además gira (`turn`) y se ladea (`tilt`).
 // `hair` (si el modelo tiene pelo largo en su propio hueso): cómo se acomoda la melena, en grados [x, y, z].
@@ -287,6 +290,7 @@ export class CharacterRig {
     if (extra?.hand) arm.handGoal.fromArray(extra.hand);
     else arm.handGoal.set(0, 0, 0);
     arm.curl = extra?.curl !== undefined ? extra.curl * (Math.PI / 180) : GRIP_CURL;
+    arm.fingersDown = extra?.fingersDown === true;
   }
 
   animate(motion: Motion, dt: number) {
@@ -563,7 +567,8 @@ export class CharacterRig {
   }
 
   /**
-   * La mano tomada: la palma hacia la del otro y los dedos hacia arriba. En reposo (pose T) los dedos de la mano
+   * La mano tomada: la palma hacia la del otro y los dedos hacia arriba (o hacia abajo, al caminar: así el pulgar
+   * queda hacia adelante y se toman de palma a palma con los brazos colgando). En reposo (pose T) los dedos de la mano
    * izquierda van por +X del esqueleto y los de la derecha por −X, con la palma hacia −Y y el pulgar hacia +Z.
    */
   private gripRotation(side: Side, arm: ArmState) {
@@ -572,7 +577,7 @@ export class CharacterRig {
     // Todo en la base del esqueleto.
     armatureQuat.invert();
     palm.copy(arm.grip).applyQuaternion(armatureQuat);
-    fingerUp.set(0, 1, 0).applyQuaternion(armatureQuat);
+    fingerUp.set(0, arm.fingersDown ? -1 : 1, 0).applyQuaternion(armatureQuat);
     fingerUp.addScaledVector(palm, -fingerUp.dot(palm)).normalize();
     axisX.copy(fingerUp).multiplyScalar(side === 'Left' ? 1 : -1);
     axisY.copy(palm).negate();

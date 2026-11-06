@@ -41,7 +41,29 @@ export class SongPlayer {
     }
     // Safari pasa a 'interrupted' al cambiar de app o con una llamada; también se reanuda con un toque.
     if (this.context.state !== 'running') void this.context.resume();
+    this.keepPlaybackSession();
     this.decode();
+  }
+
+  /**
+   * En el iPhone (iOS 16 y antes), el interruptor de silencio del costado apaga todo el audio de las páginas hecho con
+   * Web Audio (la canción, las campanitas), aunque el volumen esté alto. Un audio normal de la página (como el de un
+   * video) sí suena con el interruptor puesto, y mientras suena pasa el teléfono a modo «reproducción»: desde ahí
+   * Web Audio tampoco se silencia. Así que, al primer toque, suena en bucle un audio en silencio.
+   */
+  private silentElement: HTMLAudioElement | null = null;
+  private keepPlaybackSession() {
+    if (typeof document === 'undefined') return;
+    if (!this.silentElement) {
+      const element = document.createElement('audio');
+      element.src = silentWavUrl();
+      element.loop = true;
+      element.setAttribute('playsinline', '');
+      element.setAttribute('x-webkit-airplay', 'deny');
+      element.preload = 'auto';
+      this.silentElement = element;
+    }
+    if (this.silentElement.paused) void this.silentElement.play().catch(() => {});
   }
 
   // La pista ya descargada (en la sala de espera). Se decodifica cuando hay un contexto de audio.
@@ -180,4 +202,30 @@ export class SongPlayer {
     oscillator.start(when);
     oscillator.stop(when + 0.13);
   }
+}
+
+// Medio segundo de silencio en WAV (8 kHz, 8 bits, mono), hecho una sola vez.
+let silentUrl: string | null = null;
+function silentWavUrl() {
+  if (silentUrl) return silentUrl;
+  const samples = 4000;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) => [...value].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt(0)));
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + samples, true);
+  text(8, 'WAVE');
+  text(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, 'data');
+  view.setUint32(40, samples, true);
+  bytes.fill(128, 44);
+  silentUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+  return silentUrl;
 }

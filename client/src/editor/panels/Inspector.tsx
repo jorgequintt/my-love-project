@@ -23,8 +23,9 @@ type Props = {
   setEraseFilter: (filter: EraseFilter) => void;
   token: string;
   media: MediaCache;
-  onPlayZone: (id: string) => void;
+  onPlayZone: (id: string, from: number) => void;
   onStopEvents: () => void;
+  playTime: () => number | null;
 };
 
 const TOOL_HELP: Record<Tool, string> = {
@@ -57,8 +58,9 @@ export function Inspector(props: Props) {
             setSelection(null);
           }}
           onUploaded={(ref) => change((d) => addMedia(d, ref))}
-          onPlay={() => props.onPlayZone(zone.id)}
+          onPlay={(from) => props.onPlayZone(zone.id, from)}
           onStop={props.onStopEvents}
+          playTime={props.playTime}
         />
       );
   }

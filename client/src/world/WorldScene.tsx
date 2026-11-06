@@ -25,7 +25,7 @@ import {
 import { GARDEN_RADIUS } from '@shared/garden.ts';
 import { createRandom, type Random } from '@shared/random.ts';
 import { ASSET_ELEVATION, ASSET_TYPES, VARIANTS } from '@shared/world/catalog.ts';
-import type { AssetType, Item, Path, Pond, WorldDoc } from '@shared/world/types.ts';
+import type { AssetType, Item, Path, Pond, WorldDoc, Zone } from '@shared/world/types.ts';
 import type { Vec2 } from '@shared/simulation.ts';
 import { SkyAndLights } from '../experience/BaseScene';
 import { GARDEN_COLORS } from '../garden/assets';
@@ -33,15 +33,86 @@ import { PALETTE } from '../ui/theme';
 import type { LiveAtmosphere } from './atmosphere';
 import { assetGeometry, BUILDERS } from './builders';
 import { FountainWater } from './FountainWater';
+import { lightLevel } from './gladeLights';
 import { Horizon } from './Horizon';
 import { radialGlow } from './radialGlow';
+import { reactiveGeometry, reactiveLayers, swayTime, type ReactiveLayer } from './reactive';
 
 const UP = new Vector3(0, 1, 0);
 
 // Materiales compartidos por todas las capas: nunca se descartan.
 const solid = new MeshLambertMaterial({ vertexColors: true });
+
+/**
+ * Lo que tapa al personaje se desvanece (SV-15): los objetos del jardín que quedan cerca de la línea entre la cámara
+ * y el personaje se vuelven transparentes con un tramado (sin ordenar transparencias, barato para el teléfono). La
+ * escena le dice cada cuadro dónde están la cámara y el personaje (`occluderFade`); en el editor queda apagado.
+ */
+export const occluderFade = {
+  from: { value: new Vector3() },
+  to: { value: new Vector3() },
+  on: { value: 0 },
+};
+// Qué tan ancho es el túnel que se desvanece alrededor de la línea (m), y cuánto antes del personaje termina.
+const FADE_RADIUS = 1.1;
+const FADE_BEFORE = 0.9;
+function fading<T extends MeshLambertMaterial>(material: T) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFadeFrom = occluderFade.from;
+    shader.uniforms.uFadeTo = occluderFade.to;
+    shader.uniforms.uFadeOn = occluderFade.on;
+    shader.uniforms.uSwayTime = swayTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWorld;\nattribute vec3 aSway;\nuniform float uSwayTime;')
+      // El bosque que reacciona (world/reactive.ts): cada copia se dobla según su altura, oscilando.
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        if (aSway.x > 0.0) {
+          float bend = aSway.x * max(transformed.y, 0.0);
+          float swayAt = uSwayTime * aSway.y + aSway.z;
+          transformed.x += bend * sin(swayAt);
+          transformed.z += bend * 0.6 * cos(swayAt * 0.83);
+        }`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 fadeWorld = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          fadeWorld = instanceMatrix * fadeWorld;
+        #endif
+        vFadeWorld = (modelMatrix * fadeWorld).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWorld;\nuniform vec3 uFadeFrom;\nuniform vec3 uFadeTo;\nuniform float uFadeOn;')
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        if (uFadeOn > 0.5) {
+          vec3 line = uFadeTo - uFadeFrom;
+          float length2 = max(dot(line, line), 0.0001);
+          float along = dot(vFadeWorld - uFadeFrom, line) / length2;
+          float before = 1.0 - ${FADE_BEFORE.toFixed(2)} / sqrt(length2);
+          if (along > 0.0 && along < before) {
+            float away = length(vFadeWorld - (uFadeFrom + line * along));
+            // Más transparente en el centro del túnel; el borde, de a poco. Tramado de 4×4 píxeles.
+            float fade = 1.0 - smoothstep(${(FADE_RADIUS * 0.45).toFixed(2)}, ${FADE_RADIUS.toFixed(2)}, away);
+            vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+            float threshold = (mod(cell.x * 2.0 + cell.y * 3.0, 4.0) * 4.0 + mod(cell.x + cell.y * 2.0, 4.0) + 0.5) / 16.0;
+            if (fade * 0.85 > threshold) discard;
+          }
+        }`,
+      );
+  };
+  material.customProgramCacheKey = () => 'occluder-fade-sway';
+  return material;
+}
+
+// Los objetos del jardín (no el suelo ni los senderos): se desvanecen si tapan.
+const solidAsset = fading(new MeshLambertMaterial({ vertexColors: true }));
 // Hojas de pasto, juncos y nenúfares son planos: se ven de los dos lados.
-const thin = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+const thin = fading(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
 // El sendero y la orilla se dibujan apenas por encima del suelo sin pelear con él.
 const decal = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const mud = new MeshLambertMaterial({ color: GARDEN_COLORS.mud, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -70,6 +141,11 @@ export type LayerData = { type: AssetType; ids: string[] };
  * Cada capa se reconstruye solo cuando cambia su parte del documento, así el editor responde al instante.
  */
 export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmosphere }) {
+  // El claro del baile, si tiene el momento de encender las luces: las suyas empiezan apagadas.
+  const glade = useMemo(() => {
+    const zone = doc.zones.find((z) => z.trigger === 'dance');
+    return zone && zone.actions.some((action) => action.type === 'lights') ? zone : null;
+  }, [doc.zones]);
   return (
     <>
       <SkyAndLights atmosphere={atmosphere} />
@@ -85,7 +161,7 @@ export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: Liv
       ))}
       {ASSET_TYPES.map((type) => {
         const items = doc.objects[type];
-        return items && items.length > 0 ? <AssetLayer key={type} type={type} items={items} /> : null;
+        return items && items.length > 0 ? <AssetLayer key={type} type={type} items={items} glade={BUILDERS[type].glow ? glade : null} /> : null;
       })}
     </>
   );
@@ -156,13 +232,28 @@ function PondMesh({ pond }: { pond: Pond }) {
   );
 }
 
-function AssetLayer({ type, items }: { type: AssetType; items: Item[] }) {
-  const group = useMemo(() => buildLayer(type, items), [type, items]);
+function AssetLayer({ type, items, glade }: { type: AssetType; items: Item[]; glade: Zone | null }) {
+  const group = useMemo(() => buildLayer(type, items, glade), [type, items, glade]);
+  // Sus copias que se mecen quedan anotadas mientras la capa esté en escena.
+  useEffect(() => {
+    const layers = (group.userData.reactive ?? []) as ReactiveLayer[];
+    layers.forEach((layer) => reactiveLayers.add(layer));
+    return () => layers.forEach((layer) => reactiveLayers.delete(layer));
+  }, [group]);
+  // Las luces del claro, cada una con su brillo de ahora (apagadas, prendiendo o encendidas).
+  useFrame(() => {
+    const lights = group.userData.gladeLights as GladeLight[] | undefined;
+    if (!lights) return;
+    const now = performance.now();
+    for (const light of lights) light.set(lightLevel(light.order, light.seed, now));
+  });
   useEffect(
     () => () => {
       // Las geometrías de los assets se comparten; solo se liberan las instancias.
       group.traverse((object) => {
         if (object instanceof InstancedMesh) object.dispose();
+        // Los halos del claro tienen material propio; los demás comparten uno que nunca se descarta.
+        if (object instanceof Sprite && object.material !== halo) object.material.dispose();
       });
     },
     [group],
@@ -170,37 +261,90 @@ function AssetLayer({ type, items }: { type: AssetType; items: Item[] }) {
   return <primitive object={group} />;
 }
 
-function buildLayer(type: AssetType, items: Item[]) {
+// Una luz del claro: su lugar en el orden de encendido (0 la primera, 1 la última), un poco de azar para su
+// parpadeo, y cómo ponerle el brillo.
+type GladeLight = { order: number; seed: number; set: (level: number) => void };
+// Los farolitos de los senderos no son del claro, aunque queden cerca de la entrada.
+const GLADE_LIGHT_TYPES: AssetType[] = ['candles', 'paper-lantern', 'hook-lantern', 'glorieta', 'string-lights'];
+// Apagadas, apenas se adivinan: la mecha o el papel en la oscuridad.
+const UNLIT = 0.12;
+
+// Dónde va cada luz en el orden: primero el anillo de adentro (las velas), después el de afuera (los faroles), cada
+// uno dando la vuelta desde el lado de la entrada, y la glorieta (en el centro) al final.
+function gladeOrder(glade: Zone, item: Item) {
+  const dx = item.x - glade.x;
+  const dz = item.z - glade.z;
+  const distance = Math.hypot(dx, dz);
+  const around = (((Math.atan2(dx, dz) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * 0.999;
+  if (distance < 2.6) return 1;
+  if (distance < 6) return around * 0.3;
+  return 0.36 + around * 0.56;
+}
+
+function buildLayer(type: AssetType, items: Item[], glade: Zone | null = null) {
   const group = new Group();
-  const material = BUILDERS[type].thin ? thin : solid;
+  const material = BUILDERS[type].thin ? thin : solidAsset;
   const y = ASSET_ELEVATION[type] ?? 0;
   for (let variant = 0; variant < VARIANTS; variant++) {
     const subset = items.filter((item) => item.v % VARIANTS === variant);
-    const mesh = instanced(assetGeometry(type, variant), material, subset, y, true);
+    // Lo que se mece al pasar (árboles, flores, pasto) lleva su propio balanceo por copia.
+    const reactive = reactiveGeometry(type, assetGeometry(type, variant), subset);
+    const mesh = instanced(reactive?.geometry ?? assetGeometry(type, variant), material, subset, y, true);
     if (mesh) {
       mesh.userData = { type, ids: subset.map((item) => item.id) } satisfies LayerData;
       group.add(mesh);
+      if (reactive) ((group.userData.reactive ??= []) as ReactiveLayer[]).push(reactive.layer);
     }
   }
   // Lo que brilla (faroles, guirnaldas, velas): una capa sin iluminación y un halo suave por cada luz.
   const builder = BUILDERS[type];
   if (builder.glow) {
+    const inGlade = (item: Item) => glade !== null && GLADE_LIGHT_TYPES.includes(type) && Math.hypot(item.x - glade.x, item.z - glade.z) < glade.radius + 4;
+    const gladeLights: GladeLight[] = [];
     const lights = instanced(glowGeometry(type, builder.glow), glow, items, 0, false);
     if (lights) {
       lights.userData = { type, ids: items.map((item) => item.id) } satisfies LayerData;
       group.add(lights);
+      items.forEach((item, i) => {
+        if (!inGlade(item)) return;
+        // Cada copia con su propio brillo (el color de la vela, más o menos fuerte).
+        const set = (level: number) => {
+          lights.setColorAt(i, tone.setScalar(UNLIT + (1 - UNLIT) * level));
+          if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
+        };
+        set(0);
+        gladeLights.push({ order: gladeOrder(glade!, item), seed: hashUnit(item.id), set });
+      });
     }
     for (const item of items) {
+      const glows = inGlade(item);
       for (const [hx, hy, hz] of builder.halos?.() ?? []) {
-        const sprite = new Sprite(haloMaterial());
+        // Los halos del claro, cada uno con su material: se encienden por separado.
+        const material = glows ? haloMaterial().clone() : haloMaterial();
+        const sprite = new Sprite(material);
         const cos = Math.cos(item.r);
         const sin = Math.sin(item.r);
         sprite.position.set(item.x + (hx * cos + hz * sin) * item.s, hy * item.s, item.z + (-hx * sin + hz * cos) * item.s);
-        sprite.scale.setScalar(1.5 * item.s);
+        const size = 1.5 * item.s;
+        sprite.scale.setScalar(size);
         sprite.raycast = () => {};
         group.add(sprite);
+        if (glows) {
+          const opacity = material.opacity;
+          gladeLights.push({
+            order: gladeOrder(glade!, item),
+            seed: hashUnit(item.id),
+            // Siempre visible (con opacidad 0 apagado): mostrar u ocultar no recompila nada, pero así ni se nota.
+            set: (level) => {
+              material.opacity = opacity * level;
+              sprite.scale.setScalar(size * (0.55 + 0.45 * level));
+            },
+          });
+          gladeLights[gladeLights.length - 1].set(0);
+        }
       }
     }
+    if (gladeLights.length > 0) group.userData.gladeLights = gladeLights;
   }
   return group;
 }

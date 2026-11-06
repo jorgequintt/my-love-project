@@ -1,12 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
-import { MAIN_ROOM, ROLE_SEAT, SERVER_PORT, type ClientMessage, type LoginResponse, type RoomSummary } from '../../shared/src/protocol.ts';
+import { MAIN_ROOM, ROLE_SEAT, type ClientMessage, type LoginResponse, type RoomSummary } from '../../shared/src/protocol.ts';
 import { hasPasswords, login, verifyToken } from './auth.ts';
 import { getWorld, MEDIA_MAX_BYTES, onWorldChange, readMedia, saveMedia, saveWorld } from './worldStore.ts';
 import { Client, Room } from './Room.ts';
 import { hasClientBuild, serveClient } from './static.ts';
-import { PRODUCTION } from './dataDir.ts';
+import { PORT, PRODUCTION } from './dataDir.ts';
 
 // Una sala vacía se conserva un rato: si los dos recargan a la vez, no pierden dónde estaban.
 const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
@@ -61,7 +61,7 @@ function handle(client: Client, message: ClientMessage) {
 // El cliente se sirve desde otro puerto: otro origen.
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'content-type, authorization, x-filename, x-base-revision',
+  'access-control-allow-headers': 'content-type, authorization, x-filename, x-base-revision, x-have-revision',
   'access-control-allow-methods': 'GET, POST, PUT',
 };
 
@@ -155,7 +155,12 @@ const http = createServer((request, response) => {
   if (url.pathname === '/world' || url.pathname.startsWith('/media')) {
     const role = roleOf(request, url);
     if (!role) return json(response, { error: 'Sin autorización.' }, 401);
-    if (url.pathname === '/world' && request.method === 'GET') return json(response, getWorld(), 200, request);
+    if (url.pathname === '/world' && request.method === 'GET') {
+      // El teléfono ya tiene esta versión guardada: no se le vuelve a mandar el mundo entero.
+      const world = getWorld();
+      if (request.headers['x-have-revision'] === String(world.revision)) return json(response, { unchanged: true, revision: world.revision }, 200, request);
+      return json(response, world, 200, request);
+    }
     if (url.pathname.startsWith('/media/') && request.method === 'GET') {
       const media = readMedia(url.pathname.slice('/media/'.length));
       if (!media) return response.writeHead(404, CORS).end();
@@ -214,8 +219,6 @@ onWorldChange((doc) => {
   for (const room of rooms.values()) room.setWorld(doc);
 });
 
-// Los hostings eligen el puerto con la variable PORT.
-const PORT = Number(process.env.PORT) || SERVER_PORT;
 
 http.listen(PORT, '0.0.0.0', () => {
   console.log(`Servidor ${PRODUCTION ? 'de producción (data-prod/)' : 'de desarrollo (data/)'} en http://localhost:${PORT}${hasClientBuild() ? ', también sirve el juego compilado' : ''}`);
