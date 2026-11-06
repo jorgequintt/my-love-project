@@ -385,6 +385,15 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   la rama: entra sola, camina, llama (un conejito vino de 9 m a 1,5 m), agarra, el chat llega con su hora y al
   reconectar sigue en el mismo lugar. *borrador*: si cargaba un animalito al volver la conexión, lo suelta (manda el
   servidor). Sin conexión no se disparan las zonas (textos, campanitas, luces), porque las coordina el servidor.
+- **Fase 3 (hecha, 6 nov).** La app se llama «Nuestra casita», con ícono propio (una casita de cuento al atardecer
+  con humito de corazón, `client/scripts/make-icons.py`), y abre a pantalla completa desde la pantalla de inicio.
+  Un service worker guarda todo el juego (22 archivos, unos 3,5 MB: sin los archivos de trabajo de los modelos) y
+  las fotos y sonidos del mundo, por su nombre (no por la dirección del servidor, que cambia). Cada compilación
+  genera una versión nueva; el teléfono la baja sola con conexión y la usa la próxima vez que abre la app. Probado:
+  con el servidor y todo apagado, la página abre desde lo guardado y entra al jardín «Sin conexión», con personajes y
+  canción. Falta en el iPhone de verdad: «Agregar a inicio» y que abra sin barra (lo prueba Jorge). Ojo al
+  desarrollar: si se prueba el juego compilado en el mismo puerto que el de desarrollo, después hay que dar de baja
+  el service worker (en desarrollo se da de baja solo, pero solo si llega a cargar).
 
 ## Preguntas abiertas
 

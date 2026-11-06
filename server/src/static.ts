@@ -25,9 +25,10 @@ const TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
+  '.webmanifest': 'application/manifest+json',
 };
 // Lo que sí se achica al comprimir (las imágenes y el audio ya vienen comprimidos).
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.glb', '.svg']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.glb', '.svg', '.webmanifest']);
 
 // `etag`: la huella del contenido. El teléfono guarda lo que bajó y la próxima vez pregunta si cambió; si no, se le
 // responde «igual» (304) sin mandar nada: los personajes y la canción no se bajan en cada visita.
