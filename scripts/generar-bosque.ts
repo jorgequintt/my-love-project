@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRandom } from '../shared/src/random.ts';
 import { CATALOG } from '../shared/src/world/catalog.ts';
 import type { AssetType, Item, Path, Pond, WorldDoc } from '../shared/src/world/types.ts';
+import { COTTAGE, toWorld } from '../shared/src/world/cottage.ts';
 
 const [, , basePath, outPath] = process.argv;
 if (!basePath || !outPath) throw new Error('Uso: node scripts/generar-bosque.ts <mundo de base> <salida>');
@@ -168,7 +169,15 @@ put('willow', PLACES.islita.x, PLACES.islita.z, { s: 1.15 });
 put('pier', -69, -20, { r: Math.PI / 2, s: 1.1 });
 
 // ——— Los lugares ———
-// La casita (BQ-20): el claro queda libre para la casita (fase 9); el columpio en un árbol grande, flores.
+// La casita (BQ-20, SC-29): en el centro del claro, con la puerta hacia el Claro de la luna (este); la cama de los dos
+// adentro, en el rincón del fondo, con la cabecera contra la pared de atrás.
+const HOUSE_R = Math.PI / 2;
+const house = put('cottage', PLACES.casita.x, PLACES.casita.z, { s: 1, r: HOUSE_R, block: 0 });
+{
+  const at = toWorld(house, -2.1, -COTTAGE.depth / 2 + COTTAGE.wall + 0.08 + 1.05);
+  put('bed', at.x, at.z, { s: 1, r: HOUSE_R, block: 0 });
+}
+// El columpio en un árbol grande, y flores alrededor.
 put('tree-round', -54, 9, { s: 1.3 });
 put('swing', -51.5, 7, { r: -0.6, s: 1 });
 for (let i = 0; i < 40; i++) {
@@ -333,8 +342,8 @@ for (let i = 0; i < 9000; i++) {
 
 const doc: WorldDoc = {
   ...base,
-  // Aparecen en la puerta de la casita, mirando hacia el Claro de la luna (BQ-2).
-  spawn: { x: PLACES.casita.x + 4.5, z: PLACES.casita.z, yaw: Math.PI / 2 },
+  // Aparecen frente a la puerta de la casita, mirándola (BQ-2).
+  spawn: { ...toWorld(house, 0, COTTAGE.depth / 2 + 3), yaw: HOUSE_R + Math.PI },
   walkRadius: RADIUS,
   atmosphere: { ...base.atmosphere, fogNear: FOG.near, fogFar: FOG.far },
   objects,

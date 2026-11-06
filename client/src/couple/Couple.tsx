@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { BED, clampToRoom, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { emitCall } from '../experience/calls';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -58,6 +59,14 @@ const CAMERA_OFFSET_NIGHT = new Vector3(0, 1.7, 6.5);
 const CAMERA_LOOK_NIGHT = 2.0;
 // La de ahora, entre las dos según cuánto anocheció después del baile (0–1).
 const CAMERA_OFFSET = new Vector3();
+const lieShift = new Vector3();
+// Adentro de la casita: más cerca y más bajo; la cámara queda a este margen (m) de las paredes.
+const CAMERA_OFFSET_INDOOR = new Vector3(0, 1.8, 3.4);
+const CAMERA_LOOK_INDOOR = 1.05;
+// Acostados: más arriba, a los pies de la cama.
+const CAMERA_OFFSET_LYING = new Vector3(0, 2.4, 2.6);
+const INDOOR_MARGIN = 0.45;
+const INDOOR_RATE = 3;
 let CAMERA_LOOK_HEIGHT = CAMERA_LOOK_WALK;
 function blendCamera(night: number) {
   CAMERA_OFFSET.lerpVectors(CAMERA_OFFSET_WALK, CAMERA_OFFSET_NIGHT, night);
@@ -74,6 +83,8 @@ const GHOST_RATE = 4;
 const AWAY = { x: 5000, z: 5000 };
 // Después de avisar dónde quedó, cuánto se espera antes de volver a aceptar correcciones del servidor.
 const PLACE_HOLD_MS = 700;
+// Acostado, la espalda queda sobre el colchón (se gira desde los pies).
+const LIE_LIFT = 0.13;
 const JUMP_HEIGHT = 0.4;
 const JUMP_SECONDS = 0.55;
 // Al llamar: un saltito chico, como quien se pone en puntas de pie.
@@ -174,6 +185,9 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const floors = useMemo(() => floorsOf(doc), [doc]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
+  const indoor = useRef(0);
+  const lying = useRef(0);
+  const lastRoom = useRef<Room | null>(null);
   const wasSolo = useRef(false);
   const holdReconcileUntil = useRef(0);
   // Si iban de la mano en el cuadro anterior: al tomarse, los dos sonríen con los ojos.
@@ -458,7 +472,12 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       rigs.forEach((rig, i) => {
         const body = state.bodies[i];
         placeRig(rig, showAt(display.current[i], body, follow), floors);
-        rig.setSitting(body.seat !== null);
+        // En la cama (SC-25): acostado boca arriba, con la cabeza hacia la cabecera; sin sentarse.
+        const lying = body.seat !== null && world.seats?.[body.seat]?.lie === true;
+        rig.setSitting(body.seat !== null && !lying);
+        rig.root.rotation.order = 'YXZ';
+        rig.root.rotation.x = lying ? -Math.PI / 2 : 0;
+        if (lying) rig.root.position.y = BED.mattress + LIE_LIFT;
         // Ella se recuesta en el hombro de él: hacia el lado donde él está.
         rig.setLean(i === 1 && body.cuddling ? sideToward(body, state.bodies[0]) : 0);
         rig.setPartner(rigs[1 - i].root.position, state.holding);
@@ -565,9 +584,23 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     const mine = state.bodies[net?.seat ?? input.touchTarget];
     if (state.holding) aim.copy(focus);
     else aim.set(mine.pos.x, 0, mine.pos.z);
+    // Acostado (SC-25): se mira el medio de la cama (el cuerpo va de los pies hacia la cabecera), desde los pies.
+    const lyingNow = mine.seat !== null && world.seats?.[mine.seat]?.lie === true;
+    lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
+    if (lying.current > 0.01) aim.add(lieShift.set(-Math.sin(mine.yaw) * 0.8, 0, -Math.cos(mine.yaw) * 0.8).multiplyScalar(lying.current));
     input.cameraYaw = cameraYaw.current;
-    cameraGoal.copy(aim).add(turnedOffset.copy(CAMERA_OFFSET).applyAxisAngle(CAMERA_UP, cameraYaw.current));
-    aim.setY(CAMERA_LOOK_HEIGHT);
+    // Adentro de la casita (SC-29a): la cámara se acerca y baja, y nunca sale de las paredes.
+    const room = world.rooms?.find((r) => insideRoom(r, aim.x, aim.z));
+    indoor.current += ((room ? 1 : 0) - indoor.current) * (1 - Math.exp(-INDOOR_RATE * dt));
+    if (room) lastRoom.current = room;
+    turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current);
+    cameraGoal.copy(aim).add(turnedOffset);
+    if (lastRoom.current && indoor.current > 0.02) {
+      const inside = clampToRoom(lastRoom.current, cameraGoal.x, cameraGoal.z, INDOOR_MARGIN);
+      cameraGoal.x += (inside.x - cameraGoal.x) * indoor.current;
+      cameraGoal.z += (inside.z - cameraGoal.z) * indoor.current;
+    }
+    aim.setY(CAMERA_LOOK_HEIGHT + (CAMERA_LOOK_INDOOR - CAMERA_LOOK_HEIGHT) * indoor.current);
     if (settle > 0) {
       // Al volver del claro, la cámara regresa a su lugar de siempre sin apuro.
       const u = ease(1 - settle);
@@ -837,11 +870,13 @@ function publishSeatStatus(input: InputState, state: CoupleState, own: 0 | 1, se
   const body = state.bodies[own];
   const other = state.bodies[own === 0 ? 1 : 0];
   const seated = body.seat !== null;
+  const canSit = seated ? null : nearestFreeSpot(seats, body.pos, other.seat);
   input.setSeatStatus({
-    canSit: seated ? null : nearestFreeSpot(seats, body.pos, other.seat),
+    canSit,
     seated,
     beside: seated && other.seat === neighborSpot(body.seat!),
     cuddling: body.cuddling,
+    lie: (seated ? seats[body.seat!]?.lie : canSit !== null ? seats[canSit]?.lie : false) === true,
   });
 }
 

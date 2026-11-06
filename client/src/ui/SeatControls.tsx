@@ -16,7 +16,7 @@ export function SeatControls({ input, seat }: Props) {
     if (status.canSit === null) return null;
     return (
       <button style={pill} onClick={() => input.sit(status.canSit)}>
-        Sentarse
+        {status.lie ? 'Acostarse' : 'Sentarse'}
       </button>
     );
   }

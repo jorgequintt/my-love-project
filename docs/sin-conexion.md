@@ -438,6 +438,17 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   `docs/bosque.md`). El laguito queda con bote en vez de puente, y el arroyo se cruza caminando. Probado en la sala de
   prueba: aparecen en el claro de la casita; el prado, el bosque de los hongos, el jardín secreto, el laguito, el
   árbol viejo y el arroyo se ven; 260 dibujos y 132 000 triángulos desde donde aparecen. Producción no se tocó.
+- **Fase 9 (hecha, 6 nov).** La casita de cuento está en el centro de su claro, con la puerta hacia el Claro de la luna,
+  y el juego empieza frente a ella. Por fuera: paredes crema con vigas, techo redondeado en franjas de tejas rosa
+  viejo, chimenea de piedra, puerta redonda abierta (con un corazón), ventanas con marco blanco que de noche se ven
+  encendidas, jardineras con flores y rosas trepando alrededor de la puerta. Por dentro: un solo cuarto de unos 7 ×
+  6 m con piso de madera; se entra caminando por la puerta (1,8 m de ancho) y las paredes no se atraviesan. Adentro
+  la cámara se acerca y baja, nunca sale de las paredes, y lo que tapa se desvanece. La cama de los dos (con dosel
+  de tul, moño, almohadas y un osito) está en el rincón del fondo: cerca aparece «Acostarse», y se acuestan boca
+  arriba lado a lado (como el banco, con «Levantarse»); acostados, la cámara mira la cama desde los pies.
+  Probado en la sala de prueba: entrar y salir, las paredes desde adentro y desde afuera, acostarse y levantarse.
+  Falta probar a los dos juntos en la cama (con la bot no se puede) y verla en su iPhone. *borrador*: medidas
+  (8 × 7 m por fuera), colores y la cámara de adentro.
 
 ## Preguntas abiertas
 

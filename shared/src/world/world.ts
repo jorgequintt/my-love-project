@@ -1,3 +1,4 @@
+import { BED, bedSpots, cottageRoom, cottageWalls } from './cottage.ts';
 import { benchSpots } from '../benches.ts';
 import { PALETTE_DUSK } from './palette.ts';
 import { getGardenLayout } from '../garden.ts';
@@ -103,6 +104,15 @@ export function worldCollision(doc: WorldDoc): World {
       }
       continue;
     }
+    // La casita: sus paredes (con el hueco de la puerta). La cama: una caja (acostarse queda adentro, como el banco).
+    if (type === 'cottage') {
+      for (const item of items) obstacles.push(...cottageWalls(item));
+      continue;
+    }
+    if (type === 'bed') {
+      for (const item of items) obstacles.push({ kind: 'box', x: item.x, z: item.z, halfWidth: (BED.width / 2) * item.s, halfDepth: (BED.length / 2) * item.s, angle: item.r });
+      continue;
+    }
     const radius = CATALOG[type].collide;
     if (radius === null) continue;
     for (const item of items) {
@@ -121,7 +131,10 @@ export function worldCollision(doc: WorldDoc): World {
   }
   // El agua no se cruza, salvo la poco honda (el arroyo).
   for (const pond of doc.ponds) if (!pond.shallow) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
-  return { obstacles, boundsRadius: doc.walkRadius, seats: benchSpots(doc.objects.bench ?? []) };
+  const benches = doc.objects.bench ?? [];
+  // Los lugares: los de los bancos y los de las camas (cada cama cuenta como un «banco» de dos).
+  const seats = [...benchSpots(benches), ...(doc.objects.bed ?? []).flatMap((bed, i) => bedSpots(bed).map((spot) => ({ ...spot, bench: benches.length + i })))];
+  return { obstacles, boundsRadius: doc.walkRadius, seats, rooms: (doc.objects.cottage ?? []).map(cottageRoom) };
 }
 
 export function spawnOf(doc: WorldDoc) {

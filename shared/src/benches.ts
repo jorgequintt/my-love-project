@@ -4,7 +4,8 @@ import type { Vec2 } from './simulation.ts';
  * Lugares para sentarse: dos por banco, uno a cada lado del centro, mirando hacia el frente del banco.
  * Se numeran por orden de banco en el documento del mundo (2·i y 2·i+1), igual en el servidor y en los teléfonos.
  */
-export type BenchSpot = { x: number; z: number; yaw: number; bench: number };
+// lie: en la cama (SC-25), acostado en vez de sentado.
+export type BenchSpot = { x: number; z: number; yaw: number; bench: number; lie?: boolean };
 
 // 44 cm entre los dos: hombro con hombro, cerca para apoyarse y abrazarse.
 const SPOT_OFFSET = 0.22;
@@ -27,7 +28,9 @@ export function benchSpots(benches: readonly { x: number; z: number; r: number }
 
 // Dónde queda parado quien se levanta de ese lugar.
 export function standingSpot(spot: BenchSpot): Vec2 {
-  return { x: spot.x + Math.sin(spot.yaw) * STAND_FORWARD, z: spot.z + Math.cos(spot.yaw) * STAND_FORWARD };
+  // De la cama se baja por los pies (fuera de su caja).
+  const forward = spot.lie ? 0.7 : STAND_FORWARD;
+  return { x: spot.x + Math.sin(spot.yaw) * forward, z: spot.z + Math.cos(spot.yaw) * forward };
 }
 
 // El lugar libre más cercano, si hay alguno al alcance.

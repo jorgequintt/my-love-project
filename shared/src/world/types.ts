@@ -60,7 +60,10 @@ export type AssetType =
   // El bosque grande (docs/bosque.md).
   | 'mushroom-giant'
   | 'tree-old'
-  | 'fallen-log';
+  | 'fallen-log'
+  // La casita (SC-29) y su cama (SC-25).
+  | 'cottage'
+  | 'bed';
 
 // Una copia de un asset. Claves cortas: un jardín tiene miles.
 // r: rotación en Y (radianes), s: escala, v: variante de geometría.

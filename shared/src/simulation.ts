@@ -1,4 +1,5 @@
 import { neighborSpot, SIT_REACH, standingSpot, type BenchSpot } from './benches.ts';
+import type { Room } from './world/cottage.ts';
 
 export type Side = 'Left' | 'Right';
 export type Vec2 = { x: number; z: number };
@@ -103,6 +104,8 @@ export type World = {
   obstacles: readonly Obstacle[];
   boundsRadius: number | null;
   seats?: readonly BenchSpot[];
+  // Los cuartos donde se entra (la casita): ahí la cámara se acerca y no sale de las paredes (SC-29a).
+  rooms?: readonly Room[];
 };
 
 export const OPEN_WORLD: World = { obstacles: [], boundsRadius: null };

@@ -16,8 +16,9 @@ const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e
  * Qué se puede hacer con los bancos ahora mismo, para los botones: la escena lo calcula cada cuadro
  * para quien maneja este teléfono, y la interfaz se entera solo cuando cambia.
  */
-export type SeatStatus = { canSit: number | null; seated: boolean; beside: boolean; cuddling: boolean };
-const NO_SEAT: SeatStatus = { canSit: null, seated: false, beside: false, cuddling: false };
+// lie: el lugar (el cercano, o donde está) es la cama: «Acostarse» en vez de «Sentarse» (SC-25).
+export type SeatStatus = { canSit: number | null; seated: boolean; beside: boolean; cuddling: boolean; lie: boolean };
+const NO_SEAT: SeatStatus = { canSit: null, seated: false, beside: false, cuddling: false, lie: false };
 
 export class InputState {
   // Hacia dónde mira la cámara (radianes; 0: hacia el norte, como siempre). El joystick y las teclas mueven según la
@@ -48,7 +49,7 @@ export class InputState {
 
   setSeatStatus(next: SeatStatus) {
     const now = this.seatStatus;
-    if (now.canSit === next.canSit && now.seated === next.seated && now.beside === next.beside && now.cuddling === next.cuddling) return;
+    if (now.canSit === next.canSit && now.seated === next.seated && now.beside === next.beside && now.cuddling === next.cuddling && now.lie === next.lie) return;
     this.seatStatus = next;
     for (const listener of this.seatListeners) listener();
   }
