@@ -375,6 +375,16 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   marca «Ella está aquí» / «Ella no está» / «Sin conexión» (sin rojos). Probado en la sala de prueba a 375 px: entra
   directo, la bot llega y la marca cambia, reiniciar la saca; la marca no toca los botones de arriba. La contraseña y
   cerrar sesión no cambiaron (cerrar sesión ya no tiene botón; solo pasa si la contraseña cambia).
+- **Fase 2 (hecha, 6 nov).** Si en 3 s no contesta el servidor, se entra igual con el último mundo guardado (las fotos
+  o sonidos que no se pudieron bajar faltan hasta que vuelva). La app ya sabe su puesto por el rol. El otro, si no
+  está (sin conexión o sin entrar), no se ve y su cuerpo queda fuera del mapa; ya no queda transparente ni el mundo
+  se pone gris (eso queda solo para cuando está pero se cortó un momento). Sin conexión el teléfono mueve los
+  animalitos con las mismas reglas: llamar los trae, «Mano» agarra y suelta. El chat escrito sin conexión queda en
+  el historial como pendiente (guardado en el teléfono) y se manda al volver con su hora; el servidor lo pone en su
+  lugar. Al volver, el servidor la deja donde quedó (mensaje `place`). Probado apagando y prendiendo el servidor de
+  la rama: entra sola, camina, llama (un conejito vino de 9 m a 1,5 m), agarra, el chat llega con su hora y al
+  reconectar sigue en el mismo lugar. *borrador*: si cargaba un animalito al volver la conexión, lo suelta (manda el
+  servidor). Sin conexión no se disparan las zonas (textos, campanitas, luces), porque las coordina el servidor.
 
 ## Preguntas abiertas
 

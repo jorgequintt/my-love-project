@@ -37,6 +37,8 @@ const CLOCK_SAMPLES = 10;
 
 export type ConnectionOptions = {
   token: string;
+  // El puesto de quien entra (por su rol), para poder jugar sin conexión antes de que llegue la bienvenida.
+  seat?: Seat;
   // Sin sala, el servidor usa la de la experiencia real.
   room?: string;
   params: [BodyParams, BodyParams];
@@ -90,8 +92,30 @@ export class Connection {
   private lastInputSentAt = 0;
   private closed = false;
 
+  // Lo escrito sin conexión (SC-13): se guarda en el teléfono y se manda al volver.
+  private pendingChat: { text: string; sentAt: number }[] = [];
+
   constructor(options: ConnectionOptions) {
     this.options = options;
+    this.seat = options.seat ?? null;
+    this.pendingChat = loadPending(this.pendingKey);
+    this.chat = this.withPending([]);
+  }
+
+  // Sin conexión con el servidor: el teléfono juega solo (SC-10).
+  get solo() {
+    return this.status !== 'online';
+  }
+
+  private get pendingKey() {
+    return `mlp.pendingChat.${this.options.room ?? 'main'}`;
+  }
+
+  private withPending(chat: ChatMessage[]) {
+    if (this.seat === null || this.pendingChat.length === 0) return chat;
+    const seat = this.seat;
+    const pending = this.pendingChat.map((m, i) => ({ id: -1 - i, seat, text: m.text, sentAt: m.sentAt, pending: true }));
+    return [...chat, ...pending].sort((a, b) => a.sentAt - b.sentAt);
   }
 
   connect() {
@@ -120,6 +144,8 @@ export class Connection {
       if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
       this.pingTimer = null;
       this.connected = [false, false];
+      // Las fotos viejas del servidor ya no valen: sin conexión manda el teléfono.
+      this.snapshot = null;
       if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
       else this.setStatus('offline');
       if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
@@ -166,6 +192,13 @@ export class Connection {
 
   send(message: ClientMessage) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    else if (message.type === 'chat') {
+      // Sin conexión: queda en el historial (marcado como pendiente) y se manda al volver.
+      this.pendingChat.push({ text: message.text, sentAt: Date.now() });
+      savePending(this.pendingKey, this.pendingChat);
+      this.chat = this.withPending(this.chat.filter((m) => !m.pending));
+      this.changed();
+    }
   }
 
   // Se envía al cambiar y, si no cambia, como latido periódico para que el servidor no la dé por perdida.
@@ -183,6 +216,16 @@ export class Connection {
     this.netPreset = preset;
     this.send({ type: 'netSim', sim: NET_PRESETS[preset].sim });
     this.changed();
+  }
+
+  // Lo escrito sin conexión sale apenas hay bienvenida; el servidor lo devuelve como mensaje normal (con su hora).
+  private flushPending() {
+    if (this.pendingChat.length === 0) return;
+    const pending = this.pendingChat;
+    this.pendingChat = [];
+    savePending(this.pendingKey, []);
+    this.chat = this.chat.filter((m) => !m.pending);
+    for (const m of pending) this.send({ type: 'chat', text: m.text, sentAt: m.sentAt });
   }
 
   private changed() {
@@ -217,7 +260,7 @@ export class Connection {
         this.room = message.room;
         this.phase = message.phase;
         this.connected = message.connected;
-        this.chat = message.chat;
+        this.chat = this.withPending(message.chat);
         this.reports = [null, null];
         for (const report of message.reports) this.storeReport(report.seat, report.report, report.ageMs);
         this.changed();
@@ -232,6 +275,7 @@ export class Connection {
         this.minigameProgress = message.minigameProgress;
         this.minigameEvents = message.minigameEvents ?? [];
         this.stats = message.stats;
+        this.flushPending();
         break;
       case 'pong': {
         // Se toma la muestra con menor ida y vuelta de las recientes: es la que menos error de reloj tiene.
@@ -253,7 +297,7 @@ export class Connection {
         this.changed();
         break;
       case 'chat':
-        this.chat = [...this.chat, message.message];
+        this.chat = [...this.chat, message.message].sort((a, b) => a.sentAt - b.sentAt);
         this.changed();
         break;
       case 'report':
@@ -299,5 +343,23 @@ export class Connection {
         break;
     }
     for (const listener of this.listeners) listener(message);
+  }
+}
+
+function loadPending(key: string): { text: string; sentAt: number }[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown;
+    return Array.isArray(list) ? list.filter((m) => typeof m?.text === 'string' && typeof m?.sentAt === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePending(key: string, list: { text: string; sentAt: number }[]) {
+  try {
+    if (list.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Sin almacenamiento (ventana privada): se manda igual si vuelve la conexión antes de cerrar.
   }
 }

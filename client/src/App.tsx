@@ -117,10 +117,14 @@ type SessionProps = { session: Session; preloader: Preloader; song: SongPlayer; 
 
 // 'loading': falta la bienvenida del servidor o la descarga. Sin sala de espera (SC-3): después, directo al jardín.
 type View = 'loading' | 'experience';
+const SOLO_AFTER_MS = 3000;
 
 function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const [room, setRoom] = useState(roomFromUrl);
-  const net = useMemo(() => new Connection({ token: session.token, room, params: DEFAULT_BODY_PARAMS }), [session.token, room]);
+  const net = useMemo(
+    () => new Connection({ token: session.token, room, params: DEFAULT_BODY_PARAMS, seat: session.role === 'el' ? 0 : 1 }),
+    [session.token, room],
+  );
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
   const [ready, setReady] = useState(false);
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
@@ -140,7 +144,13 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const experienceLoaded = preload.done && preloader.module !== null && preloader.models !== null && preloader.world !== null;
   const [shown, setShown] = useState<View>('loading');
   // Ya dentro de la experiencia, una descarga de fondo (un mundo nuevo guardado en el editor) no la interrumpe.
-  const target: View = !net.welcomed ? 'loading' : experienceLoaded || shown === 'experience' ? 'experience' : 'loading';
+  // Sin servidor después de unos segundos, se entra igual y se juega sola (SC-1, SC-10).
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setGaveUp(true), SOLO_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const target: View = !net.welcomed && !gaveUp ? 'loading' : experienceLoaded || shown === 'experience' ? 'experience' : 'loading';
   const [sceneReady, setSceneReady] = useState(false);
   const curtainDown = target !== shown || shown === 'loading' || (shown === 'experience' && !sceneReady);
   // El mundo con que se entra queda fijo durante la experiencia, aunque Jorge guarde cambios en el editor.
@@ -158,6 +168,8 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
       net.onMessage((message) => {
         const outdated = (message.type === 'welcome' ? message.worldRevision : message.type === 'worldChanged' ? message.revision : null) ?? null;
         if (outdated !== null && preloader.world && outdated !== preloader.world.revision) void preloader.refreshWorld();
+        // Volvió la conexión: lo que no se pudo bajar sin ella.
+        else if (message.type === 'welcome' && preloader.mediaMissing) void preloader.refreshWorld();
       }),
     [net, preloader],
   );
@@ -170,7 +182,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   useReporter({ net, preloader, song, stats, view: shown === 'experience' ? 'experience' : 'lobby', ready });
 
   let curtainMessage: string | null = null;
-  if (net.status !== 'online' && !net.welcomed) curtainMessage = net.status === 'connecting' ? 'Conectando…' : 'Sin conexión, reintentando…';
+  if (!net.welcomed && !gaveUp) curtainMessage = 'Entrando…';
   else if (target === 'loading') curtainMessage = `Ya casi empieza… ${Math.round(preload.progress * 100)}%`;
 
   if (net.status === 'replaced') {

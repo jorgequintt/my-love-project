@@ -289,7 +289,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
             </Suspense>
             <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
-            {net && <Critters net={net} />}
+            {net && <Critters net={net} input={input} couple={coupleState} world={world} />}
             <ReactiveForest world={world} />
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />

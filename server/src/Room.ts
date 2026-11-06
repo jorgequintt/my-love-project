@@ -232,8 +232,12 @@ export class Room {
       case 'chat': {
         const text = typeof message.text === 'string' ? message.text.trim().slice(0, CHAT_MAX_LENGTH) : '';
         if (!text) break;
-        const entry: ChatMessage = { id: (this.chat.at(-1)?.id ?? 0) + 1, seat: client.seat, text, sentAt: Date.now() };
+        // Escrito sin conexión (SC-13): conserva su hora (no del futuro, ni de hace más de 30 días) y va en su lugar.
+        const now = Date.now();
+        const written = typeof message.sentAt === 'number' && message.sentAt <= now && message.sentAt > now - 30 * 86400_000 ? message.sentAt : now;
+        const entry: ChatMessage = { id: Math.max(0, ...this.chat.map((m) => m.id)) + 1, seat: client.seat, text, sentAt: written };
         this.chat.push(entry);
+        this.chat.sort((a, b) => a.sentAt - b.sentAt);
         if (this.chat.length > CHAT_HISTORY) this.chat.splice(0, this.chat.length - CHAT_HISTORY);
         this.saveChat();
         this.broadcast({ type: 'chat', message: entry });
@@ -316,6 +320,21 @@ export class Room {
       case 'stopDance':
         this.stopDance();
         break;
+      case 'place': {
+        // Volvió de jugar sin conexión: sigue donde quedó, si nada lo impide (no bailando ni de la mano ni sentado).
+        const pos = message.pos;
+        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z) || !Number.isFinite(message.yaw)) break;
+        if (this.dance || this.minigame || this.state.holding) break;
+        const body = this.state.bodies[client.seat];
+        if (body.seat !== null) break;
+        const limit = this.world.boundsRadius ?? Infinity;
+        const r = Math.hypot(pos.x, pos.z);
+        const scale = r > limit - 1 ? (limit - 1) / r : 1;
+        body.pos = { x: pos.x * scale, z: pos.z * scale };
+        body.yaw = message.yaw;
+        body.vel = { x: 0, z: 0 };
+        break;
+      }
       case 'devToBench': {
         // Delante del primer banco (el del mirador), uno al lado del otro, para probar sentarse.
         const spots = this.world.seats ?? [];

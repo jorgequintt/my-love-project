@@ -27,7 +27,16 @@ export async function fetchWorld(token: string): Promise<WorldDoc> {
   const saved = savedWorld();
   const headers: Record<string, string> = { ...auth(token) };
   if (saved) headers['x-have-revision'] = String(saved.revision);
-  const response = await fetch(serverHttpUrl('/world'), { headers, cache: 'no-store' });
+  let response: Response;
+  try {
+    response = await fetch(serverHttpUrl('/world'), { headers, cache: 'no-store' });
+  } catch (error) {
+    // Sin conexión (SC-10): se juega con el último mundo guardado.
+    if (saved) return saved;
+    throw error;
+  }
+  // El servidor apagado detrás del túnel contesta con un error 5xx: también es «sin conexión».
+  if (response.status >= 500 && saved) return saved;
   if (!response.ok) throw await failure(response);
   const body = (await response.json()) as WorldDoc | { unchanged: true; revision: number };
   if ('unchanged' in body && saved && body.revision === saved.revision) return saved;

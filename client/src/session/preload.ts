@@ -39,6 +39,8 @@ export class Preloader {
   private readonly listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
   private worldFresh = false;
+  // Sin conexión no se pudieron bajar algunas fotos o sonidos: se vuelven a pedir al volver (SC-10).
+  mediaMissing = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -121,12 +123,20 @@ export class Preloader {
       const pending = referencedMedia(world).filter((m) => !this.media.images[m.id] && !this.media.audio[m.id]);
       const totalBytes = pending.reduce((sum, m) => sum + m.bytes, 0) || 1;
       const loadedBytes: Record<string, number> = {};
+      this.mediaMissing = false;
       for (const media of pending) {
-        const blob = await fetchWithProgress(mediaUrl(this.token!, media.id), (loaded) => {
-          loadedBytes[media.id] = loaded;
-          worldProgress = 0.1 + (0.9 * Object.values(loadedBytes).reduce((a, b) => a + b, 0)) / totalBytes;
-          report(media.kind === 'image' ? 'fotos' : 'sonidos');
-        });
+        let blob: Blob;
+        try {
+          blob = await fetchWithProgress(mediaUrl(this.token!, media.id), (loaded) => {
+            loadedBytes[media.id] = loaded;
+            worldProgress = 0.1 + (0.9 * Object.values(loadedBytes).reduce((a, b) => a + b, 0)) / totalBytes;
+            report(media.kind === 'image' ? 'fotos' : 'sonidos');
+          });
+        } catch {
+          // Sin conexión: se entra igual; esa foto o sonido falta hasta que vuelva.
+          this.mediaMissing = true;
+          continue;
+        }
         if (media.kind === 'image') this.media.images[media.id] = URL.createObjectURL(blob);
         else this.media.audio[media.id] = await blob.arrayBuffer();
       }

@@ -62,7 +62,8 @@ export type BodySnapshot = {
 // En qué parte de la aplicación está cada uno. La sala entera pasa a 'experience' cuando Él la lanza.
 export type RoomPhase = 'lobby' | 'experience';
 
-export type ChatMessage = { id: number; seat: Seat; text: string; sentAt: number };
+// pending: escrito sin conexión, todavía no llegó al servidor (solo en el teléfono que lo escribió).
+export type ChatMessage = { id: number; seat: Seat; text: string; sentAt: number; pending?: boolean };
 
 export type DeviceInfo = {
   userAgent: string;
@@ -94,7 +95,10 @@ export type ClientReport = {
 
 export type ClientMessage =
   | { type: 'hello'; token: string; room?: string; params?: [BodyParams, BodyParams] }
-  | { type: 'chat'; text: string }
+  // sentAt: cuándo se escribió (si se escribió sin conexión, SC-13). Sin él, ahora.
+  | { type: 'chat'; text: string; sentAt?: number }
+  // Volviendo de jugar sin conexión: dónde quedó (SC-11), para seguir ahí y no saltar al inicio.
+  | { type: 'place'; pos: { x: number; z: number }; yaw: number }
   | { type: 'report'; report: ClientReport }
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
   // Sin ella conectada entra una Ella bot, con esta red simulada.

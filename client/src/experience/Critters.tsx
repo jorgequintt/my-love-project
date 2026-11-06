@@ -1,8 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Group } from 'three';
-import { CRITTER_MODES, GRAB_RADIUS, type CritterKind } from '@shared/critters.ts';
+import { CRITTER_MODES, GRAB_RADIUS, callCritters, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, type CritterKind } from '@shared/critters.ts';
+import { MAIN_ROOM } from '@shared/protocol.ts';
+import { createRandom } from '@shared/random.ts';
+import type { CoupleState } from '@shared/simulation.ts';
+import { worldCollision } from '@shared/world/world.ts';
+import type { WorldDoc } from '@shared/world/types.ts';
+import type { InputState } from '../couple/input';
 import type { Connection } from '../net/Connection';
+import { onCall } from './calls';
+import { critterView } from './critterView';
 import { animate, makeAnimal, type AnimalRig } from '../minigames/count/animals';
 import { coupleView } from '../couple/Couple';
 import { fadable } from './fadeAnimal';
@@ -21,9 +29,26 @@ const FOLLOW_RATE = 10;
 const CARRY_AHEAD = 0.3;
 const CARRY_HEIGHT = 0.5;
 
-export function Critters({ net }: { net: Connection }) {
+type Props = { net: Connection; input: InputState; couple: RefObject<CoupleState | null>; world: WorldDoc };
+
+export function Critters({ net, input, couple, world }: Props) {
   const group = useMemo(() => new Group(), []);
   const shown = useMemo(() => new Map<number, Shown>(), []);
+  // Sin conexión (SC-11) los mueve el teléfono, con las mismas reglas y la misma semilla que el servidor.
+  const local = useMemo(() => {
+    const collision = worldCollision(world);
+    const room = net.options.room ?? MAIN_ROOM;
+    return { collision, critters: spawnCritters(collision, room), random: createRandom(`bichos-local-${room}`), handWas: false, wasSolo: false };
+  }, [world, net]);
+
+  // Llamar sin conexión: acuden igual (con conexión los llama el servidor).
+  useEffect(
+    () =>
+      onCall((seat) => {
+        if (net.solo && couple.current) callCritters(local.critters, couple.current.bodies, seat, performance.now() / 1000);
+      }),
+    [net, couple, local],
+  );
 
   useEffect(
     () => () => {
@@ -35,7 +60,29 @@ export function Critters({ net }: { net: Connection }) {
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
-    const list = net.snapshot?.critters;
+    const state = couple.current;
+    if (net.solo && state && net.seat !== null) {
+      // Recién sin conexión: siguen donde estaban (y quien cargaba uno lo sigue cargando).
+      if (!local.wasSolo && critterView.list) {
+        for (const [id, , , x, z, yaw, , heldBy] of critterView.list) {
+          const critter = local.critters[id];
+          if (!critter) continue;
+          Object.assign(critter, { x, z, yaw, heldBy: heldBy === 0 || heldBy === 1 ? heldBy : null, mode: 'idle', target: null });
+        }
+      }
+      local.wasSolo = true;
+      const now = performance.now() / 1000;
+      // «Mano» agarra, suelta o regala, como en el servidor (al tocarla, no mientras se mantiene).
+      const hand = input.read(0).offerHand || input.read(1).offerHand;
+      if (hand && !local.handWas) grabOrRelease(local.critters, state.bodies, net.seat, now);
+      local.handWas = hand;
+      stepCritters(local.critters, state.bodies, dt, local.collision, now, local.random);
+      critterView.list = critterSnapshot(local.critters);
+    } else {
+      local.wasSolo = false;
+      critterView.list = net.snapshot?.critters ?? critterView.list;
+    }
+    const list = critterView.list;
     if (!list) return;
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt);
     for (const [id, kindIndex, size, x, z, yaw, modeIndex, heldBy] of list) {
@@ -95,7 +142,7 @@ export function useHandLabel(net: Connection | null, fallback: string) {
   useEffect(() => {
     const timer = window.setInterval(() => {
       const seat = net?.seat ?? null;
-      const list = net?.snapshot?.critters;
+      const list = critterView.list;
       let next = fallback;
       if (seat !== null && list) {
         const me = { x: coupleView.x[seat], z: coupleView.z[seat] };

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { critterView } from '../experience/critterView';
 import { emitCall } from '../experience/calls';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
@@ -69,6 +70,10 @@ const AFTERGLOW_MOVE = 0.2;
 const DANCE_POSE_RATE = 8;
 const GHOST_RATE = 4;
 // Saltar: cuánto (m) y cuánto dura (s); girar: una vuelta en este tiempo.
+// Donde queda el cuerpo del que no está: fuera del mapa.
+const AWAY = { x: 5000, z: 5000 };
+// Después de avisar dónde quedó, cuánto se espera antes de volver a aceptar correcciones del servidor.
+const PLACE_HOLD_MS = 700;
 const JUMP_HEIGHT = 0.4;
 const JUMP_SECONDS = 0.55;
 // Al llamar: un saltito chico, como quien se pone en puntas de pie.
@@ -169,6 +174,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const floors = useMemo(() => floorsOf(doc), [doc]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
+  const wasSolo = useRef(false);
+  const holdReconcileUntil = useRef(0);
   // Si iban de la mano en el cuadro anterior: al tomarse, los dos sonríen con los ojos.
   const wasHolding = useRef(false);
   // Saltar o girar (SV-35): la última cuenta vista de cada uno (null: todavía ninguna) y desde cuándo lo hace.
@@ -275,6 +282,23 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     const own = net?.seat ?? null;
     const partner = own === null ? null : own === 0 ? 1 : 0;
     const partnerStale = net !== null && isPartnerStale(net);
+    // El otro no está (sin conexión, o no entró): no se ve, y su cuerpo queda lejos para no estorbar (SC-4).
+    const absent = net !== null && partner !== null && (net.solo || !net.connected[partner]);
+    if (absent && partner !== null) {
+      const body = state.bodies[partner];
+      body.pos = { ...AWAY };
+      body.vel = { x: 0, z: 0 };
+      body.seat = null;
+      state.holding = false;
+    }
+    // Volvió la conexión después de jugar sola: el servidor la deja donde quedó, y mientras tanto no la corrige.
+    if (net?.solo) wasSolo.current = true;
+    else if (net && wasSolo.current && own !== null && net.welcomed) {
+      wasSolo.current = false;
+      const body = state.bodies[own];
+      net.send({ type: 'place', pos: { x: body.pos.x, z: body.pos.z }, yaw: body.yaw });
+      holdReconcileUntil.current = performance.now() + PLACE_HOLD_MS;
+    }
 
     const dancing = danceActive && song.playing;
     if (dancing && session.current && net?.dance && session.current.serverStartsAt !== net.dance.startsAt) session.current = null;
@@ -393,7 +417,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         inputs = own === 0 ? [mine, theirs] : [theirs, mine];
       }
       stepCouple(state, params, inputs, dt, world);
-      if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current) {
+      if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current && performance.now() > holdReconcileUntil.current) {
         appliedSnapshotAt.current = net.snapshotReceivedAt;
         reconcile(state, net.snapshot, own, net.serverNow(), input.seatRequest);
         // El servidor vio el pedido y no lo sentó (el lugar se ocupó, o quedó lejos): se olvida el pedido.
@@ -472,7 +496,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         updateWalkArmGoals(rigs, state);
         updateSeatArmGoals(rigs, state);
         // Quien carga un animalito lo lleva en brazos, delante del pecho.
-        for (const critter of net?.snapshot?.critters ?? []) {
+        for (const critter of critterView.list ?? []) {
           const holder = critter[7];
           if (holder === 0 || holder === 1) carryInArms(rigs[holder]);
         }
@@ -488,9 +512,14 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     if (net && appliedSnapshotAt.current === initialSnapshotAt.current) {
       ghost.current = partner !== null && !net.connected[partner] ? 1 : 0;
     } else {
-      ghost.current += ((partnerStale ? 1 : 0) - ghost.current) * (1 - Math.exp(-GHOST_RATE * dt));
+      // Fantasma solo si está pero se cortó un momento; si no está, simplemente no se ve (y el mundo no pierde color).
+      ghost.current += ((partnerStale && !absent ? 1 : 0) - ghost.current) * (1 - Math.exp(-GHOST_RATE * dt));
     }
-    rigs.forEach((rig, i) => rig.setGhost(i === partner ? ghost.current : 0));
+    if (absent) ghost.current = 0;
+    rigs.forEach((rig, i) => {
+      rig.setGhost(i === partner ? ghost.current : 0);
+      rig.root.visible = !(absent && i === partner);
+    });
     const filter = ghost.current > 0.01 ? `grayscale(${(WORLD_GRAY * ghost.current).toFixed(2)})` : '';
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
 
