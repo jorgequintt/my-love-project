@@ -82,6 +82,8 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
   // Sus choques son las paredes y la caja de la cama (ver worldCollision), no este círculo.
   cottage: { label: 'Casita (se entra)', category: 'Estructuras', collide: null, scale: [1, 1], spacing: 12 },
   bed: { label: 'Cama (se acuestan)', category: 'Estructuras', collide: null, scale: [1, 1], spacing: 3 },
+  mailbox: { label: 'Buzón de las cartas', category: 'Estructuras', collide: 0.15, scale: [1, 1], spacing: 2 },
+  chest: { label: 'Cofre de las notitas', category: 'Estructuras', collide: 0.45, scale: [1, 1], spacing: 2 },
 };
 
 export const ASSET_TYPES = Object.keys(CATALOG) as AssetType[];

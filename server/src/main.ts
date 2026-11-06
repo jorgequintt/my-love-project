@@ -1,12 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
 import { MAIN_ROOM, ROLE_SEAT, type ClientMessage, type LoginResponse, type RoomSummary } from '../../shared/src/protocol.ts';
 import { hasPasswords, login, verifyToken } from './auth.ts';
 import { getWorld, MEDIA_MAX_BYTES, onWorldChange, readMedia, saveMedia, saveWorld } from './worldStore.ts';
 import { Client, Room } from './Room.ts';
 import { hasClientBuild, serveClient } from './static.ts';
-import { PORT, PRODUCTION } from './dataDir.ts';
+import { DATA_DIR, PORT, PRODUCTION } from './dataDir.ts';
 
 // Una sala vacía se conserva un rato: si los dos recargan a la vez, no pierden dónde estaban.
 const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
@@ -125,6 +126,38 @@ async function handleMediaUpload(request: IncomingMessage, response: ServerRespo
   return json(response, media);
 }
 
+const VOICE_ID = /^[a-z0-9]{8,48}$/;
+const VOICE_MAX_BYTES = 3 * 1024 * 1024;
+const VOICE_DIR = new URL('voz/', DATA_DIR);
+const VOICE_TYPES: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' };
+
+function readVoice(id: string) {
+  for (const [type, ext] of Object.entries(VOICE_TYPES)) {
+    const file = new URL(`${id}.${ext}`, VOICE_DIR);
+    if (existsSync(file)) return { data: readFileSync(file), contentType: type };
+  }
+  return null;
+}
+
+async function handleVoiceUpload(id: string, request: IncomingMessage, response: ServerResponse) {
+  const type = String(request.headers['content-type'] ?? '').split(';')[0].trim();
+  const ext = VOICE_TYPES[type];
+  if (!ext) return json(response, { error: 'Formato de audio no admitido.' }, 415);
+  let data: Buffer;
+  try {
+    data = await readBytes(request, VOICE_MAX_BYTES);
+  } catch {
+    return json(response, { error: 'La nota de voz pesa demasiado (máximo 3 MB).' }, 413);
+  }
+  // Ya estaba (el teléfono la reenvía si no supo que llegó): no se toca.
+  if (!readVoice(id)) {
+    mkdirSync(VOICE_DIR, { recursive: true });
+    writeFileSync(new URL(`${id}.${ext}`, VOICE_DIR), data);
+    console.log(`[voz] nota subida: ${id} (${Math.round(data.length / 1024)} KB)`);
+  }
+  return json(response, { ok: true });
+}
+
 async function handleLogin(request: IncomingMessage, response: ServerResponse) {
   const address = request.socket.remoteAddress ?? '?';
   const now = Date.now();
@@ -152,6 +185,22 @@ async function handleLogin(request: IncomingMessage, response: ServerResponse) {
 const http = createServer((request, response) => {
   if (request.method === 'OPTIONS') return response.writeHead(204, CORS).end();
   const url = new URL(request.url ?? '/', 'http://localhost');
+  // Notas de voz (SC-61): de los dos, guardadas por su nombre (lo inventa el teléfono que graba, así se puede grabar sin
+  // conexión y subir después).
+  if (url.pathname.startsWith('/voz/')) {
+    const role = roleOf(request, url);
+    if (!role) return json(response, { error: 'Sin autorización.' }, 401);
+    const id = url.pathname.slice('/voz/'.length);
+    if (!VOICE_ID.test(id)) return json(response, { error: 'Nombre inválido.' }, 400);
+    if (request.method === 'GET') {
+      const voice = readVoice(id);
+      if (!voice) return response.writeHead(404, CORS).end();
+      response.writeHead(200, { 'content-type': voice.contentType, 'cache-control': 'private, max-age=31536000, immutable', ...CORS });
+      return response.end(voice.data);
+    }
+    if (request.method === 'PUT') return void handleVoiceUpload(id, request, response);
+    return response.writeHead(404, CORS).end();
+  }
   if (url.pathname === '/world' || url.pathname.startsWith('/media')) {
     const role = roleOf(request, url);
     if (!role) return json(response, { error: 'Sin autorización.' }, 401);

@@ -204,3 +204,29 @@ export function bed(random: Random) {
   pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), '#c9a07e', random), 0, mattress + 0.33, -hl + 0.45));
   return bake(pieces);
 }
+
+// El buzón (SC-60): poste, la casita del buzón con techo redondo y la banderita bajada (la levantada la dibuja
+// Notes3D cuando hay cartas sin abrir).
+export function mailbox(random: Random) {
+  return bake([
+    place(piece(new CylinderGeometry(0.06, 0.07, 1.1, 6), TIMBER, random), 0, 0.55, 0),
+    box(0.36, 0.3, 0.55, ROSE, random, 0, 1.22, 0),
+    place(piece(new CylinderGeometry(0.18, 0.18, 0.55, 10, 1, false, 0, Math.PI), ROSE, random), 0, 1.37, 0, tilt(X, Math.PI / 2).multiply(tilt(Y, Math.PI / 2))),
+    box(0.3, 0.24, 0.02, FRAME, random, 0, 1.22, 0.28),
+    place(piece(new SphereGeometry(0.04, 6, 4), '#f6d36b', random), 0, 1.22, 0.3),
+  ]);
+}
+
+// El cofre de las notitas recogidas (SC-27b): madera con herrajes dorados y un corazón al frente.
+export function chest(random: Random) {
+  const GOLDEN = '#e8c27a';
+  return bake([
+    box(0.9, 0.45, 0.55, '#a7745f', random, 0, 0.25, 0),
+    place(piece(new CylinderGeometry(0.275, 0.275, 0.9, 10, 1, false, 0, Math.PI), '#b9826b', random), 0, 0.47, 0, tilt(Z, Math.PI / 2).multiply(tilt(Y, -Math.PI / 2))),
+    box(0.06, 0.5, 0.57, GOLDEN, random, -0.3, 0.28, 0),
+    box(0.06, 0.5, 0.57, GOLDEN, random, 0.3, 0.28, 0),
+    place(piece(new SphereGeometry(0.07, 6, 4), ROSE, random), -0.04, 0.42, 0.28),
+    place(piece(new SphereGeometry(0.07, 6, 4), ROSE, random), 0.04, 0.42, 0.28),
+    place(piece(new ConeGeometry(0.09, 0.12, 4), ROSE, random), 0, 0.35, 0.28, tilt(Z, Math.PI)),
+  ]);
+}

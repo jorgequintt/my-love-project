@@ -7,6 +7,7 @@ import { HostExperienceSection } from './lobby/HostExperienceSection';
 import { HostPanel } from './lobby/HostPanel';
 import { KeepSection } from './keep/KeepSection';
 import { KeepStore } from './keep/store';
+import { setVoiceAuth, uploadPending } from './notes/voice';
 import { Connection } from './net/Connection';
 import { useConnection } from './net/useConnection';
 import { loadSession, saveSession, type Session } from './session/auth';
@@ -131,6 +132,13 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   // Lo que queda (SC-40): vive mientras dure la sesión en esta sala.
   const keep = useMemo(() => new KeepStore(room, session.role === 'el' ? 0 : 1, net), [room, session.role, net]);
   useEffect(() => keep.attach(), [keep]);
+  // Notas de voz (SC-61): con esta sesión; lo grabado sin conexión se sube al volver.
+  useEffect(() => {
+    setVoiceAuth(session.token);
+    return net.onMessage((message) => {
+      if (message.type === 'welcome') void uploadPending();
+    });
+  }, [net, session.token]);
   if (import.meta.env.DEV) (window as unknown as { __keep: KeepStore }).__keep = keep;
   const [ready, setReady] = useState(false);
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);

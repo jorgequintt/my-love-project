@@ -19,6 +19,8 @@ import { Curtain } from '../ui/Curtain';
 import { Presence } from '../ui/Presence';
 import { DecorPanel } from '../house/DecorPanel';
 import { HouseDecor } from '../house/HouseDecor';
+import { Notes3D } from '../notes/Notes3D';
+import { NotesUI } from '../notes/NotesUI';
 import type { KeepStore } from '../keep/store';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { EmoteButtons, HandButton, Joystick } from '../ui/TouchControls';
@@ -305,6 +307,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             {net && <Critters net={net} input={input} couple={coupleState} world={world} />}
             <ReactiveForest world={world} />
             {keep && house && <HouseDecor house={house} keep={keep} />}
+            {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
@@ -387,6 +390,9 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {net && <Presence net={net} />}
       {keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
+      {keep && net && net.seat !== null && !danceActive && !seated && (
+        <NotesUI keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} chest={world.objects.chest?.[0] ?? null} />
+      )}
       <Curtain visible={target !== shown || !shownReady} coverKey={target} onCovered={swapView} />
     </>
   );

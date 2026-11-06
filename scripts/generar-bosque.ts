@@ -176,6 +176,11 @@ const house = put('cottage', PLACES.casita.x, PLACES.casita.z, { s: 1, r: HOUSE_
 {
   const at = toWorld(house, -2.1, -COTTAGE.depth / 2 + COTTAGE.wall + 0.08 + 1.05);
   put('bed', at.x, at.z, { s: 1, r: HOUSE_R, block: 0 });
+  // El cofre de las notitas, adentro, bajo la ventana del frente a la derecha; el buzón, afuera junto a la puerta.
+  const box = toWorld(house, 2.9, COTTAGE.depth / 2 - COTTAGE.wall - 0.45);
+  put('chest', box.x, box.z, { s: 1, r: HOUSE_R + Math.PI, block: 0 });
+  const post = toWorld(house, 2.4, COTTAGE.depth / 2 + 1.6);
+  put('mailbox', post.x, post.z, { s: 1, r: HOUSE_R, block: 0 });
 }
 // El columpio en un árbol grande, y flores alrededor.
 put('tree-round', -54, 9, { s: 1.3 });

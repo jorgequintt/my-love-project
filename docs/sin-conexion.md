@@ -463,6 +463,19 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   las siete partes, poner un sillón; se ve adentro. *borrador*: por ahora están todos los muebles disponibles (en la
   fase 12 salen de lo encontrado), los muebles no chocan (se atraviesan) y los marcos de las ventanas de afuera no se
   pintan todavía.
+- **Fase 11 (hecha, 6 nov).** Un botón «Notita» (junto a «Llamar» y «Saltar») deja una donde uno está: texto y, si
+  se quiere, la voz (hasta 60 s). En el mundo se ve un sobrecito que flota y se mece: celeste con lacre de corazón las
+  de él, rosa con moñito las de ella. Cerca de una del otro aparece «Leer la notita»: al leerla se recoge (sale del
+  mundo) y queda en el cofre de la casita; cerca de una propia, «Tu notita», con «Borrarla». El cofre está adentro,
+  bajo la ventana del frente: «El cofre» muestra las recogidas, separadas en «De Él» y «De Ella», de la más nueva a
+  la más vieja; cada uno puede borrar las suyas. El buzón (rosa, junto a la puerta) levanta la banderita si hay cartas
+  sin abrir; «Buzón (n)» muestra las cartas «para cuando…» que te escribieron (nuevas con ●), «Escribirle una carta»
+  (con títulos: para cuando me extrañes, no puedas dormir, estés aburrida, estés triste, estés feliz) y las que uno
+  escribió, con «la abrió ♡» cuando el otro la abre. Las notas de voz se guardan en el teléfono, se suben al
+  servidor cuando hay conexión (`/voz/<nombre>`) y el otro las baja una vez y quedan guardadas. Probado a 375 px:
+  dejar una notita, leer una de «ella» (se recoge y va al cofre), el buzón con su carta, el cofre; y la voz subida y
+  bajada con un audio de prueba. Falta: grabar de verdad en su iPhone (el panel no tiene micrófono). *borrador*: Jorge
+  y ella escriben las cartas desde el buzón (no hace falta el panel de Jorge).
 
 ## Preguntas abiertas
 

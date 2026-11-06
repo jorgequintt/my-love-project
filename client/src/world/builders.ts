@@ -2,7 +2,7 @@ import type { BufferGeometry } from 'three';
 import { createRandom, type Random } from '@shared/random.ts';
 import { VARIANTS } from '@shared/world/catalog.ts';
 import type { AssetType } from '@shared/world/types.ts';
-import { bed, cottage, cottageGlow } from '../garden/cottage';
+import { bed, chest, cottage, cottageGlow, mailbox } from '../garden/cottage';
 import { fallenLog, mushroomGiant, treeOld } from '../garden/forest';
 import { bench, blossomTree, bush, flower, grassTuft, lanternLight, lanternPost, lilyPad, pineTree, reeds, rock, roundTree } from '../garden/assets';
 import {
@@ -114,6 +114,8 @@ export const BUILDERS: Record<AssetType, Builder> = {
   // De los dos lados: desde adentro se ve el techo por debajo.
   cottage: { build: (random) => cottage(random), thin: true, glow: cottageGlow },
   bed: { build: (random) => bed(random) },
+  mailbox: { build: (random) => mailbox(random) },
+  chest: { build: (random) => chest(random) },
 };
 
 const cache = new Map<string, BufferGeometry>();
