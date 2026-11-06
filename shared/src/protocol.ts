@@ -1,3 +1,4 @@
+import type { KeepChange } from './keep.ts';
 import type { DanceStyle, Formation } from './dance.ts';
 import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from './minigames/catalog.ts';
 import type { PortalState } from './portal.ts';
@@ -99,6 +100,11 @@ export type ClientMessage =
   | { type: 'chat'; text: string; sentAt?: number }
   // Volviendo de jugar sin conexión: dónde quedó (SC-11), para seguir ahí y no saltar al inicio.
   | { type: 'place'; pos: { x: number; z: number }; yaw: number }
+  // Lo que queda (SC-40): al conectarse, lo que este teléfono hizo sin mandar, y desde qué número de la lista del
+  // servidor le falta lo del otro; después, cada cambio nuevo apenas se hace.
+  // restore: el servidor perdió su lista y el teléfono le devuelve todo (también lo del otro).
+  | { type: 'keepSync'; since: number; changes: KeepChange[]; restore?: boolean }
+  | { type: 'keep'; changes: KeepChange[] }
   | { type: 'report'; report: ClientReport }
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
   // Sin ella conectada entra una Ella bot, con esta red simulada.
@@ -224,6 +230,8 @@ export type ServerMessage =
   | { type: 'minigameStop' }
   | MinigameEndMessage
   | { type: 'chat'; message: ChatMessage }
+  // Cambios de lo que queda, con su número en la lista del servidor; `seq` es el último número que hay.
+  | { type: 'keepChanges'; changes: KeepChange[]; seq: number }
   | ReportMessage
   | DanceStartMessage
   | { type: 'danceStop' }

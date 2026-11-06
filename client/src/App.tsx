@@ -5,6 +5,8 @@ import { SongPlayer } from './couple/SongPlayer';
 import type { ExperienceStats } from './experience/Experience';
 import { HostExperienceSection } from './lobby/HostExperienceSection';
 import { HostPanel } from './lobby/HostPanel';
+import { KeepSection } from './keep/KeepSection';
+import { KeepStore } from './keep/store';
 import { Connection } from './net/Connection';
 import { useConnection } from './net/useConnection';
 import { loadSession, saveSession, type Session } from './session/auth';
@@ -126,6 +128,10 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
     [session.token, room],
   );
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
+  // Lo que queda (SC-40): vive mientras dure la sesión en esta sala.
+  const keep = useMemo(() => new KeepStore(room, session.role === 'el' ? 0 : 1, net), [room, session.role, net]);
+  useEffect(() => keep.attach(), [keep]);
+  if (import.meta.env.DEV) (window as unknown as { __keep: KeepStore }).__keep = keep;
   const [ready, setReady] = useState(false);
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);
   useConnection(net);
@@ -215,6 +221,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         song={song}
         models={preloader.models!}
         world={experienceWorld ?? preloader.world!}
+        keep={keep}
         media={preloader.media}
         stats={stats}
         devTools={host}
@@ -223,6 +230,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
           <>
             {/* El panel de anfitrión de Jorge, dentro del jardín (SC-3). */}
             <HostPanel net={net} />
+            <KeepSection keep={keep} />
             {netSection}
             <HostExperienceSection net={net} />
           </>

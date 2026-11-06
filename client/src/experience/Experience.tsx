@@ -17,6 +17,7 @@ import { MinigameHost } from '../minigames/MinigameHost';
 import { useMinigames } from '../minigames/useMinigames';
 import { Curtain } from '../ui/Curtain';
 import { Presence } from '../ui/Presence';
+import type { KeepStore } from '../keep/store';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { EmoteButtons, HandButton, Joystick } from '../ui/TouchControls';
 import { Vignette } from '../ui/Vignette';
@@ -48,6 +49,8 @@ type Props = {
   stats: ExperienceStats;
   // Él (o el modo sin servidor) tiene las herramientas de desarrollo.
   devTools: boolean;
+  // Lo que queda (SC-40): la casita, las notitas, lo encontrado.
+  keep?: KeepStore;
   // Secciones del panel que vienen de afuera: red, estado de ella, volver a la sala de espera.
   devSections?: ReactNode;
   // Solo Él: cierra la experiencia y regresa a los dos a la sala de espera.

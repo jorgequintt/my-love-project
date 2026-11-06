@@ -403,6 +403,21 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   `servidor.json`; Ctrl-C apaga todo. Página de referencia: `/instalar.html` (los pasos de Safari → Agregar a
   inicio). Probado en local: el juego compilado en una dirección encontró al servidor en otra por `servidor.json`,
   bajó el mundo y se conectó. Falta probarlo con Pages de verdad (fase 13).
+- **Fase 5 (hecha, 6 nov).** «Lo que queda» es una lista de cambios (`shared/src/keep.ts`): poner o cambiar campos de
+  una cosa, quitarla, o sumar a un contador. El estado es el resultado de aplicarlos en orden de hora (empates: por
+  quién y por nombre), así que da igual en qué orden lleguen. Juntar: lo nuevo se suma; si los dos cambian el mismo
+  campo gana el más reciente, cada campo por separado (mover y pintar la misma cosa no se pisan); quitar gana sobre
+  lo anterior, y si el otro la cambia después (sin saber), vuelve entera; los contadores se suman. Lo que queda
+  encima de otra cosa se corre al dibujarlo (fases 9 y 10), no se guarda corrido. Cambios de versiones más nuevas
+  se guardan aunque esta no los entienda. El teléfono guarda la lista en IndexedDB (`client/src/keep/store.ts`), la
+  manda al conectarse y recibe lo que le falta; con conexión, cada cambio sale enseguida. El servidor guarda la
+  lista por sala (`keep-<sala>.json`) y se la pasa al otro. Si el servidor perdió su lista (una mudanza, un
+  respaldo viejo), el teléfono se la devuelve entera, también lo del otro. En el panel «Dev» de Jorge: «Lo que
+  queda» (cambios, sin mandar). Probado: 5 pruebas automáticas (`node --test shared/src/keep.test.ts`) con dos
+  teléfonos que cambian lo mismo sin conexión y se juntan en 20 órdenes distintos; y en la sala de prueba: cambio
+  con conexión, dos sin conexión que sobreviven a recargar, cambios «de ella» que el servidor ya tenía, y al
+  volver la conexión se juntó bien (la pared más reciente ganó, los pétalos se sumaron, nada quedó sin mandar);
+  y el servidor vacío recuperó todo del teléfono.
 
 ## Preguntas abiertas
 

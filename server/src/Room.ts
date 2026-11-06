@@ -50,6 +50,7 @@ import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
 import { DATA_DIR, PORT } from './dataDir.ts';
+import { isKeepChange, MAX_CHANGE_BYTES, type KeepChange } from '../../shared/src/keep.ts';
 
 export class Client {
   readonly socket: WebSocket;
@@ -129,6 +130,10 @@ export class Room {
   // La Ella bot que trajo Jorge, para poder sacarla al reiniciar.
   private bot: { stop: () => void } | null = null;
   private readonly chat: ChatMessage[];
+  // Lo que queda (SC-40): la lista completa de cambios de los dos, en el orden en que llegaron (con su número).
+  private readonly keep: KeepChange[];
+  private readonly keepIds: Set<string>;
+  private keepSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly reports: [StoredReport | null, StoredReport | null] = [null, null];
   private dance: DanceSession | null = null;
   private proposal: Proposal | null = null;
@@ -146,6 +151,8 @@ export class Room {
     this.critterRandom = createRandom(`${id}-bichos`);
     this.state = this.spawn();
     this.chat = this.loadChat();
+    this.keep = this.loadKeep();
+    this.keepIds = new Set(this.keep.map((c) => c.id));
     this.stats = this.loadStats();
     this.timer = setInterval(() => this.step(), 1000 / TICK_RATE);
   }
@@ -320,6 +327,18 @@ export class Room {
       case 'stopDance':
         this.stopDance();
         break;
+      case 'keepSync':
+      case 'keep': {
+        const fresh = this.storeKeep(client.seat, message.changes, message.type === 'keepSync' && message.restore === true);
+        if (message.type === 'keepSync') {
+          // Lo que le falta a este teléfono (lo del otro y lo que el servidor ya tenía), incluido lo que acaba de mandar.
+          const since = Number.isFinite(message.since) ? message.since : 0;
+          client.send({ type: 'keepChanges', changes: this.keep.filter((c) => (c.seq ?? 0) > since), seq: this.keepSeq });
+          const other = this.seats[client.seat === 0 ? 1 : 0];
+          if (fresh.length > 0) other?.send({ type: 'keepChanges', changes: fresh, seq: this.keepSeq });
+        } else if (fresh.length > 0) this.broadcast({ type: 'keepChanges', changes: fresh, seq: this.keepSeq });
+        break;
+      }
       case 'place': {
         // Volvió de jugar sin conexión: sigue donde quedó, si nada lo impide (no bailando ni de la mano ni sentado).
         const pos = message.pos;
@@ -508,6 +527,55 @@ export class Room {
     } catch (error) {
       console.error(`[sala ${this.id}] no se pudieron guardar las estadísticas`, error);
     }
+  }
+
+  private get keepSeq() {
+    return this.keep.at(-1)?.seq ?? 0;
+  }
+
+  // Guarda los cambios nuevos (los repetidos se ignoran: el teléfono los reenvía hasta saber que llegaron). Cada uno
+  // tiene que ser de quien lo manda.
+  private storeKeep(seat: Seat, changes: unknown, restore = false): KeepChange[] {
+    if (!Array.isArray(changes)) return [];
+    const fresh: KeepChange[] = [];
+    for (const raw of changes.slice(0, restore ? 20_000 : 500)) {
+      // Al devolver la lista perdida (restore) también vale lo del otro; si no, cada uno manda solo lo suyo.
+      if (!isKeepChange(raw) || (raw.by !== seat && !restore) || this.keepIds.has(raw.id)) continue;
+      if (JSON.stringify(raw).length > MAX_CHANGE_BYTES) continue;
+      const stored = { ...raw, seq: this.keepSeq + 1 };
+      this.keep.push(stored);
+      this.keepIds.add(stored.id);
+      fresh.push(stored);
+    }
+    if (fresh.length > 0) this.scheduleKeepSave();
+    return fresh;
+  }
+
+  private keepFile() {
+    return new URL(`keep-${encodeURIComponent(this.id)}.json`, DATA_DIR);
+  }
+
+  private loadKeep(): KeepChange[] {
+    try {
+      return existsSync(this.keepFile()) ? (JSON.parse(readFileSync(this.keepFile(), 'utf8')) as KeepChange[]) : [];
+    } catch (error) {
+      console.error(`[sala ${this.id}] no se pudo leer lo que queda`, error);
+      return [];
+    }
+  }
+
+  // Se guarda poco después del último cambio (si decoran rápido, una sola escritura).
+  private scheduleKeepSave() {
+    if (this.keepSaveTimer) return;
+    this.keepSaveTimer = setTimeout(() => {
+      this.keepSaveTimer = null;
+      try {
+        mkdirSync(DATA_DIR, { recursive: true });
+        writeFileSync(this.keepFile(), JSON.stringify(this.keep));
+      } catch (error) {
+        console.error(`[sala ${this.id}] no se pudo guardar lo que queda`, error);
+      }
+    }, 500);
   }
 
   private chatFile() {
