@@ -495,6 +495,15 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   uno, dos secretos (y que no se repiten el mismo día), materiales que se suman y armar una guirnalda que aparece en
   «Muebles». Falta verlo en pantalla (los regalitos en el bosque) y medir cuánto se tarda en encontrar todo.
   *borrador*: cantidades, recetas, qué da cada secreto y dónde aparece cada mueble.
+- **Fase 12b (hecha, 6 nov).** El jardín (SC-23): en el claro alrededor de la casa (afuera, de 4,5 a 13 m de su
+  centro) aparece «Plantar una flor (n)»; se elige entre rosa, vela, pálida, lavanda y vino, y cada una cuesta una
+  flor de las juntadas en el bosque. Quedan para siempre y las ve el otro. El resumen (SC-70): al entrar, si el otro
+  hizo algo desde la última vez que se entró en este teléfono, un aviso arriba lo cuenta en una frase («Mientras no
+  estabas, Ella te dejó una notita, te escribió una carta (está en el buzón), pintó la casita y plantó 2 flores ♡»);
+  se toca para cerrar y se va solo a los 12 s. La «última vez» se anota cada 20 s, al cerrar y al pasar a segundo
+  plano. Probado: plantar dos flores (se descuentan), y la frase del resumen con cambios de «ella».
+
+**Todo listo para la fase 13 (publicar)**, que necesita a Jorge: el permiso, el momento, y probarlo en su iPhone.
 
 ## Preguntas abiertas
 

@@ -65,6 +65,11 @@ export class KeepStore {
     return { total: this.changes.size, unsent, seq: this.seq };
   }
 
+  /** Los cambios de alguien desde una hora (para el resumen de «mientras no estabas», SC-70). */
+  changesSince(at: number, by: Seat) {
+    return [...this.changes.values()].filter((change) => change.by === by && change.at > at);
+  }
+
   set(kind: string, key: string, fields: Record<string, KeepValue>) {
     this.make({ op: 'set', kind, key, fields });
   }

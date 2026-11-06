@@ -21,6 +21,9 @@ import { DecorPanel } from '../house/DecorPanel';
 import { HouseDecor } from '../house/HouseDecor';
 import { Notes3D } from '../notes/Notes3D';
 import { Finds3D } from '../finds/Finds3D';
+import { GardenPlants, GardenUI } from '../house/Garden';
+import { Summary } from '../keep/Summary';
+import { MAIN_ROOM } from '@shared/protocol.ts';
 import { FindsUI } from '../finds/FindsUI';
 import { findSpots } from '../finds/finds';
 import { worldCollision } from '@shared/world/world.ts';
@@ -314,6 +317,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             <ReactiveForest world={world} seat={net?.seat ?? null} />
             {keep && house && <HouseDecor house={house} keep={keep} />}
             {keep && <Finds3D keep={keep} spots={spots} />}
+            {keep && <GardenPlants keep={keep} />}
             {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
@@ -398,6 +402,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
       {net && <Presence net={net} />}
       {keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
       {keep && net && net.seat !== null && !danceActive && <FindsUI keep={keep} seat={net.seat} spots={spots} world={world} />}
+      {keep && house && net && net.seat !== null && !danceActive && !seated && <GardenUI keep={keep} seat={net.seat} house={house} />}
+      {keep && net && net.seat !== null && <Summary keep={keep} net={net} seat={net.seat} room={net.options.room ?? MAIN_ROOM} />}
       {keep && net && net.seat !== null && !danceActive && !seated && (
         <NotesUI keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} chest={world.objects.chest?.[0] ?? null} />
       )}
