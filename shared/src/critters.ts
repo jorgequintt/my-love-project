@@ -1,5 +1,5 @@
 import { createRandom, type Random } from './random.ts';
-import type { BodyState, World } from './simulation.ts';
+import { obstaclesNear, type BodyState, type World } from './simulation.ts';
 
 /**
  * Los animalitos del bosque (SV-30, adelantado para la segunda visita): conejitos y zorritos que pasean por todo el
@@ -36,10 +36,11 @@ export type Critter = {
 export type CritterSnapshot = [number, number, number, number, number, number, number, number];
 
 // Cuántos y dónde: *borrador*.
-const RABBITS = 9;
-const FOXES = 3;
-// Lejos del centro (de 0 a este radio, en m) y lejos de los obstáculos.
-const SPAWN_RADIUS = 46;
+// Uno cada tanto bosque: en el jardín de 61 m eran 9 y 3; en el bosque grande (BQ-51) crecen con el área.
+const RABBITS_PER_KM2 = 770;
+const FOXES_PER_KM2 = 260;
+// Hasta dónde (lo que se camina, menos un margen) y lejos de los obstáculos.
+const SPAWN_MARGIN = 12;
 const CLEARANCE = 0.7;
 const SPACING = 4;
 
@@ -74,11 +75,13 @@ const CALL_HURRY = 2.6;
 export function spawnCritters(world: World, seed: string): Critter[] {
   const random = createRandom(`bichos-${seed}`);
   const critters: Critter[] = [];
-  const kinds: CritterKind[] = [...Array(RABBITS).fill('conejo'), ...Array(FOXES).fill('zorro')];
+  const spawnRadius = Math.max(20, (world.boundsRadius ?? 58) - SPAWN_MARGIN);
+  const area = (Math.PI * spawnRadius * spawnRadius) / 1e6;
+  const kinds: CritterKind[] = [...Array(Math.round(RABBITS_PER_KM2 * area)).fill('conejo'), ...Array(Math.round(FOXES_PER_KM2 * area)).fill('zorro')];
   for (const kind of kinds) {
     for (let tries = 0; tries < 200; tries++) {
       const angle = random() * Math.PI * 2;
-      const radius = Math.sqrt(random()) * SPAWN_RADIUS;
+      const radius = Math.sqrt(random()) * spawnRadius;
       const x = Math.sin(angle) * radius;
       const z = Math.cos(angle) * radius;
       if (blocked(world, x, z, CLEARANCE) || critters.some((c) => Math.hypot(c.x - x, c.z - z) < SPACING)) continue;
@@ -105,14 +108,14 @@ export function spawnCritters(world: World, seed: string): Critter[] {
 
 function blocked(world: World, x: number, z: number, clearance: number) {
   if (world.boundsRadius !== null && Math.hypot(x, z) > world.boundsRadius - 2) return true;
-  return world.obstacles.some((o) =>
+  return obstaclesNear(world, x, z).some((o) =>
     o.kind === 'circle' ? Math.hypot(o.x - x, o.z - z) < o.radius + clearance : Math.abs(o.x - x) < o.halfWidth + clearance && Math.abs(o.z - z) < o.halfDepth + clearance,
   );
 }
 
 // Fuera de los obstáculos redondos (troncos, arbustos, faroles): como un cuerpo chico.
 function pushOut(critter: Critter, world: World) {
-  for (const o of world.obstacles) {
+  for (const o of obstaclesNear(world, critter.x, critter.z)) {
     if (o.kind !== 'circle') continue;
     const dx = critter.x - o.x;
     const dz = critter.z - o.z;

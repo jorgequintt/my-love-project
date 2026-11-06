@@ -111,10 +111,16 @@ export function worldCollision(doc: WorldDoc): World {
         obstacles.push({ kind: 'box', x: item.x, z: item.z, halfWidth: 0.75, halfDepth: 0.3, angle: item.r });
         continue;
       }
+      // El tronco caído es largo: una caja de 7 m.
+      if (type === 'fallen-log') {
+        obstacles.push({ kind: 'box', x: item.x, z: item.z, halfWidth: 3.5 * item.s, halfDepth: 0.6 * item.s, angle: item.r });
+        continue;
+      }
       obstacles.push({ kind: 'circle', x: item.x, z: item.z, radius: radius * item.s });
     }
   }
-  for (const pond of doc.ponds) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
+  // El agua no se cruza, salvo la poco honda (el arroyo).
+  for (const pond of doc.ponds) if (!pond.shallow) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
   return { obstacles, boundsRadius: doc.walkRadius, seats: benchSpots(doc.objects.bench ?? []) };
 }
 

@@ -2,6 +2,7 @@ import type { BufferGeometry } from 'three';
 import { createRandom, type Random } from '@shared/random.ts';
 import { VARIANTS } from '@shared/world/catalog.ts';
 import type { AssetType } from '@shared/world/types.ts';
+import { fallenLog, mushroomGiant, treeOld } from '../garden/forest';
 import { bench, blossomTree, bush, flower, grassTuft, lanternLight, lanternPost, lilyPad, pineTree, reeds, rock, roundTree } from '../garden/assets';
 import {
   birdbath,
@@ -106,6 +107,9 @@ export const BUILDERS: Record<AssetType, Builder> = {
   'game-floor': { build: gameFloor },
   balloons: { build: balloons },
   dice: { build: dice },
+  'mushroom-giant': { build: mushroomGiant },
+  'tree-old': { build: (random) => treeOld(random) },
+  'fallen-log': { build: (random) => fallenLog(random) },
 };
 
 const cache = new Map<string, BufferGeometry>();

@@ -73,6 +73,12 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
   'game-floor': { label: 'Piso de tablero', category: 'Feria', collide: null, floor: { radius: 4.4, height: 0.025 }, scale: [1, 1], spacing: 9 },
   balloons: { label: 'Globos', category: 'Feria', collide: 0.15, scale: [0.9, 1.1], spacing: 1.5 },
   dice: { label: 'Dado gigante', category: 'Feria', collide: 0.4, scale: [0.8, 1.2], spacing: 1.2 },
+
+  // El bosque grande (docs/bosque.md).
+  'mushroom-giant': { label: 'Hongo gigante', category: 'Árboles', collide: 0.32, scale: [0.85, 1.3], spacing: 3 },
+  'tree-old': { label: 'Árbol viejo (el más grande)', category: 'Árboles', collide: 1.5, scale: [0.95, 1.1], spacing: 12 },
+  // Su choque es una caja a lo largo (ver worldCollision), no este círculo.
+  'fallen-log': { label: 'Tronco caído', category: 'Árboles', collide: 0.6, scale: [0.9, 1.1], spacing: 8 },
 };
 
 export const ASSET_TYPES = Object.keys(CATALOG) as AssetType[];

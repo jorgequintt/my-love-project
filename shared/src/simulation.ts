@@ -107,6 +107,36 @@ export type World = {
 
 export const OPEN_WORLD: World = { obstacles: [], boundsRadius: null };
 
+// Los obstáculos cerca de un punto (SC-101: el bosque grande tiene miles). Una cuadrícula de GRID m por mundo, armada la
+// primera vez que se pregunta; cada obstáculo queda en todas las celdas que toca (más un margen para el que pregunta).
+const GRID = 8;
+const GRID_MARGIN = 1.5;
+const grids = new WeakMap<World, Map<string, Obstacle[]>>();
+function gridOf(world: World) {
+  let grid = grids.get(world);
+  if (grid) return grid;
+  grid = new Map();
+  for (const obstacle of world.obstacles) {
+    const reach = (obstacle.kind === 'circle' ? obstacle.radius : Math.hypot(obstacle.halfWidth, obstacle.halfDepth)) + GRID_MARGIN;
+    for (let cx = Math.floor((obstacle.x - reach) / GRID); cx <= Math.floor((obstacle.x + reach) / GRID); cx++) {
+      for (let cz = Math.floor((obstacle.z - reach) / GRID); cz <= Math.floor((obstacle.z + reach) / GRID); cz++) {
+        const key = `${cx},${cz}`;
+        let cell = grid.get(key);
+        if (!cell) grid.set(key, (cell = []));
+        cell.push(obstacle);
+      }
+    }
+  }
+  grids.set(world, grid);
+  return grid;
+}
+const NONE: Obstacle[] = [];
+/** Los obstáculos que pueden tocar a algo de hasta 1,5 m de radio en (x, z). */
+export function obstaclesNear(world: World, x: number, z: number): readonly Obstacle[] {
+  if (world.obstacles.length < 64) return world.obstacles;
+  return gridOf(world).get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`) ?? NONE;
+}
+
 /**
  * Sentarse y levantarse según lo que pida cada uno. Un lugar ocupado o lejano no se toma; al levantarse se sale
  * por delante del banco. Mientras está sentado, el cuerpo queda clavado en su lugar mirando al frente del banco.
@@ -209,7 +239,7 @@ export function stepCouple(
 function resolveWorld(body: BodyState, world: World) {
   // Sentado está dentro de la caja del banco a propósito.
   if (body.seat !== null) return;
-  for (const obstacle of world.obstacles) {
+  for (const obstacle of obstaclesNear(world, body.pos.x, body.pos.z)) {
     if (obstacle.kind === 'circle') {
       const dx = body.pos.x - obstacle.x;
       const dz = body.pos.z - obstacle.z;

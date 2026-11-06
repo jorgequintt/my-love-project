@@ -52,8 +52,8 @@ Cada lugar tiene una idea, algo que hacer juntos, sus secretos (S) y sus materia
   plantar, el buzón y un columpio colgado de un árbol grande. Juntos: columpiarse (uno empuja, el otro se mece),
   sentarse en el escalón de la puerta. Aparecen aquí.
 - **BQ-21** *borrador* — **El arroyo de las piedritas** (de (−78, 70) a (−70, −60)). Un arroyo que baja por el oeste,
-  con juncos, nenúfares y un puentecito de troncos. S: piedras para cruzar saltando hasta una islita con un sauce
-  (saltar). M: piedritas de colores en la orilla.
+  con juncos, nenúfares y un muellecito de tablas. Es poco hondo: se cruza caminando (más adelante, salpicando). S:
+  piedras para cruzar saltando hasta una islita con un sauce (saltar). M: piedritas de colores en la orilla.
 - **BQ-22** *borrador* — **El prado de las flores** (−35, 70). Un prado abierto lleno de flores silvestres que se
   mecen, con mariposas. El lugar más abierto y luminoso, para correr y perseguirse. M: flores del campo (se
   recogen). S: en el medio, un círculo de hongos donde, si los dos saltan a la vez, brotan flores nuevas.
@@ -64,8 +64,9 @@ Cada lugar tiene una idea, algo que hacer juntos, sus secretos (S) y sus materia
   una entrada escondida entre la hiedra. Adentro, un rosal en arco, una banca de hierro y una fuentecita. Juntos:
   esconderse y buscarse en el laberinto. S: la puerta de hiedra se abre llamando frente a ella (llamar). M: pétalos
   de rosa.
-- **BQ-25** *borrador* — **El laguito del puente** (55, −20). Un laguito redondo con un puente de madera en arco,
-  nenúfares y patitos. Juntos: pararse los dos en el medio del puente. S: en la orilla, a veces una botellita con una
+- **BQ-25** *borrador* — **El laguito del bote** (55, −20). Un laguito redondo con un bote, nenúfares, un sauce, una
+  banca en la orilla y (si se eligen) patitos. Juntos: sentarse en la banca mirando el agua. (Era «del puente»: un
+  puente que cruce agua de verdad necesita que el suelo tenga altura, ver BQ-14; queda para después.) S: en la orilla, a veces una botellita con una
   cosa para la casita. M: plumas que dejan los patitos.
 - **BQ-26** *borrador* — **El árbol viejo** (75, 15). Un árbol enorme y hueco, el más grande del bosque, con raíces
   donde sentarse. S: llamando frente al hueco sale una ardilla con algo (llamar). M: piñas, hojas.
@@ -100,6 +101,21 @@ Cada lugar tiene una idea, algo que hacer juntos, sus secretos (S) y sus materia
   `sin-conexion.md`: 3 a 5 por día). La libretita (SC-80) agrupa lo que falta por lugar.
 - **BQ-61** *borrador* — Cada lugar tiene sus cosas típicas: muebles y adornos que le quedan (rosas en el jardín
   secreto, un farolito de hongo en el bosque de los hongos, plumas en el pinar).
+
+## Cómo quedó (fase 8, 6 nov)
+
+- `scripts/generar-bosque.ts` arma el bosque a partir del mundo de producción (sin tocarlo) y lo escribe aparte;
+  `scripts/instalar-bosque-dev.py` lo pone como mundo de desarrollo de la rama. Mismo resultado cada vez (semilla
+  fija).
+- Resultado: 1062 árboles nuevos, unas 7000 plantas, el arroyo (60 charcos poco hondos juntos en un solo dibujo), el
+  laguito, 16 senderos (el anillo y los que van a cada lugar) con farolitos cada 16 m, y los lugares con su
+  decoración. Para el claro de la casita y los senderos nuevos se despejaron 216 árboles y plantas del jardín de
+  antes (nada de lo puesto a mano: faroles, bancos, la feria y la glorieta quedan igual).
+- Objetos nuevos: hongo gigante, árbol viejo y tronco caído (`client/src/garden/forest.ts`).
+- Animalitos: crecen con el bosque (23 conejitos y 8 zorritos); pajaritos: unas 10 bandadas.
+- Rendimiento, desde donde aparecen: 260 dibujos y 132 000 triángulos por cuadro. Los choques usan una cuadrícula:
+  cada cuerpo o animalito revisa unos 6 obstáculos en vez de 2018.
+- Falta: la casita (fase 9), los secretos y lo que se encuentra (fase 12), y medirlo en su iPhone.
 
 ## Cómo se construye (fase 8)
 

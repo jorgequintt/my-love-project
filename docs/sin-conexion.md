@@ -434,6 +434,10 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   flores, el arroyo con la islita del sauce, el bosque de los hongos, el jardín secreto, el laguito del puente, el
   árbol viejo, el pinar del búho, el tronco caído, el mirador y el campo de luciérnagas en los bordes). Lo de siempre
   queda donde está. Preguntas para Jorge al final del spec (lomas, tamaño, lugares, animales nuevos).
+- **Fase 8 (hecha, 6 nov).** El bosque está construido como mundo del editor en la rama (ver «Cómo quedó» en
+  `docs/bosque.md`). El laguito queda con bote en vez de puente, y el arroyo se cruza caminando. Probado en la sala de
+  prueba: aparecen en el claro de la casita; el prado, el bosque de los hongos, el jardín secreto, el laguito, el
+  árbol viejo y el arroyo se ven; 260 dibujos y 132 000 triángulos desde donde aparecen. Producción no se tocó.
 
 ## Preguntas abiertas
 

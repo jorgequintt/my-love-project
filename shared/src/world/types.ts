@@ -56,14 +56,19 @@ export type AssetType =
   | 'fair-arch'
   | 'game-floor'
   | 'balloons'
-  | 'dice';
+  | 'dice'
+  // El bosque grande (docs/bosque.md).
+  | 'mushroom-giant'
+  | 'tree-old'
+  | 'fallen-log';
 
 // Una copia de un asset. Claves cortas: un jardín tiene miles.
 // r: rotación en Y (radianes), s: escala, v: variante de geometría.
 export type Item = { id: string; x: number; z: number; r: number; s: number; v: number };
 
 export type Path = { id: string; points: Vec2[]; width: number };
-export type Pond = { id: string; x: number; z: number; radius: number };
+// shallow: poco hondo (el arroyo, BQ-21): se cruza caminando.
+export type Pond = { id: string; x: number; z: number; radius: number; shallow?: boolean };
 
 export type Atmosphere = {
   skyTop: string;

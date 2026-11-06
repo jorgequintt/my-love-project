@@ -42,6 +42,8 @@ export const REACTIONS: Partial<Record<AssetType, Reaction>> = {
   'bush-flowering': { ...BUSH, drops: { ...blossoms, height: 0.8, spread: 0.6, count: 7 } },
   rosebush: { ...BUSH, drops: { colors: [PALETTE.rose, PALETTE.wine], height: 0.8, spread: 0.6, count: 6 } },
   fern: BUSH,
+  'tree-old': { ...TREE, reach: 1.9, sway: 0.12, speed: 3.5, drops: { ...leaves, height: 6.5, spread: 3.2, count: 16 } },
+  'mushroom-giant': { reach: 0.9, reachPerSize: 0.3, sway: 0.1, speed: 7, walk: 0.5 },
   lavender: { ...FLOWER, sparkle: '#c7b4ea' },
   grass: { reach: 0.45, reachPerSize: 0, sway: 0.09, speed: 12, walk: 1 },
   'flower-rose': { ...FLOWER, sparkle: PALETTE.rose },

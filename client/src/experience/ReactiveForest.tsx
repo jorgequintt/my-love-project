@@ -296,8 +296,8 @@ class Sparkles {
 // ————— Pajaritos —————
 
 // Cuántas bandadas y de cuántos, dónde (lejos del centro y de árboles y piedras), y cuándo se asustan: *borrador*.
-const FLOCKS = 6;
-const SPOT_RADIUS = 40;
+// Una bandada cada ~1500 m² del bosque (6 en el jardín de 61 m; BQ-51).
+const FLOCK_AREA = 1500;
 const SPOT_CLEARANCE = 1.8;
 const SCARE_WALK = 3.5;
 const SCARE_RUN = 7;
@@ -327,9 +327,11 @@ class Birds {
   constructor(world: WorldDoc) {
     const r = createRandom('pajaros-lugares');
     const solids = SOLID.flatMap((type) => world.objects[type] ?? []);
-    for (let tries = 0; tries < 400 && this.flocks.length < FLOCKS; tries++) {
+    const spotRadius = (world.walkRadius ?? 50) - 10;
+    const flocks = Math.max(6, Math.round((Math.PI * spotRadius * spotRadius) / FLOCK_AREA / 2));
+    for (let tries = 0; tries < 1500 && this.flocks.length < flocks; tries++) {
       const angle = r() * Math.PI * 2;
-      const radius = 8 + Math.sqrt(r()) * (SPOT_RADIUS - 8);
+      const radius = 8 + Math.sqrt(r()) * (spotRadius - 8);
       const x = Math.sin(angle) * radius;
       const z = Math.cos(angle) * radius;
       if (solids.some((item) => Math.hypot(item.x - x, item.z - z) < SPOT_CLEARANCE + item.s * 0.6)) continue;
