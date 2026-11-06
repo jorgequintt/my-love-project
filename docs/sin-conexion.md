@@ -440,7 +440,7 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   árbol viejo y el arroyo se ven; 260 dibujos y 132 000 triángulos desde donde aparecen. Producción no se tocó.
 - **Fase 9 (hecha, 6 nov).** La casita de cuento está en el centro de su claro, con la puerta hacia el Claro de la luna,
   y el juego empieza frente a ella. Por fuera: paredes crema con vigas, techo redondeado en franjas de tejas rosa
-  viejo, chimenea de piedra, puerta redonda abierta (con un corazón), ventanas con marco blanco que de noche se ven
+  viejo (a dos aguas, empinado y con aleros; primero se probó redondeado y parecía un galpón), chimenea de piedra, puerta redonda abierta (con un corazón), ventanas con marco blanco que de noche se ven
   encendidas, jardineras con flores y rosas trepando alrededor de la puerta. Por dentro: un solo cuarto de unos 7 ×
   6 m con piso de madera; se entra caminando por la puerta (1,8 m de ancho) y las paredes no se atraviesan. Adentro
   la cámara se acerca y baja, nunca sale de las paredes, y lo que tapa se desvanece. La cama de los dos (con dosel

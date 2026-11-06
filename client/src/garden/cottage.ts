@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, SphereGeometry, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Random } from '@shared/random.ts';
 import { BED, COTTAGE } from '@shared/world/cottage.ts';
@@ -23,6 +23,9 @@ const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 const DOOR_HEIGHT = 2.15;
+// El techo: qué tan empinado (rad) y cuánto sobresale (m).
+const ROOF_PITCH = (44 * Math.PI) / 180;
+const ROOF_OVERHANG = 0.6;
 // Ventanas: al frente (a los lados de la puerta), a los costados y atrás. [x o z del centro, en qué pared].
 const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[] = [
   { wall: 'front', at: -2.45 },
@@ -98,17 +101,32 @@ export function cottage(random: Random) {
       for (let i = 0; i < 5; i++) pieces.push(place(piece(new SphereGeometry(0.11, 5, 3), i % 2 ? ROSE : '#f6d36b', random), f.x - 0.4 + i * 0.2, WINDOW.sill - 0.04, hd + 0.17));
     }
   }
-  // El techo: medio cilindro a lo largo, en franjas de tejas (rosa viejo y más oscuro), algo aplastado.
-  const roofRadius = hd + 0.55;
-  const strips = 9;
-  for (let i = 0; i < strips; i++) {
-    const roof = new CylinderGeometry(roofRadius, roofRadius, width + 0.7, 3, 1, true, (i / strips) * Math.PI, Math.PI / strips);
-    pieces.push(place(piece(roof, i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.04 }), 0, height, 0, tilt(Z, Math.PI / 2), new Vector3(0.85, 1, 1)));
+  // El techo a dos aguas, empinado y con aleros (como en los cuentos): cada lado en franjas de tejas, rosa viejo y más
+  // oscuro; arriba, la cumbrera.
+  const run = hd + ROOF_OVERHANG;
+  const rise = run * Math.tan(ROOF_PITCH);
+  const slope = run / Math.cos(ROOF_PITCH);
+  const strips = 6;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < strips; i++) {
+      // Del alero (abajo) a la cumbrera (arriba); cada franja un poco encima de la anterior, como tejas.
+      const t = (i + 0.5) / strips;
+      const z = side * (run * (1 - t));
+      const y = height - 0.1 + rise * t + 0.04 * (i % 2);
+      pieces.push(place(piece(new BoxGeometry(width + 0.9, 0.16, slope / strips + 0.12), i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.04 }), 0, y, z, tilt(X, side * ROOF_PITCH)));
+    }
   }
-  // Los frentes del techo (medios círculos), con una ventanita redonda.
-  for (const x of [-hw - 0.02, hw + 0.02]) {
-    const end = new CircleGeometry(roofRadius - 0.3, 12, 0, Math.PI);
-    pieces.push(place(piece(end, WALL, random), x, height, 0, tilt(Y, Math.PI / 2), new Vector3(1, 0.85, 1)));
+  pieces.push(place(piece(new CylinderGeometry(0.16, 0.16, width + 1, 6), ROOF_DARK, random), 0, height - 0.1 + rise + 0.06, 0, tilt(Z, Math.PI / 2)));
+  // Los frentes del techo (triángulos crema con una viga), con una ventanita redonda.
+  for (const x of [-hw + 0.05, hw - 0.05]) {
+    const gable = new Shape();
+    gable.moveTo(-hd, 0);
+    gable.lineTo(hd, 0);
+    gable.lineTo(0, rise * (hd / run));
+    gable.closePath();
+    const geometry = new ExtrudeGeometry(gable, { depth: wall, bevelEnabled: false }).translate(0, 0, -wall / 2);
+    pieces.push(place(piece(geometry, WALL, random), x, height - 0.1, 0, tilt(Y, Math.PI / 2)));
+    pieces.push(place(piece(new CylinderGeometry(0.48, 0.48, wall + 0.08, 12), FRAME, random), x, height + 1.05, 0, tilt(Z, Math.PI / 2)));
   }
   // La chimenea de piedra.
   pieces.push(box(0.75, 2.6, 0.75, STONE, random, hw - 1.4, height + 1.3, -1.3));
@@ -133,7 +151,7 @@ export function cottageGlow() {
     panes.push(place(new BoxGeometry(f.alongX ? WINDOW.width : t, WINDOW.height, f.alongX ? t : WINDOW.width), f.x, f.y, f.z));
   }
   // La ventanita redonda de cada frente del techo.
-  for (const x of [-COTTAGE.width / 2 - 0.04, COTTAGE.width / 2 + 0.04]) panes.push(place(new CircleGeometry(0.38, 10), x, COTTAGE.height + 1.2, 0, tilt(Y, Math.PI / 2)));
+  for (const x of [-COTTAGE.width / 2, COTTAGE.width / 2].map((v) => v + Math.sign(v) * 0.16)) panes.push(place(new CircleGeometry(0.4, 12), x, COTTAGE.height + 1.05, 0, tilt(Y, Math.PI / 2)));
   return bakePlain(panes);
 }
 
