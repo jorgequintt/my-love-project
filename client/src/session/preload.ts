@@ -1,6 +1,7 @@
 // Todo lo que la experiencia necesita se descarga en la sala de espera, mientras chatean.
 // Durante la experiencia no se descarga nada más.
 
+import { serverReady } from '../net/server';
 import type { WorldDoc } from '@shared/world/types.ts';
 import { worldFromGarden } from '@shared/world/world.ts';
 import { referencedMedia } from '../world/media';
@@ -118,6 +119,7 @@ export class Preloader {
     await song;
     if (!this.worldFresh) {
       report('jardín');
+      await serverReady;
       const world = this.token ? await fetchWorld(this.token) : worldFromGarden();
       // Solo se descargan las fotos y sonidos que usan los eventos, y solo los que falten.
       const pending = referencedMedia(world).filter((m) => !this.media.images[m.id] && !this.media.audio[m.id]);

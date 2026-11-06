@@ -5,3 +5,4 @@ server/secrets.json
 server/data
 server/data-prod
 *.tsbuildinfo
+deploy

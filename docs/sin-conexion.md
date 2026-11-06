@@ -296,7 +296,8 @@ juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no
   (el panel no puede imitar «Agregar a inicio» de iOS).
 
 **Fase 4. Dirección fija, gratis** (SC-8, SC-8a, SC-9) — Jorge ya inició sesión en Cloudflare (6 nov). La dirección
-es `nuestra-casita.pages.dev` (Jorge, 6 nov).
+es `nuestra-casita.pages.dev` (Jorge, 6 nov). Ese nombre ya estaba tomado en Cloudflare: el proyecto quedó como
+`nuestra-casita-a65.pages.dev` (ver pregunta 13).
 - La app lee `servidor.json` para encontrar al servidor. Un comando de Jorge abre el túnel y actualiza ese archivo. La
   página de referencia para instalar.
 - Se crea el proyecto en Pages, pero no se publica el juego ahí hasta la fase 13.
@@ -394,6 +395,14 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   canción. Falta en el iPhone de verdad: «Agregar a inicio» y que abra sin barra (lo prueba Jorge). Ojo al
   desarrollar: si se prueba el juego compilado en el mismo puerto que el de desarrollo, después hay que dar de baja
   el service worker (en desarrollo se da de baja solo, pero solo si llega a cargar).
+- **Fase 4 (hecha, 6 nov).** Proyecto de Pages creado en la cuenta de Jorge: `nuestra-casita-a65.pages.dev` (vacío
+  hasta la fase 13). Cloudflare ahora ofrece Pages dentro de Workers; se creó en el Pages de siempre para tener la
+  dirección `.pages.dev`. El juego busca `servidor.json` al abrir (sin esperar más de 2 s), recuerda el último
+  servidor conocido y la conexión toma el nuevo sola. Comando para Jorge: `npm run produccion` (en la carpeta del
+  proyecto) levanta el servidor de producción y el túnel, y cuando el túnel da su enlace lo sube a Pages en
+  `servidor.json`; Ctrl-C apaga todo. Página de referencia: `/instalar.html` (los pasos de Safari → Agregar a
+  inicio). Probado en local: el juego compilado en una dirección encontró al servidor en otra por `servidor.json`,
+  bajó el mundo y se conectó. Falta probarlo con Pages de verdad (fase 13).
 
 ## Preguntas abiertas
 
@@ -413,3 +422,5 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
 11. **Encontrar juntos:** si están los dos y uno recoge algo, ¿es de los dos? *borrador*: sí; hay una sola casita.
 12. ~~Plan por fases~~ Respondida: se publica todo junto cuando la casita esté lista. Era: ¿te parece bien el orden? ¿Quieres que ella pueda jugar sin conexión cuanto antes (publicar
     después de la fase 5, antes de la casita), o publicamos todo junto al final?
+13. **La dirección:** `nuestra-casita.pages.dev` ya existía en Cloudflare, así que quedó `nuestra-casita-a65.pages.dev`.
+    ¿Te sirve, o prefieres probar otro nombre libre (por ejemplo `casita-de-amanda`, `nuestra-casita-jya`)?
