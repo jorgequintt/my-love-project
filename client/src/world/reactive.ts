@@ -65,6 +65,10 @@ export type ReactiveLayer = {
   // Cuánto se mece cada copia ahora (0–1), y cuándo soltó algo por última vez (s).
   energy: Float32Array;
   lastDrop: Float32Array;
+  // Dónde queda la parcela (centro y radio, m) y si alguna copia se está meciendo: lejos de ellos y quieta, no se mira.
+  center: { x: number; z: number };
+  radius: number;
+  awake: boolean;
 };
 
 export const reactiveLayers = new Set<ReactiveLayer>();
@@ -98,8 +102,17 @@ export function reactiveGeometry(type: AssetType, source: BufferGeometry, items:
     attribute,
     energy: new Float32Array(items.length),
     lastDrop: new Float32Array(items.length).fill(-100),
+    ...bounds(items, reaction),
+    awake: false,
   };
   return { geometry, layer };
+}
+
+function bounds(items: Item[], reaction: Reaction) {
+  const x = items.reduce((sum, item) => sum + item.x, 0) / items.length;
+  const z = items.reduce((sum, item) => sum + item.z, 0) / items.length;
+  const radius = Math.max(...items.map((item) => Math.hypot(item.x - x, item.z - z) + reaction.reach + reaction.reachPerSize * item.s));
+  return { center: { x, z }, radius };
 }
 
 // Escrito por el shader: cuánto se dobla por unidad de altura sin escalar, para que la punta llegue a `sway` m.

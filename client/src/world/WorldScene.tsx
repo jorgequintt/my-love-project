@@ -17,8 +17,8 @@ import {
   PlaneGeometry,
   PointLight,
   Quaternion,
-  Sprite,
-  SpriteMaterial,
+  Points,
+  PointsMaterial,
   Vector3,
   type Material,
 } from 'three';
@@ -119,9 +119,23 @@ const mud = new MeshLambertMaterial({ color: GARDEN_COLORS.mud, polygonOffset: t
 const water = new MeshPhongMaterial({ color: GARDEN_COLORS.water, specular: new Color(PALETTE.rose), shininess: 40, flatShading: true });
 // Las luces de los farolitos no reciben iluminación: brillan con el color de la vela, con un halo suave.
 const glow = new MeshBasicMaterial({ color: PALETTE.candle });
-let halo: SpriteMaterial | null = null;
-const haloMaterial = () =>
-  (halo ??= new SpriteMaterial({ map: haloTexture(), color: PALETTE.candle, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
+// Los halos de una capa son un solo dibujo (SC-101: un sprite por farol eran cientos de dibujos): puntos con su propio
+// tamaño (aSize) y brillo (su color; con la luz sumada, más oscuro es más tenue).
+let halo: PointsMaterial | null = null;
+const HALO_OPACITY = 0.7;
+// Un punto mide `size` píxeles por cada «unidad de distancia»; para que mida lo mismo que el sprite de antes (en metros)
+// con la cámara de 45°, se agranda por 1/tan(22,5°).
+const HALO_WORLD = 1 / Math.tan((45 / 2) * (Math.PI / 180));
+const haloMaterial = () => {
+  if (halo) return halo;
+  halo = new PointsMaterial({ map: haloTexture(), vertexColors: true, size: 1, sizeAttenuation: true, blending: AdditiveBlending, depthWrite: false, transparent: true });
+  halo.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSize;').replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
+  };
+  halo.customProgramCacheKey = () => 'halo-points';
+  return halo;
+};
+const candle = new Color(PALETTE.candle);
 // Las geometrías que brillan también se comparten entre todas las copias.
 const glowCache = new Map<string, BufferGeometry>();
 function glowGeometry(type: AssetType, build: () => BufferGeometry) {
@@ -134,13 +148,17 @@ function glowGeometry(type: AssetType, build: () => BufferGeometry) {
 }
 
 // Datos que el editor usa para saber qué objeto hay bajo el puntero.
-export type LayerData = { type: AssetType; ids: string[] };
+export type LayerData = { type: AssetType; ids: string[]; chunk?: { x: number; z: number; radius: number } };
+// El lado de una parcela (m). En desarrollo, para comparar: ?sinparcelas (todo junto, como antes) o ?parcela=N.
+const DEV_PARAMS = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
+const CHUNK = DEV_PARAMS?.has('sinparcelas') ? 1e6 : Number(DEV_PARAMS?.get('parcela')) || 40;
 
 /**
  * El mundo dibujado a partir de su documento: cielo, suelo, senderos, estanques y cada tipo de asset.
  * Cada capa se reconstruye solo cuando cambia su parte del documento, así el editor responde al instante.
  */
-export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmosphere }) {
+// cull: en el juego, lo que queda más allá de la niebla no se dibuja (SC-101). En el editor se ve todo.
+export function WorldScene({ doc, atmosphere, cull = false }: { doc: WorldDoc; atmosphere: LiveAtmosphere; cull?: boolean }) {
   // El claro del baile, si tiene el momento de encender las luces: las suyas empiezan apagadas.
   const glade = useMemo(() => {
     const zone = doc.zones.find((z) => z.trigger === 'dance');
@@ -161,7 +179,9 @@ export function WorldScene({ doc, atmosphere }: { doc: WorldDoc; atmosphere: Liv
       ))}
       {ASSET_TYPES.map((type) => {
         const items = doc.objects[type];
-        return items && items.length > 0 ? <AssetLayer key={type} type={type} items={items} glade={BUILDERS[type].glow ? glade : null} /> : null;
+        return items && items.length > 0 ? (
+          <AssetLayer key={type} type={type} items={items} glade={BUILDERS[type].glow ? glade : null} cullFar={cull ? atmosphere : null} />
+        ) : null;
       })}
     </>
   );
@@ -232,8 +252,19 @@ function PondMesh({ pond }: { pond: Pond }) {
   );
 }
 
-function AssetLayer({ type, items, glade }: { type: AssetType; items: Item[]; glade: Zone | null }) {
+function AssetLayer({ type, items, glade, cullFar }: { type: AssetType; items: Item[]; glade: Zone | null; cullFar: LiveAtmosphere | null }) {
   const group = useMemo(() => buildLayer(type, items, glade), [type, items, glade]);
+  // Por parcelas (SC-101): el teléfono ya descarta las que quedan fuera de la vista; aquí además las que quedan más
+  // allá de la niebla (no se verían).
+  useFrame(({ camera }) => {
+    if (!cullFar) return;
+    const far = cullFar.current.fogFar;
+    for (const mesh of group.children) {
+      const chunk = mesh.userData.chunk as { x: number; z: number; radius: number } | undefined;
+      if (!chunk) continue;
+      mesh.visible = Math.hypot(camera.position.x - chunk.x, camera.position.z - chunk.z) < far + chunk.radius;
+    }
+  });
   // Sus copias que se mecen quedan anotadas mientras la capa esté en escena.
   useEffect(() => {
     const layers = (group.userData.reactive ?? []) as ReactiveLayer[];
@@ -252,8 +283,8 @@ function AssetLayer({ type, items, glade }: { type: AssetType; items: Item[]; gl
       // Las geometrías de los assets se comparten; solo se liberan las instancias.
       group.traverse((object) => {
         if (object instanceof InstancedMesh) object.dispose();
-        // Los halos del claro tienen material propio; los demás comparten uno que nunca se descarta.
-        if (object instanceof Sprite && object.material !== halo) object.material.dispose();
+        // Los halos: su geometría es de la capa; el material es de todas y nunca se descarta.
+        if (object instanceof Points) object.geometry.dispose();
       });
     },
     [group],
@@ -285,13 +316,22 @@ function buildLayer(type: AssetType, items: Item[], glade: Zone | null = null) {
   const group = new Group();
   const material = BUILDERS[type].thin ? thin : solidAsset;
   const y = ASSET_ELEVATION[type] ?? 0;
-  for (let variant = 0; variant < VARIANTS; variant++) {
-    const subset = items.filter((item) => item.v % VARIANTS === variant);
+  // Por parcelas de CHUNK m (SC-101): cada una es su propio dibujo, así lo que no se ve no cuesta.
+  const chunks = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = `${Math.floor(item.x / CHUNK)},${Math.floor(item.z / CHUNK)},${item.v % VARIANTS}`;
+    let list = chunks.get(key);
+    if (!list) chunks.set(key, (list = []));
+    list.push(item);
+  }
+  for (const [key, subset] of chunks) {
+    const variant = Number(key.split(',')[2]);
     // Lo que se mece al pasar (árboles, flores, pasto) lleva su propio balanceo por copia.
     const reactive = reactiveGeometry(type, assetGeometry(type, variant), subset);
     const mesh = instanced(reactive?.geometry ?? assetGeometry(type, variant), material, subset, y, true);
     if (mesh) {
-      mesh.userData = { type, ids: subset.map((item) => item.id) } satisfies LayerData;
+      const sphere = mesh.boundingSphere!;
+      mesh.userData = { type, ids: subset.map((item) => item.id), chunk: { x: sphere.center.x, z: sphere.center.z, radius: sphere.radius } } satisfies LayerData;
       group.add(mesh);
       if (reactive) ((group.userData.reactive ??= []) as ReactiveLayer[]).push(reactive.layer);
     }
@@ -316,33 +356,42 @@ function buildLayer(type: AssetType, items: Item[], glade: Zone | null = null) {
         gladeLights.push({ order: gladeOrder(glade!, item), seed: hashUnit(item.id), set });
       });
     }
+    const halos: { x: number; y: number; z: number; size: number; item: Item; glows: boolean }[] = [];
     for (const item of items) {
       const glows = inGlade(item);
+      const cos = Math.cos(item.r);
+      const sin = Math.sin(item.r);
       for (const [hx, hy, hz] of builder.halos?.() ?? []) {
-        // Los halos del claro, cada uno con su material: se encienden por separado.
-        const material = glows ? haloMaterial().clone() : haloMaterial();
-        const sprite = new Sprite(material);
-        const cos = Math.cos(item.r);
-        const sin = Math.sin(item.r);
-        sprite.position.set(item.x + (hx * cos + hz * sin) * item.s, hy * item.s, item.z + (-hx * sin + hz * cos) * item.s);
-        const size = 1.5 * item.s;
-        sprite.scale.setScalar(size);
-        sprite.raycast = () => {};
-        group.add(sprite);
-        if (glows) {
-          const opacity = material.opacity;
-          gladeLights.push({
-            order: gladeOrder(glade!, item),
-            seed: hashUnit(item.id),
-            // Siempre visible (con opacidad 0 apagado): mostrar u ocultar no recompila nada, pero así ni se nota.
-            set: (level) => {
-              material.opacity = opacity * level;
-              sprite.scale.setScalar(size * (0.55 + 0.45 * level));
-            },
-          });
-          gladeLights[gladeLights.length - 1].set(0);
-        }
+        halos.push({ x: item.x + (hx * cos + hz * sin) * item.s, y: hy * item.s, z: item.z + (-hx * sin + hz * cos) * item.s, size: 1.5 * item.s * HALO_WORLD, item, glows });
       }
+    }
+    if (halos.length > 0) {
+      const positions = new Float32Array(halos.length * 3);
+      const colors = new Float32Array(halos.length * 3);
+      const sizes = new Float32Array(halos.length);
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('aSize', new Float32BufferAttribute(sizes, 1));
+      // Encendido: el color de la vela; los del claro, cada uno con su brillo (y un poco más chico apagado).
+      const light = (i: number, level: number) => {
+        const { size } = halos[i];
+        colors[i * 3] = candle.r * HALO_OPACITY * level;
+        colors[i * 3 + 1] = candle.g * HALO_OPACITY * level;
+        colors[i * 3 + 2] = candle.b * HALO_OPACITY * level;
+        sizes[i] = size * (0.55 + 0.45 * level);
+        geometry.attributes.color.needsUpdate = true;
+        geometry.attributes.aSize.needsUpdate = true;
+      };
+      halos.forEach((h, i) => {
+        positions.set([h.x, h.y, h.z], i * 3);
+        light(i, h.glows ? 0 : 1);
+        if (h.glows) gladeLights.push({ order: gladeOrder(glade!, h.item), seed: hashUnit(h.item.id), set: (level) => light(i, level) });
+      });
+      geometry.computeBoundingSphere();
+      const points = new Points(geometry, haloMaterial());
+      points.raycast = () => {};
+      group.add(points);
     }
     if (gladeLights.length > 0) group.userData.gladeLights = gladeLights;
   }

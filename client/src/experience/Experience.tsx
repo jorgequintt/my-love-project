@@ -25,6 +25,7 @@ import { LiveAtmosphere } from '../world/atmosphere';
 import { gladeLights } from '../world/gladeLights';
 import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
+import { stressWorld } from '../world/stressWorld';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
@@ -58,6 +59,9 @@ type Props = {
   onSceneReady?: () => void;
 };
 
+// ?estres (solo en desarrollo): el jardín cuatro veces más grande, para medir el culling (SC-101).
+const STRESS = import.meta.env.DEV && new URLSearchParams(location.search).has('estres');
+
 export function Experience({ net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
   const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
@@ -81,6 +85,8 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   const gladeScene = useMemo(() => (scene && sceneClock ? { ...sceneClock, start: scene.start, style: scene.style } : null), [scene, sceneClock]);
   const beatRingRef = useRef<HTMLDivElement>(null);
   const atmosphere = useMemo(() => new LiveAtmosphere(world.atmosphere), [world]);
+  const sceneWorld = useMemo(() => (STRESS ? stressWorld(world) : world), [world]);
+  if (import.meta.env.DEV) (window as unknown as { __atmosphere: LiveAtmosphere }).__atmosphere = atmosphere;
   const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
   const zones = useMemo(() => new ZoneTracker(), [world]);
   const games = useMinigames(net);
@@ -269,7 +275,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
       {shown === 'world' ? (
         <>
           <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
-            <WorldScene doc={world} atmosphere={atmosphere} />
+            <WorldScene doc={sceneWorld} atmosphere={atmosphere} cull />
             <GamePortalMarker />
             <EffectsLayer effects={director.effects} />
             <FpsProbe stats={stats} />
@@ -415,7 +421,9 @@ function SceneReady({ net, onReady }: { net: Connection | null; onReady: () => v
 function FpsProbe({ stats }: { stats: ExperienceStats }) {
   const frames = useRef(0);
   const since = useRef(performance.now());
-  useFrame(() => {
+  useFrame(({ gl }) => {
+    // En desarrollo: cuántos dibujos y triángulos cuesta cada cuadro (para medir el culling).
+    if (import.meta.env.DEV) (window as unknown as { __render: unknown }).__render = { calls: gl.info.render.calls, triangles: gl.info.render.triangles };
     frames.current++;
     const now = performance.now();
     if (now - since.current >= 1000) {

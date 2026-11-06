@@ -418,6 +418,16 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   con conexión, dos sin conexión que sobreviven a recargar, cambios «de ella» que el servidor ya tenía, y al
   volver la conexión se juntó bien (la pared más reciente ganó, los pétalos se sumaron, nada quedó sin mandar);
   y el servidor vacío recuperó todo del teléfono.
+- **Fase 6 (hecha, 6 nov).** Los objetos del jardín se dibujan por parcelas de 40 m (cada tipo y variante), así el
+  teléfono descarta las que quedan fuera de la vista, y en el juego también las que quedan más allá de la niebla (en
+  el editor se ve todo). Los halos de los faroles, que eran un dibujo cada uno, ahora son un solo dibujo por tipo
+  (puntos de luz con su tamaño y brillo; los del claro se siguen encendiendo uno por uno). Los animalitos a más de
+  60 m no se dibujan. El bosque que reacciona solo revisa las parcelas cerca de ellos (o que todavía se mecen).
+  Medido con el jardín copiado 2×2 (cuatro veces más grande, `?estres`) y niebla a 80 m, desde donde aparecen:
+  antes 404 dibujos y 467 000 triángulos por cuadro; ahora 311 dibujos y 179 000 triángulos (−62 %). Para medir en
+  desarrollo: `?estres`, `?sinparcelas`, `?parcela=N`, y `window.__render` (dibujos y triángulos). *borrador*: no
+  hizo falta simplificar los árboles lejanos con estos números; queda para cuando se mida en su iPhone. La meta de 30
+  cuadros por segundo hay que medirla en el teléfono (el panel del navegador no sirve para eso).
 
 ## Preguntas abiertas
 

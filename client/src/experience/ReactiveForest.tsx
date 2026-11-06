@@ -76,8 +76,12 @@ export function ReactiveForest({ world }: { world: WorldDoc }) {
     });
     const calm = Math.exp(-CALM_RATE * dt);
     for (const layer of reactiveLayers) {
+      // Una parcela lejos de los dos y quieta no se mira (SC-101: con el bosque grande son miles de copias).
+      const near = bodies.some((body) => Math.hypot(body.x - layer.center.x, body.z - layer.center.z) < layer.radius + 0.5);
+      if (!near && !layer.awake) continue;
       const { reaction, items, energy, lastDrop } = layer;
       let changed = false;
+      let awake = false;
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         let e = energy[i];
@@ -103,9 +107,11 @@ export function ReactiveForest({ world }: { world: WorldDoc }) {
           if (e < 0.004) e = 0;
           setSway(layer, i, e);
           changed = true;
+          if (e > 0) awake = true;
         }
         energy[i] = e;
       }
+      layer.awake = awake;
       if (changed) layer.attribute.needsUpdate = true;
     }
     petals.update(dt);

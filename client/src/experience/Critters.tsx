@@ -25,6 +25,8 @@ type Shown = { rig: AnimalRig; x: number; z: number; yaw: number; walked: number
 const SHADE = 0.8;
 const SCALE = 0.95;
 const FOLLOW_RATE = 10;
+// Más allá de esto (m) no se dibujan.
+const CRITTER_FAR = 60;
 // En brazos: delante del pecho, a esta altura (en alturas del que lo carga).
 const CARRY_AHEAD = 0.3;
 const CARRY_HEIGHT = 0.5;
@@ -58,7 +60,7 @@ export function Critters({ net, input, couple, world }: Props) {
     [group, shown],
   );
 
-  useFrame((_, rawDt) => {
+  useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const state = couple.current;
     if (net.solo && state && net.seat !== null) {
@@ -125,6 +127,13 @@ export function Critters({ net, input, couple, world }: Props) {
       critter.z = nz;
       critter.yaw += Math.atan2(Math.sin(yaw - critter.yaw), Math.cos(yaw - critter.yaw)) * follow;
       g.position.set(critter.x, 0, critter.z);
+      // Lejos no se dibuja ni se anima (SC-101): son muchas piezas cada uno.
+      g.visible = Math.hypot(camera.position.x - critter.x, camera.position.z - critter.z) < CRITTER_FAR;
+      if (!g.visible) {
+        critter.x = x;
+        critter.z = z;
+        continue;
+      }
       g.rotation.y = critter.yaw;
       animate(critter.rig, critter.walked, critter.seed);
     }
