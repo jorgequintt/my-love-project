@@ -368,6 +368,14 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
 
 (Se va llenando al terminar cada fase.)
 
+- **Fase 1 (hecha, 6 nov).** Sin sala de espera: la sala del servidor empieza en el jardín y la app entra directo.
+  El panel de anfitrión de Jorge está dentro del panel «Dev» del jardín: estado del teléfono de ella, «Traer a la
+  Ella bot» (solo si ella no está) y «Reiniciar desde el principio» (dos toques; la bot se va). Ya no hay botón
+  «Cerrar». Un mundo nuevo del editor se aplica cuando el jardín queda vacío o al reiniciar. Arriba al medio, la
+  marca «Ella está aquí» / «Ella no está» / «Sin conexión» (sin rojos). Probado en la sala de prueba a 375 px: entra
+  directo, la bot llega y la marca cambia, reiniciar la saca; la marca no toca los botones de arriba. La contraseña y
+  cerrar sesión no cambiaron (cerrar sesión ya no tiene botón; solo pasa si la contraseña cambia).
+
 ## Preguntas abiertas
 
 1. ~~Dirección del servidor~~ Respondida: gratis (SC-8a).

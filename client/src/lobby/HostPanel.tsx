@@ -12,9 +12,8 @@ export function HostPanel({ net }: { net: Connection }) {
     ['conectada', readiness.connected],
     ['descarga', readiness.downloaded],
     ['audio', readiness.audio],
-    ['lista', readiness.ready],
   ];
-  const allReady = checks.every(([, ok]) => ok);
+  const [confirmReset, setConfirmReset] = useState(false);
   const online = net.status === 'online';
   // Con qué red juega la Ella bot (para sentir cómo es jugar con ella desde Cuba). Se recuerda en este navegador.
   const [botNet, setBotNet] = useState<NetPreset>(() => {
@@ -67,8 +66,26 @@ export function HostPanel({ net }: { net: Connection }) {
           </select>
         </label>
       )}
-      <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch', botNet })}>
-        {allReady ? 'Lanzar experiencia' : readiness.connected ? 'Lanzar aunque no esté lista' : 'Lanzar con una Ella bot'}
+      {!readiness.connected && (
+        <button style={{ ...primaryButton(online), width: '100%', marginTop: 8 }} disabled={!online} onClick={() => net.send({ type: 'launch', botNet })}>
+          Traer a la Ella bot
+        </button>
+      )}
+      {/* Dos toques: todo vuelve al principio (con el mundo más reciente) y la bot se va. */}
+      <button
+        style={{ ...linkButton, marginTop: 8, width: '100%' }}
+        disabled={!online}
+        onClick={() => {
+          if (!confirmReset) {
+            setConfirmReset(true);
+            window.setTimeout(() => setConfirmReset(false), 3000);
+            return;
+          }
+          setConfirmReset(false);
+          net.send({ type: 'endExperience' });
+        }}
+      >
+        {confirmReset ? 'Toca otra vez para reiniciar' : 'Reiniciar desde el principio'}
       </button>
     </section>
   );

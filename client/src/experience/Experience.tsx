@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { FABLE, PLACEHOLDER_SONG } from '@shared/dance.ts';
 import { MINIGAMES } from '@shared/minigames/catalog.ts';
@@ -16,9 +16,9 @@ import type { MediaCache, ModelUrls } from '../session/preload';
 import { MinigameHost } from '../minigames/MinigameHost';
 import { useMinigames } from '../minigames/useMinigames';
 import { Curtain } from '../ui/Curtain';
+import { Presence } from '../ui/Presence';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
 import { EmoteButtons, HandButton, Joystick } from '../ui/TouchControls';
-import { COLORS } from '../ui/theme';
 import { Vignette } from '../ui/Vignette';
 import { LiveAtmosphere } from '../world/atmosphere';
 import { gladeLights } from '../world/gladeLights';
@@ -51,12 +51,11 @@ type Props = {
   // Secciones del panel que vienen de afuera: red, estado de ella, volver a la sala de espera.
   devSections?: ReactNode;
   // Solo Él: cierra la experiencia y regresa a los dos a la sala de espera.
-  onClose?: () => void;
   // La escena ya se dibujó con los personajes en su lugar: se puede levantar la cortina.
   onSceneReady?: () => void;
 };
 
-export function Experience({ net, song, models, world, media, stats, devTools, devSections, onClose, onSceneReady }: Props) {
+export function Experience({ net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
   const input = useMemo(() => new InputState(), []);
   const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
@@ -372,7 +371,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
       )}
 
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
-      {onClose && <CloseButton onClose={onClose} />}
+      {net && <Presence net={net} />}
       <Curtain visible={target !== shown || !shownReady} coverKey={target} onCovered={swapView} />
     </>
   );
@@ -431,37 +430,7 @@ function FpsProbe({ stats }: { stats: ExperienceStats }) {
   return null;
 }
 
-const CONFIRM_MS = 3000;
-// Fila de botones de arriba: Dev a la izquierda; chat y Cerrar a la derecha.
+// Fila de botones de arriba: Dev a la izquierda; quién está, al medio; el chat a la derecha.
 const TOP_BAR = 'max(12px, env(safe-area-inset-top))';
 
-// Dos toques para cerrar: un toque accidental no debe sacar a los dos de la experiencia.
-function CloseButton({ onClose }: { onClose: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = window.setTimeout(() => setConfirming(false), CONFIRM_MS);
-    return () => window.clearTimeout(timer);
-  }, [confirming]);
 
-  return (
-    <button style={closeButton(confirming)} onClick={() => (confirming ? onClose() : setConfirming(true))}>
-      {confirming ? 'Toca otra vez para cerrar' : 'Cerrar'}
-    </button>
-  );
-}
-
-const closeButton = (confirming: boolean): CSSProperties => ({
-  position: 'fixed',
-  top: TOP_BAR,
-  // A la izquierda del botón del chat.
-  right: 16 + 38 + 8,
-  zIndex: 3,
-  height: 34,
-  font: '600 13px system-ui, sans-serif',
-  padding: '7px 12px',
-  borderRadius: 8,
-  border: `1px solid ${COLORS.overlayLine}`,
-  background: confirming ? COLORS.candle : COLORS.overlay,
-  color: confirming ? COLORS.onCandle : COLORS.overlayText,
-});

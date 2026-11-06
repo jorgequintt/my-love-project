@@ -4,14 +4,14 @@ import { DEFAULT_BODY_PARAMS, MAIN_ROOM } from '@shared/protocol.ts';
 import { SongPlayer } from './couple/SongPlayer';
 import type { ExperienceStats } from './experience/Experience';
 import { HostExperienceSection } from './lobby/HostExperienceSection';
-import { Lobby } from './lobby/Lobby';
+import { HostPanel } from './lobby/HostPanel';
 import { Connection } from './net/Connection';
 import { useConnection } from './net/useConnection';
 import { loadSession, saveSession, type Session } from './session/auth';
 import { LoginScreen } from './session/LoginScreen';
 import { Preloader } from './session/preload';
 import { useReporter } from './session/useReporter';
-import { DevPanel, NetSection } from './ui/DevPanel';
+import { NetSection } from './ui/DevPanel';
 import { Curtain } from './ui/Curtain';
 import { Screen } from './ui/Screen';
 import { primaryButton } from './ui/theme';
@@ -115,8 +115,8 @@ export function App() {
 
 type SessionProps = { session: Session; preloader: Preloader; song: SongPlayer; onLogout: () => void };
 
-// 'loading': todavía no se sabe qué mostrar (sin bienvenida del servidor, o la experiencia empezó y falta descargar).
-type View = 'loading' | 'lobby' | 'experience';
+// 'loading': falta la bienvenida del servidor o la descarga. Sin sala de espera (SC-3): después, directo al jardín.
+type View = 'loading' | 'experience';
 
 function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const [room, setRoom] = useState(roomFromUrl);
@@ -140,7 +140,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const experienceLoaded = preload.done && preloader.module !== null && preloader.models !== null && preloader.world !== null;
   const [shown, setShown] = useState<View>('loading');
   // Ya dentro de la experiencia, una descarga de fondo (un mundo nuevo guardado en el editor) no la interrumpe.
-  const target: View = !net.welcomed ? 'loading' : net.phase === 'lobby' ? 'lobby' : experienceLoaded || shown === 'experience' ? 'experience' : 'loading';
+  const target: View = !net.welcomed ? 'loading' : experienceLoaded || shown === 'experience' ? 'experience' : 'loading';
   const [sceneReady, setSceneReady] = useState(false);
   const curtainDown = target !== shown || shown === 'loading' || (shown === 'experience' && !sceneReady);
   // El mundo con que se entra queda fijo durante la experiencia, aunque Jorge guarde cambios en el editor.
@@ -161,6 +161,12 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
       }),
     [net, preloader],
   );
+  // Lista en cuanto toca la pantalla (el audio queda desbloqueado con ese toque).
+  useEffect(() => {
+    const touched = () => setReady(true);
+    window.addEventListener('pointerdown', touched, { once: true });
+    return () => window.removeEventListener('pointerdown', touched);
+  }, []);
   useReporter({ net, preloader, song, stats, view: shown === 'experience' ? 'experience' : 'lobby', ready });
 
   let curtainMessage: string | null = null;
@@ -200,33 +206,18 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
         media={preloader.media}
         stats={stats}
         devTools={host}
-        onClose={host ? () => net.send({ type: 'endExperience' }) : undefined}
         onSceneReady={() => setSceneReady(true)}
         devSections={
           <>
+            {/* El panel de anfitrión de Jorge, dentro del jardín (SC-3). */}
+            <HostPanel net={net} />
             {netSection}
             <HostExperienceSection net={net} />
           </>
         }
       />
     );
-  } else if (shown === 'lobby') {
-    content = (
-      <Lobby
-        net={net}
-        role={session.role}
-        preloader={preloader}
-        ready={ready}
-        onReady={() => {
-          song.unlock();
-          setReady(true);
-        }}
-        onLogout={onLogout}
-        devPanel={host ? <DevPanel>{netSection}</DevPanel> : undefined}
-      />
-    );
   }
-
   // La cortina ocupa siempre el mismo lugar del árbol: si se volviera a montar, perdería su fundido.
   return (
     <>

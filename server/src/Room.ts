@@ -124,7 +124,10 @@ export class Room {
   private minigame: MinigameSession | null = null;
   private stats: MinigameStats;
   private state: CoupleState;
-  private phase: RoomPhase = 'lobby';
+  // Sin sala de espera (SC-3): se entra directo al jardín.
+  private phase: RoomPhase = 'experience';
+  // La Ella bot que trajo Jorge, para poder sacarla al reiniciar.
+  private bot: { stop: () => void } | null = null;
   private readonly chat: ChatMessage[];
   private readonly reports: [StoredReport | null, StoredReport | null] = [null, null];
   private dance: DanceSession | null = null;
@@ -194,6 +197,8 @@ export class Room {
     this.seats[client.seat] = null;
     this.inputs[client.seat] = IDLE_INPUT;
     this.broadcastPresence();
+    // Sin nadie en el jardín, el próximo que entre lo encuentra con el mundo más reciente.
+    if (!this.seats[0] && !this.seats[1] && this.pendingWorld) this.restart();
   }
 
   handle(client: Client, message: ClientMessage) {
@@ -291,17 +296,19 @@ export class Room {
     if (client.seat !== 0) return;
     switch (message.type) {
       case 'launch':
-        this.setPhase('experience');
-        // Lanzar sin ella: entra una Ella bot que da la mano, siempre está lista y juega. Si la de verdad
-        // se conecta, ocupa su puesto y el bot se va solo.
+        // Traer una Ella bot (desde el panel de Jorge): da la mano, siempre está lista y juega. Si la de verdad se
+        // conecta, ocupa su puesto y el bot se va solo.
         if (!this.seats[1]) {
           const net = message.botNet && message.botNet in NET_PRESETS ? message.botNet : 'local';
-          startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${PORT}`, leaveOnLobby: true, net });
+          this.bot = startPartnerBot({ role: 'ella', room: this.id, url: `ws://localhost:${PORT}`, net });
           console.log(`[sala ${this.id}] entra una Ella bot (red: ${net})`);
         }
         break;
       case 'endExperience':
-        this.setPhase('lobby');
+        // Reiniciar (panel de Jorge): todo vuelve al principio, con el mundo más reciente, y la bot se va.
+        this.bot?.stop();
+        this.bot = null;
+        this.restart();
         break;
       case 'startDance':
         if (this.phase === 'experience') this.startDance();
@@ -379,7 +386,7 @@ export class Room {
   // para que el mundo no cambie bajo sus pies.
   setWorld(doc: WorldDoc) {
     this.pendingWorld = doc;
-    if (this.phase === 'lobby') this.applyPendingWorld();
+    if (!this.seats[0] && !this.seats[1]) this.restart();
     this.broadcast({ type: 'worldChanged', revision: doc.revision });
   }
 
@@ -399,10 +406,8 @@ export class Room {
     if (this.danceTimer) clearTimeout(this.danceTimer);
   }
 
-  private setPhase(phase: RoomPhase) {
-    if (phase === this.phase) return;
-    this.phase = phase;
-    // Cada lanzamiento empieza desde el principio, con el mundo más reciente.
+  // Todo desde el principio, con el mundo más reciente (antes pasaba al volver de la sala de espera).
+  private restart() {
     this.applyPendingWorld();
     this.zones.reset();
     this.portal = CLOSED_PORTAL;
@@ -412,8 +417,8 @@ export class Room {
     this.night = false;
     this.state = this.spawn();
     this.inputs[0] = this.inputs[1] = IDLE_INPUT;
-    this.broadcast({ type: 'phase', phase });
-    console.log(`[sala ${this.id}] fase: ${phase}`);
+    this.broadcast({ type: 'phase', phase: this.phase });
+    console.log(`[sala ${this.id}] reinicio`);
   }
 
   private reportMessage(seat: Seat): ReportMessage | null {
