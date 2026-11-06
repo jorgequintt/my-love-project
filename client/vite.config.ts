@@ -8,7 +8,8 @@ export default defineConfig({
   // Lógica pura compartida con el servidor: simulación, baile, mapa y protocolo.
   resolve: { alias: { '@shared': new URL('../shared/src', import.meta.url).pathname } },
   server: {
-    port: 5199,
+    // Otra copia del proyecto al lado elige su puerto con VITE_PORT.
+    port: Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.VITE_PORT) || 5199,
     strictPort: true,
     host: true,
     // shared está fuera de la raíz de este proyecto.
