@@ -24,6 +24,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createRandom } from '@shared/random.ts';
 import type { AssetType, Item, WorldDoc } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
+import { emitForest } from '../finds/events';
 import { GARDEN_COLORS } from '../garden/assets';
 import { radialGlow } from '../world/radialGlow';
 import { reactiveLayers, setSway, swayTime, type Reaction } from '../world/reactive';
@@ -41,8 +42,9 @@ const MOVING = 0.25;
 // Qué tan rápido se calma el balanceo (por segundo), y cada cuánto puede volver a soltar algo un mismo árbol (s).
 const CALM_RATE = 1.6;
 const DROP_COOLDOWN = 4;
+const PETAL_TYPES = new Set(['tree-blossom', 'bush-flowering', 'rosebush']);
 
-export function ReactiveForest({ world }: { world: WorldDoc }) {
+export function ReactiveForest({ world, seat = null }: { world: WorldDoc; seat?: 0 | 1 | null }) {
   const petals = useMemo(() => new Petals(), []);
   const sparkles = useMemo(() => new Sparkles(), []);
   const birds = useMemo(() => new Birds(world), [world]);
@@ -85,7 +87,9 @@ export function ReactiveForest({ world }: { world: WorldDoc }) {
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         let e = energy[i];
-        for (const body of bodies) {
+        for (let b = 0; b < bodies.length; b++) {
+          const body = bodies[b];
+          const mine = b === seat;
           if (body.speed < MOVING) continue;
           const reach = reaction.reach + reaction.reachPerSize * item.s;
           const dx = item.x - body.x;
@@ -98,8 +102,18 @@ export function ReactiveForest({ world }: { world: WorldDoc }) {
           if (running && reaction.drops && now - lastDrop[i] > DROP_COOLDOWN) {
             lastDrop[i] = now;
             petals.drop(item, reaction);
+            // Materiales (SC-85): pétalos de los árboles en flor y los rosales.
+            if (mine && PETAL_TYPES.has(layer.type)) emitForest({ kind: 'material', material: 'petalos', amount: 2 });
           }
-          if (reaction.sparkle && e < 0.35) sparkles.burst(item, reaction.sparkle);
+          // Los pinos no sueltan nada que se vea, pero corriendo entre ellos cae alguna piña.
+          if (running && mine && layer.type === 'tree-pine' && now - lastDrop[i] > DROP_COOLDOWN) {
+            lastDrop[i] = now;
+            if (Math.random() < 0.5) emitForest({ kind: 'material', material: 'pinas', amount: 1 });
+          }
+          if (reaction.sparkle && e < 0.35) {
+            sparkles.burst(item, reaction.sparkle);
+            if (mine && Math.random() < 0.3) emitForest({ kind: 'material', material: 'flores', amount: 1 });
+          }
           e = target;
         }
         if (e > 0) {
@@ -116,7 +130,7 @@ export function ReactiveForest({ world }: { world: WorldDoc }) {
     }
     petals.update(dt);
     sparkles.update(dt);
-    birds.update(dt, now, bodies);
+    birds.update(dt, now, bodies, seat);
   });
 
   return <primitive object={root} />;
@@ -368,7 +382,7 @@ class Birds {
     if (this.birds.length === 0) this.group.visible = false;
   }
 
-  update(dt: number, now: number, bodies: { x: number; z: number; speed: number }[]) {
+  update(dt: number, now: number, bodies: { x: number; z: number; speed: number }[], seat: 0 | 1 | null) {
     for (const flock of this.flocks) {
       flock.t += dt;
       const nearest = bodies.reduce(
@@ -382,6 +396,8 @@ class Birds {
         // Salen volando para el lado contrario de quien llega, con un poco de azar.
         flock.mode = 'flying';
         flock.t = 0;
+        // Al volar dejan alguna pluma (SC-85), para quien los asustó.
+        if (seat !== null && nearest.body === bodies[seat]) emitForest({ kind: 'material', material: 'plumas', amount: 1 });
         flock.dir = Math.atan2(flock.x - nearest.body.x, flock.z - nearest.body.z) + (this.random() - 0.5) * 1.2;
       } else if (flock.mode === 'flying' && flock.t > FLIGHT_SECONDS + 0.4) {
         flock.mode = 'away';

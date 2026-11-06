@@ -20,6 +20,10 @@ import { Presence } from '../ui/Presence';
 import { DecorPanel } from '../house/DecorPanel';
 import { HouseDecor } from '../house/HouseDecor';
 import { Notes3D } from '../notes/Notes3D';
+import { Finds3D } from '../finds/Finds3D';
+import { FindsUI } from '../finds/FindsUI';
+import { findSpots } from '../finds/finds';
+import { worldCollision } from '@shared/world/world.ts';
 import { NotesUI } from '../notes/NotesUI';
 import type { KeepStore } from '../keep/store';
 import { DevPanel, Section, Toggle, Row, Segmented, actionButton, note } from '../ui/DevPanel';
@@ -92,6 +96,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   const sceneWorld = useMemo(() => (STRESS ? stressWorld(world) : world), [world]);
   // La casita (SC-29): la primera del mundo.
   const house = world.objects.cottage?.[0] ?? null;
+  // Los rincones donde el bosque esconde regalitos (SC-65).
+  const spots = useMemo(() => findSpots(worldCollision(world)), [world]);
   if (import.meta.env.DEV) (window as unknown as { __atmosphere: LiveAtmosphere }).__atmosphere = atmosphere;
   const director = useMemo(() => new EventDirector(atmosphere, media, () => song.audioContext), [atmosphere, media, song]);
   const zones = useMemo(() => new ZoneTracker(), [world]);
@@ -305,8 +311,9 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
             {net && <Critters net={net} input={input} couple={coupleState} world={world} />}
-            <ReactiveForest world={world} />
+            <ReactiveForest world={world} seat={net?.seat ?? null} />
             {keep && house && <HouseDecor house={house} keep={keep} />}
+            {keep && <Finds3D keep={keep} spots={spots} />}
             {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
@@ -390,6 +397,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {net && <Presence net={net} />}
       {keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
+      {keep && net && net.seat !== null && !danceActive && <FindsUI keep={keep} seat={net.seat} spots={spots} world={world} />}
       {keep && net && net.seat !== null && !danceActive && !seated && (
         <NotesUI keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} chest={world.objects.chest?.[0] ?? null} />
       )}

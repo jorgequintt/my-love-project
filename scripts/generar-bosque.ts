@@ -6,6 +6,7 @@ import { createRandom } from '../shared/src/random.ts';
 import { CATALOG } from '../shared/src/world/catalog.ts';
 import type { AssetType, Item, Path, Pond, WorldDoc } from '../shared/src/world/types.ts';
 import { COTTAGE, toWorld } from '../shared/src/world/cottage.ts';
+import { PLACES } from '../shared/src/world/places.ts';
 
 const [, , basePath, outPath] = process.argv;
 if (!basePath || !outPath) throw new Error('Uso: node scripts/generar-bosque.ts <mundo de base> <salida>');
@@ -22,20 +23,7 @@ const FOG = { near: 14, far: 80 };
 type Vec = { x: number; z: number };
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 
-// Los lugares (BQ-20 a BQ-30): centro y radio del claro (sin árboles adentro).
-const PLACES = {
-  casita: { x: -45, z: 0, r: 14 },
-  prado: { x: -35, z: 70, r: 17 },
-  islita: { x: -72, z: 15, r: 3 },
-  hongos: { x: -55, z: -60, r: 12 },
-  jardin: { x: 50, z: 55, r: 15 },
-  laguito: { x: 55, z: -20, r: 11 },
-  arbol: { x: 75, z: 15, r: 7 },
-  pinar: { x: 50, z: -70, r: 4 },
-  tronco: { x: -15, z: -70, r: 5 },
-  mirador: { x: 0, z: -100, r: 7 },
-  luciernagas: { x: -5, z: 95, r: 10 },
-};
+// Los lugares (BQ-20 a BQ-30): centro y radio del claro (sin árboles adentro). Compartidos con el juego.
 
 const objects: Record<string, Item[]> = structuredClone(base.objects) as Record<string, Item[]>;
 // Lo natural del jardín de hoy (árboles, arbustos, rocas, pasto y flores) se puede despejar para el claro de la casita

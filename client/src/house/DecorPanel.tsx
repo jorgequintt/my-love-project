@@ -6,13 +6,22 @@ import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 import { FURNITURE, furnitureEntry } from './furniture';
 import { decorLayout } from './layout';
+import { FIND_HOME, PLACES, type PlaceId } from '@shared/world/places.ts';
+import { MATERIALS, RECIPES, materialCount, materialLabel, ownedCounts, placedCounts, type MaterialId } from '../finds/finds';
 import { DEFAULT_PAINT, FLOORS, PAINT_COLORS, PAINT_TARGETS, WALL_PATTERNS, type PaintTarget } from './paint';
 
 /**
  * Decorar la casita desde adentro (SC-21, SC-22, SC-29a): un botón «Decorar» que solo aparece adentro, y una hoja abajo
  * con «Pintar», «Muebles» y «Mover». Todo se guarda en lo que queda (sin conexión también) y lo ve el otro.
  */
-type Tab = 'pintar' | 'muebles' | 'mover';
+type Tab = 'pintar' | 'muebles' | 'mover' | 'libreta' | 'manualidades';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'pintar', label: 'Pintar' },
+  { id: 'muebles', label: 'Muebles' },
+  { id: 'mover', label: 'Mover' },
+  { id: 'libreta', label: 'Libreta' },
+  { id: 'manualidades', label: 'Manualidades' },
+];
 
 // Dónde queda quien maneja este teléfono, en el espacio de la casa (la puerta hacia +z).
 function ownLocal(house: Item, seat: 0 | 1) {
@@ -60,6 +69,17 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
   }, [inside]);
 
   const paint = keep.get('pintura', target)?.fields ?? DEFAULT_PAINT[target];
+  const owned = ownedCounts(keep);
+  const placed = placedCounts(keep);
+  const libreta = (Object.entries(PLACES) as [PlaceId, (typeof PLACES)[PlaceId]][])
+    .filter(([id]) => id !== 'casita')
+    .map(([id, place]) => {
+      const items = Object.entries(FIND_HOME)
+        .filter(([, home]) => home === id)
+        .map(([item]) => ({ id: item, label: furnitureEntry(item)?.label ?? item, have: (owned[item] ?? 0) > 0 }));
+      return { name: place.name, items, found: items.filter((i) => i.have).length };
+    })
+    .filter((place) => place.items.length > 0);
   const kind = PAINT_TARGETS.find((t) => t.id === target)?.kind ?? 'wall';
   const nearThing = near ? keep.get('mueble', near) : null;
   const nearLabel = nearThing ? (furnitureEntry(String(nearThing.fields.item))?.label ?? 'Mueble') : null;
@@ -89,11 +109,13 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
   return (
     <div style={sheet} onPointerDown={(e) => e.stopPropagation()}>
       <div style={header}>
-        {(['pintar', 'muebles', 'mover'] as const).map((t) => (
-          <button key={t} style={tabButton(tab === t)} onClick={() => setTab(t)}>
-            {t === 'pintar' ? 'Pintar' : t === 'muebles' ? 'Muebles' : 'Mover'}
-          </button>
-        ))}
+        <div style={tabRow}>
+          {TABS.map((t) => (
+            <button key={t.id} style={tabButton(tab === t.id)} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
         <button style={closeButton} aria-label="Cerrar" onClick={() => setOpen(false)}>
           ✕
         </button>
@@ -127,18 +149,81 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
 
       {tab === 'muebles' && (
         <div style={{ ...body, ...grid }}>
-          {FURNITURE.map((f) => (
-            <button
-              key={f.id}
-              style={tile}
-              onClick={() => {
-                const at = inFront();
-                keep.set('mueble', keep.newKey('m'), { item: f.id, x: round(at.x), z: round(at.z), r: round(at.r) });
-              }}
-            >
-              {f.label}
-            </button>
+          {/* Lo que se tiene (SC-21): lo del principio, lo encontrado en el bosque y lo armado; cada uno se pone tantas
+              veces como se tenga. */}
+          {FURNITURE.filter((f) => (owned[f.id] ?? 0) > 0).map((f) => {
+            const left = (owned[f.id] ?? 0) - (placed[f.id] ?? 0);
+            return (
+              <button
+                key={f.id}
+                style={{ ...tile, opacity: left > 0 ? 1 : 0.45 }}
+                disabled={left <= 0}
+                onClick={() => {
+                  const at = inFront();
+                  keep.set('mueble', keep.newKey('m'), { item: f.id, x: round(at.x), z: round(at.z), r: round(at.r) });
+                }}
+              >
+                {f.label}
+                {left > 1 ? ` (${left})` : ''}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'libreta' && (
+        <div style={body}>
+          {/* La libretita (SC-80): lo que falta, por lugar, para saber dónde buscar. */}
+          {libreta.map((place) => (
+            <div key={place.name}>
+              <p style={{ ...note, color: COLORS.text, fontWeight: 600 }}>
+                {place.name}: {place.found} de {place.items.length}
+              </p>
+              <div style={chips}>
+                {place.items.map((it) => (
+                  <span key={it.id} style={chip(it.have)}>
+                    {it.have ? it.label : '? ? ?'}
+                  </span>
+                ))}
+              </div>
+            </div>
           ))}
+          <p style={note}>Cada día el bosque esconde regalitos nuevos.</p>
+        </div>
+      )}
+
+      {tab === 'manualidades' && (
+        <div style={body}>
+          {/* La mesita de manualidades (SC-85): los materiales que se juntan en el bosque se vuelven adornos. */}
+          <div style={chips}>
+            {MATERIALS.map((m) => (
+              <span key={m.id} style={chip(false)}>
+                {materialCount(keep, m.id)} {m.label}
+              </span>
+            ))}
+          </div>
+          {RECIPES.map((recipe) => {
+            const can = Object.entries(recipe.needs).every(([m, n]) => materialCount(keep, m as MaterialId) >= (n ?? 0));
+            return (
+              <div key={recipe.item} style={recipeRow}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600 }}>{recipe.label}</div>
+                  <div style={{ ...note, fontSize: 12 }}>{Object.entries(recipe.needs).map(([m, n]) => `${n} ${materialLabel(m)}`).join(' · ')}</div>
+                </div>
+                <button
+                  style={{ ...action, opacity: can ? 1 : 0.45 }}
+                  disabled={!can}
+                  onClick={() => {
+                    for (const [m, n] of Object.entries(recipe.needs)) keep.add(m, -(n ?? 0));
+                    keep.set('hecho', keep.newKey('h'), { item: recipe.item });
+                    setTab('muebles');
+                  }}
+                >
+                  Hacer
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -209,8 +294,12 @@ const sheet: CSSProperties = {
   font: `14px ${SANS}`,
 };
 const header: CSSProperties = { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 10 };
+// Las pestañas se deslizan de lado si no entran (en el iPhone son cinco).
+const tabRow: CSSProperties = { display: 'flex', gap: 6, flex: 1, overflowX: 'auto', scrollbarWidth: 'none' };
+const recipeRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: `1px solid ${COLORS.line}` };
 const tabButton = (active: boolean): CSSProperties => ({
-  flex: 1,
+  flex: '0 0 auto',
+  padding: '0 14px',
   minHeight: 44,
   borderRadius: 12,
   border: `1px solid ${active ? PALETTE.candle : COLORS.line}`,

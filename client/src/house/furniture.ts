@@ -224,7 +224,88 @@ export const FURNITURE: Furniture[] = [
       return bake(p);
     },
   },
+  // Lo que se arma en la mesita de manualidades (SC-85).
+  {
+    id: 'cuadro-petalos',
+    label: 'Cuadrito de pétalos',
+    footprint: 0.3,
+    build: (r) => {
+      const p = [post(0.02, 1.2, WOOD, r, -0.2, 0, 0.1), post(0.02, 1.2, WOOD, r, 0.2, 0, 0.1), post(0.02, 1.2, WOOD, r, 0, 0, -0.25)];
+      p.push(box(0.56, 0.5, 0.04, GOLD, r, 0, 1.05, 0.08), box(0.48, 0.42, 0.045, CREAM, r, 0, 1.05, 0.09));
+      for (let i = 0; i < 9; i++) p.push(ball(0.04, i % 2 ? ROSE : PINK, r, -0.15 + (i % 3) * 0.15, 0.92 + Math.floor(i / 3) * 0.13, 0.12, new Vector3(1, 1, 0.3)));
+      return bake(p);
+    },
+  },
+  {
+    id: 'corona-flores',
+    label: 'Corona de flores',
+    footprint: 0.3,
+    build: (r) => {
+      const p = [post(0.025, 1.1, WOOD, r, 0, 0, 0), place(piece(new TorusGeometry(0.28, 0.06, 6, 16), LEAF, r), 0, 1.25, 0.03)];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        p.push(ball(0.06, i % 3 === 0 ? '#f6d36b' : i % 2 ? ROSE : PINK, r, Math.cos(a) * 0.28, 1.25 + Math.sin(a) * 0.28, 0.08));
+      }
+      p.push(ball(0.06, ROSE, r, -0.06, 0.95, 0.08, new Vector3(1.3, 0.8, 0.5)), ball(0.06, ROSE, r, 0.06, 0.95, 0.08, new Vector3(1.3, 0.8, 0.5)));
+      return bake(p);
+    },
+  },
+  {
+    id: 'movil-plumas',
+    label: 'Móvil de plumas',
+    footprint: 0.3,
+    build: (r) => {
+      const p = [post(0.025, 1.7, WOOD, r, 0, 0, 0), box(0.6, 0.03, 0.03, WOOD, r, 0.25, 1.68, 0)];
+      for (let i = 0; i < 5; i++) {
+        const x = 0.05 + i * 0.11;
+        const y = 1.35 - (i % 2) * 0.15;
+        p.push(post(0.004, 1.68 - y, WHITE, r, x, y, 0));
+        p.push(place(piece(new ConeGeometry(0.04, 0.22, 4), i % 2 ? '#bcd8ef' : WHITE, r), x, y - 0.1, 0, tilt(new Vector3(0, 0, 1), Math.PI)));
+      }
+      return bake(p);
+    },
+  },
+  {
+    id: 'frasco-piedritas',
+    label: 'Frasco de piedritas',
+    footprint: 0.2,
+    build: (r) => {
+      const p = [place(piece(new CylinderGeometry(0.16, 0.16, 0.36, 12, 1, true), '#dfe8f2', r), 0, 0.2, 0), place(piece(new CylinderGeometry(0.13, 0.13, 0.05, 12), WOOD, r), 0, 0.4, 0)];
+      const stones = ['#bfe3d0', '#e8b7c3', '#d3b8e0', '#bcd8ef', '#f6c3a4'];
+      for (let i = 0; i < 14; i++) p.push(ball(0.045, stones[i % stones.length], r, Math.cos(i * 2.4) * 0.09, 0.05 + (i % 5) * 0.05, Math.sin(i * 2.4) * 0.09, new Vector3(1, 0.7, 1)));
+      return bake(p);
+    },
+  },
+  {
+    id: 'guirnalda-flores',
+    label: 'Guirnalda de flores',
+    footprint: 0.5,
+    build: (r) => {
+      const p = [post(0.03, 1.6, WOOD, r, -0.7, 0, 0), post(0.03, 1.6, WOOD, r, 0.7, 0, 0)];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        const x = -0.7 + t * 1.4;
+        const y = 1.55 - Math.sin(Math.PI * t) * 0.3;
+        p.push(ball(0.06, i % 3 === 0 ? '#f6d36b' : i % 2 ? ROSE : LILAC, r, x, y, 0));
+        if (i % 2 === 0) p.push(ball(0.045, LEAF, r, x + 0.05, y - 0.04, 0.02, new Vector3(1, 0.6, 1)));
+      }
+      return bake(p);
+    },
+  },
 ];
+
+/** El regalito del bosque (SC-65): una cajita rosa con cinta y moño. */
+export function giftGeometry() {
+  const r = createRandom('regalito');
+  return bake([
+    box(0.32, 0.26, 0.32, ROSE, r, 0, 0.13, 0),
+    box(0.35, 0.06, 0.35, PINK, r, 0, 0.27, 0),
+    box(0.06, 0.3, 0.34, CREAM, r, 0, 0.15, 0),
+    box(0.34, 0.3, 0.06, CREAM, r, 0, 0.15, 0),
+    ball(0.07, CREAM, r, -0.06, 0.33, 0, new Vector3(1.4, 0.8, 0.6)),
+    ball(0.07, CREAM, r, 0.06, 0.33, 0, new Vector3(1.4, 0.8, 0.6)),
+  ]);
+}
 
 const geometries = new Map<string, BufferGeometry>();
 export function furnitureGeometry(id: string) {

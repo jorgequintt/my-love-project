@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { BED, clampToRoom, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { emitCall } from '../experience/calls';
+import { emitForest } from '../finds/events';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import { PointLight, Vector3 } from 'three';
@@ -498,6 +499,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
           const kind = count % 2 === 0 ? 'jump' : 'call';
           emoteAt.current[i] = { kind, at: now };
           if (kind === 'call') emitCall(i as 0 | 1);
+          else emitForest({ kind: 'jump', seat: i as 0 | 1 });
         }
         if (count > 0 || seen === null) emoteSeen.current[i] = count;
         const emote = emoteAt.current[i];

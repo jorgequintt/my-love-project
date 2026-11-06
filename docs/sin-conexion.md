@@ -476,6 +476,25 @@ bonito y divertido para ambos»; Claude lo diseña y construye sin esperar, y Jo
   dejar una notita, leer una de «ella» (se recoge y va al cofre), el buzón con su carta, el cofre; y la voz subida y
   bajada con un audio de prueba. Falta: grabar de verdad en su iPhone (el panel no tiene micrófono). *borrador*: Jorge
   y ella escriben las cartas desde el buzón (no hace falta el panel de Jorge).
+- **Fase 12 (hecha, 6 nov).** El juego de explorar. Cada día (cambia a medianoche de Cuba) el bosque esconde 4
+  regalitos (cajitas rosas con moño que flotan) en rincones de los lugares (5 por lugar); se juntan los de los días
+  que nadie entró, hasta 7, contando desde el primer día que se jugó. Es lo mismo en los dos teléfonos (sale de la
+  fecha y de lo que queda) y lo que recoge uno desaparece para el otro (SC-79a). «Abrir el regalito» da un mueble de
+  ese lugar que todavía no se tiene (cada mueble tiene su lugar: `shared/src/world/places.ts`) o, si ya están todos,
+  un puñado de materiales. Se empieza con 3 muebles (sillón, alfombra de flores, florero); «Muebles» muestra solo lo
+  que se tiene, y cada uno se pone tantas veces como se tenga. Materiales (SC-85): pétalos (corriendo junto a árboles
+  en flor y rosales), piñas (corriendo entre pinos), plumas (cuando salen volando los pajaritos), piedritas (cruzando
+  el arroyo) y flores (atravesando flores); cada teléfono suma solo lo de su personaje, y se suman de a poco con un
+  aviso («+3 pétalos»). Secretos (SC-81), una vez por día cada uno: llamar junto al árbol viejo (una ardilla trae
+  piñas), saltar en el círculo de hongos del prado (brotan flores), llamar frente a la entrada del jardín secreto
+  (pétalos de rosa), llamar de noche bajo el pinar (un búho deja plumas), saltar junto al tronco caído (piñas
+  escondidas) y llegar a la islita del sauce (piedritas de colores). En la casita, «Decorar» tiene ahora «Libreta»
+  (cada lugar con lo encontrado y lo que falta como «? ? ?») y «Manualidades» (los materiales y 5 recetas: cuadrito
+  de pétalos, corona de flores, móvil de plumas, frasco de piedritas, guirnalda de flores). Probado en la página
+  (el panel del navegador estaba oculto, así que poniendo al personaje a mano): 50 rincones, 4 regalitos hoy, abrir
+  uno, dos secretos (y que no se repiten el mismo día), materiales que se suman y armar una guirnalda que aparece en
+  «Muebles». Falta verlo en pantalla (los regalitos en el bosque) y medir cuánto se tarda en encontrar todo.
+  *borrador*: cantidades, recetas, qué da cada secreto y dónde aparece cada mueble.
 
 ## Preguntas abiertas
 
