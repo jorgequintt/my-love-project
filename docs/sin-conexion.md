@@ -263,6 +263,111 @@ reacciona) y en el rediseño del bosque.
 - **SC-102** *borrador* — El bosque nuevo va en su propio spec (`docs/bosque.md`): zonas, caminos, paisajes, dónde va
   cada secreto (SC-80 a SC-90) y cómo crece desde la casita.
 
+## Plan por fases
+
+*borrador* de Claude (6 nov). Todo se hace en la rama `casita` (carpeta `my-love-project-casita`, servidor en el 8797,
+juego en `http://localhost:5209/?room=prueba-claude`). `master` y producción no se tocan hasta la fase 13.
+
+**Cómo se trabaja cada fase**
+- Se construye, se prueba en la sala de prueba (a tamaño iPhone, 375×667) y se hace un commit con lo que quedó.
+- Al terminar, una nota corta en «Cómo va» (abajo): qué se hizo, qué se probó y qué falta ver.
+- Las dudas chicas no frenan: se resuelven con un *borrador* y se anotan como pregunta para Jorge.
+- Las fases marcadas **⏸ Jorge** necesitan algo de él (una decisión o su cuenta). Ahí se para y se le avisa; mientras
+  tanto se adelanta la siguiente fase que no dependa de eso.
+
+### Base: entrar sola y sin conexión
+
+**Fase 1. Entrar sin sala de espera** (SC-1 a SC-5)
+- La app entra directo al jardín. El panel de anfitrión de Jorge (lanzar el baile, la bot, el audio) pasa a un botón
+  suyo dentro del jardín. Juntos o sola, sin esperar a nadie. La marca discreta de conexión y «Jorge está aquí».
+- Prueba: entrar como ella sin Jorge; entrar los dos; que Jorge lance el baile desde su panel.
+
+**Fase 2. Jugar sin servidor** (SC-10 a SC-13)
+- Sin servidor, el teléfono hace de sala: mueve los animalitos con las mismas reglas (el código ya es compartido),
+  caminar, saltar, llamar, el bosque. El baile y los minijuegos de a dos no empiezan (SC-12). El chat escrito sin
+  conexión se guarda y se manda al volver, con su hora.
+- Prueba: apagar el servidor de la rama y jugar; volver a prenderlo y ver que el chat llega y que se reconecta sola.
+
+**Fase 3. La app instalable y descargada** (SC-2, SC-6, SC-7)
+- Se instala en la pantalla de inicio (nombre, ícono, abre sin barra). Guarda el juego, los personajes, la canción,
+  las fotos, los sonidos y el mundo. Con conexión baja lo nuevo en silencio y lo usa la próxima vez. La contraseña se
+  pide en la app instalada, una sola vez.
+- Prueba: el navegador del panel en modo «sin conexión» debe abrir y jugar. En el iPhone de verdad lo prueba Jorge
+  (el panel no puede imitar «Agregar a inicio» de iOS).
+
+**Fase 4. Dirección fija, gratis** (SC-8, SC-8a, SC-9) **⏸ Jorge**
+- La app lee `servidor.json` para encontrar al servidor. Un comando de Jorge abre el túnel y actualiza ese archivo. La
+  página de referencia para instalar.
+- Necesita de Jorge: crear el proyecto de Cloudflare Pages en su cuenta e iniciar sesión una vez en la computadora
+  (`wrangler login`). Lo demás queda listo antes.
+
+**Fase 5. Lo que queda: guardar y juntar** (SC-40 a SC-43)
+- La lista de cambios: se guarda en el teléfono, se manda y se recibe al conectarse, el servidor guarda la lista
+  completa, y las reglas para juntar (sumar, el más reciente gana, correr lo que quedó encima). Tiene que entenderse
+  entre versiones del juego.
+- Prueba: pruebas automáticas con dos teléfonos simulados que cambian cosas sin conexión al mismo tiempo y se juntan;
+  y en la sala, dos pestañas (él y ella), una sin conexión.
+- Esta fase va antes de la casita porque todo lo que sigue (pintar, muebles, notitas, flores, lo encontrado) se guarda
+  con ella.
+
+### El lugar
+
+**Fase 6. Culling** (SC-101)
+- Dibujar por parcelas, árboles lejanos simples, niebla como borde, y animales y reacciones solo cerca. Se mide con un
+  mapa de prueba cuatro veces más grande que el de hoy, con la meta de 30 cuadros por segundo en el iPhone 7.
+- Prueba: el contador de cuadros y cuántas cosas se dibujan, antes y después. Lo fino lo mide Jorge en su iPhone
+  (o en uno parecido).
+
+**Fase 7. El bosque nuevo: propuesta** (SC-100, SC-102) **⏸ Jorge**
+- Un spec aparte, `docs/bosque.md`: el mapa más grande, sus zonas y paisajes, los caminos desde la casita, las zonas
+  de siempre, y dónde va cada secreto. Con un dibujo del mapa para que Jorge lo mire y lo cambie.
+- Necesita de Jorge: decidir sobre la propuesta. Mientras tanto, la casita se construye en un claro provisional.
+
+**Fase 8. El bosque nuevo: construirlo**
+- Armar el mundo según lo que Jorge decidió en `docs/bosque.md`, como un mundo del editor (para que él lo pueda
+  retocar). Las zonas de siempre se conservan.
+
+### La casita
+
+**Fase 9. La casita por fuera y por dentro** (SC-29, SC-29a, SC-25)
+- La casita de cuento con su jardín y el buzón. El juego empieza ahí. Se entra por la puerta y se recorre: adentro
+  la cámara se acerca, lo que tapa se desvanece y la cámara no atraviesa las paredes. La cama de los dos.
+- Prueba: entrar y salir los dos juntos y de la mano, sin trabarse, a tamaño iPhone.
+
+**Fase 10. Pintar y decorar** (SC-21, SC-21b, SC-22)
+- Pintar paredes, piso, puerta, ventanas y techo con colores y patrones. Poner, mover, girar y quitar muebles. Primera
+  tanda de unos 15 muebles y adornos de la lista; el resto en tandas.
+- Prueba: decorar en una pestaña sin conexión y verlo aparecer en la otra al volver.
+
+**Fase 11. Notitas, buzón y voz** (SC-24, SC-26 a SC-28, SC-27a, SC-27b, SC-60, SC-61)
+- Dejar notitas por el mundo y en la casita; recogerlas y releerlas en el archivo; borrar las propias. El buzón con
+  las cartas «para cuando…» que Jorge escribe. Grabar y escuchar notas de voz (se guardan en el teléfono para oírlas
+  sin conexión).
+- Prueba: dejar, recoger, borrar, y una nota de voz grabada en una pestaña que se oye en la otra.
+
+### El juego de explorar
+
+**Fase 12. Encontrar, juntar, armar** (SC-65, SC-79, SC-79a, SC-80, SC-81, SC-85)
+- Lo que el juego reparte cada día, la libretita, los materiales (pétalos, piñas, plumas…), la mesita de manualidades
+  y los secretos de saltar y llamar. Depende del bosque nuevo (fase 8).
+- Prueba: un día simulado completo (repartir, buscar, recoger, armar un adorno y ponerlo en la casita).
+
+**Fase 12b. El jardín y el resumen** (SC-23, SC-70)
+- Plantar flores en el jardín de la casita y el resumen de «mientras no estabas» al entrar.
+
+### Publicar
+
+**Fase 13. Publicar** **⏸ Jorge**
+- Juntar la rama con `master`, subir el juego a Pages, pasar los datos de producción y abrir el túnel con el comando
+  nuevo. Jorge instala la app en el teléfono de ella.
+- Necesita de Jorge: el permiso para publicar, y elegir el momento (no mientras estén jugando).
+- Se puede publicar antes por partes (por ejemplo, después de la fase 5, para que ella ya pueda jugar sin conexión)
+  si Jorge quiere.
+
+### Cómo va
+
+(Se va llenando al terminar cada fase.)
+
 ## Preguntas abiertas
 
 1. ~~Dirección del servidor~~ Respondida: gratis (SC-8a).
@@ -279,3 +384,5 @@ reacciona) y en el rediseño del bosque.
 10. **Repartir (SC-79a):** ¿cuántas cosas nuevas por día, y se acumulan las de los días que nadie entró? *borrador*:
     unas 3 a 5 por día; se acumulan hasta una semana.
 11. **Encontrar juntos:** si están los dos y uno recoge algo, ¿es de los dos? *borrador*: sí; hay una sola casita.
+12. **Plan por fases:** ¿te parece bien el orden? ¿Quieres que ella pueda jugar sin conexión cuanto antes (publicar
+    después de la fase 5, antes de la casita), o publicamos todo junto al final?
