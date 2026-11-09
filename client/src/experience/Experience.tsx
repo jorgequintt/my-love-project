@@ -30,7 +30,6 @@ import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
 import { QuickChat } from '../ui/QuickChat';
 import { GladeAnimals } from './GladeAnimals';
-import { FountainAnimals } from './FountainAnimals';
 import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
 import { GladeControls } from '../ui/GladeControls';
@@ -154,8 +153,6 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   };
   // Cuánto anocheció por el baile (no por acercarse a la fuente): la cámara de la caminata se va hacia el cielo.
   const afterDance = () => nightRamp.current?.value ?? 0;
-  // Un reloj común a los dos teléfonos, en segundos.
-  const sharedClock = useMemo(() => () => (net ? net.serverNow() : performance.now()) / 1000, [net]);
 
   const audioContext = useMemo(() => () => song.audioContext, [song]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
@@ -288,7 +285,6 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
               />
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
-            <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
             {net && <Critters net={net} sounds={director.sounds} />}
             <ReactiveForest world={world} />
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />

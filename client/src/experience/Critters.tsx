@@ -142,12 +142,16 @@ function setShadow(rig: AnimalRig, visible: boolean) {
 
 // El conejito dorado: dorado con brillo propio, y una nubecita de chispitas que lo rodea.
 const GOLD = new Color('#ffdc6e');
+const hsl = { h: 0, s: 0, l: 0 };
 function makeGolden(rig: AnimalRig) {
   rig.group.traverse((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
     const material = mesh.material as MeshLambertMaterial;
     if (material.name === 'shadow' || material.transparent) return;
+    // Los ojos (oscuros) quedan de su color: todo dorado se veía raro.
+    material.color.getHSL(hsl);
+    if (hsl.l < 0.18) return;
     material.color.lerp(GOLD, 0.92);
     material.emissive = new Color('#8a6618');
   });
