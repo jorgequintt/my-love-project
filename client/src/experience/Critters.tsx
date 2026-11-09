@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, type Material, type Mesh } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, MeshLambertMaterial, Points, PointsMaterial, type Material, type Mesh } from 'three';
+import type { SoundBank } from '../events/director';
+import { radialGlow } from '../world/radialGlow';
+import { emitGoldenCaught } from './golden';
 import { CRITTER_MODES, GRAB_RADIUS, type CritterKind } from '@shared/critters.ts';
 import type { Connection } from '../net/Connection';
 import { animate, makeAnimal, type AnimalRig } from '../minigames/count/animals';
@@ -21,7 +24,11 @@ const FOLLOW_RATE = 10;
 // Encima de las palmas (el grosor de la mano).
 const ON_PALMS = 0.03;
 
-export function Critters({ net }: { net: Connection }) {
+export function Critters({ net, sounds }: { net: Connection; sounds?: SoundBank }) {
+  // El conejito dorado: quién lo tenía en la foto anterior (para celebrar cuando alguien lo atrapa).
+  const goldenHeld = useMemo(() => ({ by: -1 }), []);
+  const burst = useMemo(() => new GoldenBurst(), []);
+  useEffect(() => () => burst.dispose(), [burst]);
   const group = useMemo(() => new Group(), []);
   const shown = useMemo(() => new Map<number, Shown>(), []);
 
@@ -38,12 +45,23 @@ export function Critters({ net }: { net: Connection }) {
     const list = net.snapshot?.critters;
     if (!list) return;
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt);
-    for (const [id, kindIndex, size, x, z, yaw, modeIndex, heldBy] of list) {
+    burst.update(dt);
+    for (const [id, kindIndex, size, x, z, yaw, modeIndex, heldBy, golden] of list) {
+      if (golden === 1) {
+        // Alguien lo atrapó: campanitas, chispitas y el cartel, para los dos.
+        if (heldBy !== goldenHeld.by && (heldBy === 0 || heldBy === 1)) {
+          sounds?.chime();
+          burst.fire(group, coupleView.hands[heldBy]);
+          emitGoldenCaught(heldBy);
+        }
+        goldenHeld.by = heldBy;
+      }
       let critter = shown.get(id);
       if (!critter) {
         const kind: CritterKind = kindIndex === 0 ? 'conejo' : 'zorro';
         const rig = makeAnimal(kind);
         fadable(rig, SHADE);
+        if (golden === 1) makeGolden(rig);
         rig.group.scale.setScalar(SCALE * size);
         group.add(rig.group);
         critter = { rig, x, z, yaw, walked: 0, seed: id * 1.7, size, held: false };
@@ -120,4 +138,97 @@ function setShadow(rig: AnimalRig, visible: boolean) {
   rig.group.traverse((object) => {
     if ((object as Mesh).isMesh && ((object as Mesh).material as Material).name === 'shadow') object.visible = visible;
   });
+}
+
+// El conejito dorado: dorado con brillo propio, y una nubecita de chispitas que lo rodea.
+const GOLD = new Color('#ffdc6e');
+function makeGolden(rig: AnimalRig) {
+  rig.group.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as MeshLambertMaterial;
+    if (material.name === 'shadow' || material.transparent) return;
+    material.color.lerp(GOLD, 0.92);
+    material.emissive = new Color('#8a6618');
+  });
+  const count = 14;
+  const positions = new Float32Array(count * 3);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  const sparkles = new Points(geometry, sparkleMaterial());
+  sparkles.frustumCulled = false;
+  sparkles.onBeforeRender = () => {
+    const t = performance.now() / 1000;
+    for (let i = 0; i < count; i++) {
+      const a = t * (0.8 + (i % 3) * 0.3) + i * 2.1;
+      const r = 0.25 + (i % 4) * 0.06;
+      positions.set([Math.cos(a) * r, 0.25 + ((i * 0.37 + t * 0.4) % 0.6), Math.sin(a) * r], i * 3);
+    }
+    geometry.attributes.position.needsUpdate = true;
+  };
+  rig.group.add(sparkles);
+}
+
+let sparkleShared: PointsMaterial | null = null;
+const sparkleMaterial = () =>
+  (sparkleShared ??= new PointsMaterial({
+    color: '#ffe08a',
+    size: 0.07,
+    map: radialGlow(32, [
+      [0, 1],
+      [0.3, 0.6],
+      [1, 0],
+    ]),
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  }));
+
+// La lluvia de chispitas al atraparlo: salen de las manos hacia arriba y caen, en un segundo y medio.
+class GoldenBurst {
+  private points: Points | null = null;
+  private velocity: Float32Array | null = null;
+  private age = 0;
+  fire(parent: Group, at: { x: number; y: number; z: number }) {
+    this.dispose();
+    const count = 60;
+    const positions = new Float32Array(count * 3);
+    this.velocity = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions.set([at.x, at.y + 0.2, at.z], i * 3);
+      const a = Math.random() * Math.PI * 2;
+      const up = 1.5 + Math.random() * 2;
+      const out = 0.6 + Math.random() * 1.2;
+      this.velocity.set([Math.cos(a) * out, up, Math.sin(a) * out], i * 3);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    const material = sparkleMaterial().clone();
+    material.size = 0.11;
+    this.points = new Points(geometry, material);
+    this.points.frustumCulled = false;
+    parent.add(this.points);
+    this.age = 0;
+  }
+  update(dt: number) {
+    if (!this.points || !this.velocity) return;
+    this.age += dt;
+    const positions = this.points.geometry.attributes.position.array as Float32Array;
+    for (let i = 0; i < positions.length; i += 3) {
+      this.velocity[i + 1] -= 4 * dt;
+      positions[i] += this.velocity[i] * dt;
+      positions[i + 1] += this.velocity[i + 1] * dt;
+      positions[i + 2] += this.velocity[i + 2] * dt;
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+    (this.points.material as PointsMaterial).opacity = Math.max(0, 1 - this.age / 1.6);
+    if (this.age > 1.6) this.dispose();
+  }
+  dispose() {
+    if (!this.points) return;
+    this.points.parent?.remove(this.points);
+    this.points.geometry.dispose();
+    (this.points.material as PointsMaterial).dispose();
+    this.points = null;
+  }
 }

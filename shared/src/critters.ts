@@ -33,10 +33,13 @@ export type Critter = {
   calledUntil: number;
   // Los del paseo hacia la glorieta viven ahí: al pasear no se alejan de su lugar.
   home?: { x: number; z: number };
+  // El conejito dorado: uno solo, muy tímido (ver GOLDEN).
+  golden?: boolean;
 };
 
 // Lo que viaja en cada foto de la sala: [id, especie (0 conejo, 1 zorro), tamaño, x, z, giro, modo, quién lo carga (-1 nadie)].
-export type CritterSnapshot = [number, number, number, number, number, number, number, number];
+// …y al final, si es el conejito dorado (1) o no (0).
+export type CritterSnapshot = [number, number, number, number, number, number, number, number, number];
 
 // Cuántos y dónde: *borrador*.
 const RABBITS = 9;
@@ -58,6 +61,9 @@ const SPEED: Record<CritterKind, { wander: number; curious: number; flee: number
   zorro: { wander: 0.7, curious: 0.8, flee: 3.4 },
 };
 const WANDER_REACH = 5;
+// El conejito dorado (*borrador*): desde qué distancia huye (m) de quien se mueve, a qué velocidad (m/s: corriendo se
+// va a ~2,2), cuánto corre y cuánto se queda cansado después (s).
+const GOLDEN = { range: 6, speed: 3, run: 1.4, tired: 2.2 };
 // Hasta dónde se alejan de su lugar los que tienen uno (m).
 const HOME_RANGE = 5;
 const PAUSE = [1.5, 5] as const;
@@ -124,7 +130,7 @@ export function spawnCritters(world: World, seed: string, homes: { x: number; z:
       break;
     }
   }
-  const kinds: CritterKind[] = [...Array(RABBITS).fill('conejo'), ...Array(FOXES).fill('zorro')];
+  const kinds: CritterKind[] = [...Array(RABBITS).fill('conejo'), ...Array(FOXES).fill('zorro'), 'conejo'];
   for (const kind of kinds) {
     for (let tries = 0; tries < 200; tries++) {
       const angle = random() * Math.PI * 2;
@@ -150,6 +156,9 @@ export function spawnCritters(world: World, seed: string, homes: { x: number; z:
       break;
     }
   }
+  // El último conejito es el dorado (uno solo en todo el jardín).
+  const golden = critters[critters.length - 1];
+  if (golden?.kind === 'conejo') golden.golden = true;
   return critters;
 }
 
@@ -219,6 +228,29 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
       }
     }
     const speeds = SPEED[critter.kind];
+    // El conejito dorado: no acude a los llamados ni se acerca; si alguien se mueve cerca, huye más rápido de lo que
+    // se corre, y después de cada carrera se cansa un ratito (ahí se lo puede alcanzar).
+    if (critter.golden) {
+      critter.calledBy = null;
+      if (critter.mode === 'flee') {
+        if (now > critter.until) {
+          critter.mode = 'idle';
+          critter.calm = now + GOLDEN.tired;
+          critter.until = now + GOLDEN.tired;
+        } else {
+          const away = Math.atan2(critter.x - nearest.pos.x, critter.z - nearest.pos.z) + Math.sin(now * 3 + critter.id) * 0.5;
+          moveToward(critter, critter.x + Math.sin(away) * 3, critter.z + Math.cos(away) * 3, GOLDEN.speed, dt);
+        }
+        pushOut(critter, world);
+        continue;
+      }
+      if (distance < GOLDEN.range && nearest.speed > STILL_SPEED && now > critter.calm) {
+        critter.mode = 'flee';
+        critter.until = now + GOLDEN.run;
+        continue;
+      }
+      if (critter.mode === 'curious') critter.mode = 'idle';
+    }
     // Llamado: viene corriendo hasta quien lo llamó y se queda mirándolo (cada uno a su distancia, para no amontonarse).
     if (critter.calledBy !== null) {
       if (now > critter.calledUntil) critter.calledBy = null;
@@ -232,7 +264,8 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
         continue;
       }
     }
-    if (distance < FLEE_RANGE && nearest.speed > RUN_SPEED && critter.mode !== 'flee') {
+    // (El dorado cansado no huye: es el momento de atraparlo.)
+    if (distance < FLEE_RANGE && nearest.speed > RUN_SPEED && critter.mode !== 'flee' && !(critter.golden && now < critter.calm)) {
       critter.mode = 'flee';
       critter.until = now + FLEE_SECONDS;
     }
@@ -244,7 +277,7 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
         const away = Math.atan2(critter.x - nearest.pos.x, critter.z - nearest.pos.z);
         moveToward(critter, critter.x + Math.sin(away) * 3, critter.z + Math.cos(away) * 3, speeds.flee, dt);
       }
-    } else if (distance < CURIOUS_RANGE && nearest.speed < STILL_SPEED && now > critter.calm) {
+    } else if (!critter.golden && distance < CURIOUS_RANGE && nearest.speed < STILL_SPEED && now > critter.calm) {
       // Alguien quieto cerca: se acerca despacio y se queda mirándolo.
       critter.mode = 'curious';
       if (distance > CURIOUS_STOP) moveToward(critter, nearest.pos.x, nearest.pos.z, speeds.curious, dt);
@@ -333,5 +366,5 @@ export const carrying = (critters: readonly Critter[], seat: 0 | 1) => critters.
 
 export function critterSnapshot(critters: readonly Critter[]): CritterSnapshot[] {
   const round = (v: number) => Math.round(v * 100) / 100;
-  return critters.map((c) => [c.id, c.kind === 'conejo' ? 0 : 1, round(c.size), round(c.x), round(c.z), round(c.yaw), CRITTER_MODES.indexOf(c.mode), c.heldBy ?? -1]);
+  return critters.map((c) => [c.id, c.kind === 'conejo' ? 0 : 1, round(c.size), round(c.x), round(c.z), round(c.yaw), CRITTER_MODES.indexOf(c.mode), c.heldBy ?? -1, c.golden ? 1 : 0]);
 }

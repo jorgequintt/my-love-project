@@ -24,6 +24,7 @@ import { LiveAtmosphere } from '../world/atmosphere';
 import { gladeLights } from '../world/gladeLights';
 import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
+import { GoldenToast } from '../ui/GoldenToast';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
@@ -288,11 +289,12 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
-            {net && <Critters net={net} />}
+            {net && <Critters net={net} sounds={director.sounds} />}
             <ReactiveForest world={world} />
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
+          <GoldenToast own={net?.seat ?? null} />
           <Vignette />
           <EventOverlay overlay={director.overlay} />
           {games.portal.open && !games.session && (
