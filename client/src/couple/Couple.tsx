@@ -707,8 +707,8 @@ const carryAt = new Vector3();
 // se doblen y los codos se abran a los costados), cerca del cuerpo, con las palmas
 // hacia arriba e inclinadas una hacia la otra (como un nido), los dedos hacia adelante y un poco curvados. El animalito
 // va sentado encima (Critters lo pone a CARRY_HANDS de la altura).
-export const CARRY_HANDS = 0.57;
-export const CARRY_AHEAD_HANDS = 0.27;
+export const CARRY_HANDS = 0.52;
+export const CARRY_AHEAD_HANDS = 0.25;
 // Qué tan separadas van las manos (m, desde el medio) y cuánto se inclinan las palmas hacia adentro (0 = arriba).
 const CARRY_APART = 0.085;
 const CARRY_CUP = 0.45;
