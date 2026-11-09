@@ -703,14 +703,17 @@ const carryForward = new Vector3();
 const carryLeft = new Vector3();
 const carryAt = new Vector3();
 // Los dos brazos delante del pecho, las manos a cada lado del animalito.
-// Cargando un animalito, como acunándolo: las manos juntas delante de la panza, cerca del cuerpo, con las palmas
+// Cargando un animalito, como acunándolo: las manos juntas delante del pecho (lo bastante arriba para que los brazos
+// se doblen y los codos se abran a los costados), cerca del cuerpo, con las palmas
 // hacia arriba e inclinadas una hacia la otra (como un nido), los dedos hacia adelante y un poco curvados. El animalito
 // va sentado encima (Critters lo pone a CARRY_HANDS de la altura).
-export const CARRY_HANDS = 0.47;
-export const CARRY_AHEAD_HANDS = 0.24;
+export const CARRY_HANDS = 0.57;
+export const CARRY_AHEAD_HANDS = 0.27;
 // Qué tan separadas van las manos (m, desde el medio) y cuánto se inclinan las palmas hacia adentro (0 = arriba).
-const CARRY_APART = 0.075;
+const CARRY_APART = 0.085;
 const CARRY_CUP = 0.45;
+// Hacia dónde van los codos (en alturas del cuerpo: abajo, atrás, afuera): bien hacia los costados, no pegados.
+const CARRY_ELBOWS = [-0.35, -0.05, 0.85];
 function carryInArms(rig: CharacterRig) {
   rig.basis(carryForward, carryLeft);
   carryAt.copy(rig.root.position).addScaledVector(carryForward, CARRY_AHEAD_HANDS);
@@ -724,7 +727,7 @@ function carryInArms(rig: CharacterRig) {
     carryPalm.set(0, 1, 0).addScaledVector(carryLeft, -CARRY_CUP * sign).normalize();
     // Los dedos: adelante y un poco hacia el medio.
     carryFingers.copy(carryForward).addScaledVector(carryLeft, -0.35 * sign).normalize();
-    rig.setArmGoal(side, target, 1, 'relaxed', carryPalm, { fingers: carryFingers, curl: 28 });
+    rig.setArmGoal(side, target, 1, 'relaxed', carryPalm, { fingers: carryFingers, curl: 28, bend: CARRY_ELBOWS });
   }
 }
 const carryPalm = new Vector3();
