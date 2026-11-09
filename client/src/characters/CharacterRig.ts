@@ -111,6 +111,7 @@ const handEuler = new Euler();
 const handTwist = new Quaternion();
 const handBase = new Quaternion();
 const palm = new Vector3();
+const handScratch = new Vector3();
 const gripTarget = new Vector3();
 const INTERLACE = 0.008;
 const fingerUp = new Vector3();
@@ -282,6 +283,13 @@ export class CharacterRig {
 
   // `grip`: la mano va tomada de otra, con la palma mirando hacia ahí (de palma a palma, dedos arriba y entrelazados).
   // `extra`: el codo, el giro de la mano y los dedos como los dejó el editor de poses (si no, los del estilo).
+  /** Dónde están las manos ahora (el medio de las dos), en el mundo: para poner encima lo que se carga. */
+  handsMidpoint(out: Vector3) {
+    this.bones.LeftHand.getWorldPosition(out);
+    this.bones.RightHand.getWorldPosition(handScratch);
+    return out.add(handScratch).multiplyScalar(0.5);
+  }
+
   setArmGoal(side: Side, target: Vector3 | null, goal: number, style: ArmStyle = 'relaxed', grip: Vector3 | null = null, extra?: ArmExtra) {
     const arm = this.arms[side];
     if (target) arm.target.copy(target);

@@ -96,7 +96,7 @@ const screenB = new Vector3();
 type Rigs = readonly [CharacterRig, CharacterRig];
 
 // Dónde se ve a cada uno ahora (no donde dice la simulación): para lo que va con ellos, como un animalito en brazos.
-export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6] };
+export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6], hands: [new Vector3(), new Vector3()] };
 type Bubble = { id: number; text: string };
 
 type DanceSession = {
@@ -566,6 +566,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       coupleView.z[i] = rig.root.position.z;
       coupleView.yaw[i] = rig.root.rotation.y;
       coupleView.height[i] = rig.height;
+      // Las manos de verdad (después de la pose del cuadro): ahí va sentado el animalito que se carga.
+      rig.handsMidpoint(coupleView.hands[i]);
     });
     // Quién queda a la izquierda en la pantalla (cambia al girar la cámara).
     const [a, b] = rigs;
@@ -701,10 +703,14 @@ const carryForward = new Vector3();
 const carryLeft = new Vector3();
 const carryAt = new Vector3();
 // Los dos brazos delante del pecho, las manos a cada lado del animalito.
-// Cargando un animalito: las dos manos juntas delante, con las palmas hacia arriba y los dedos hacia adelante, y el
-// animalito sentado encima (Critters lo pone a CARRY_HANDS de la altura).
-export const CARRY_HANDS = 0.42;
-const CARRY_AHEAD_HANDS = 0.32;
+// Cargando un animalito, como acunándolo: las manos juntas delante de la panza, cerca del cuerpo, con las palmas
+// hacia arriba e inclinadas una hacia la otra (como un nido), los dedos hacia adelante y un poco curvados. El animalito
+// va sentado encima (Critters lo pone a CARRY_HANDS de la altura).
+export const CARRY_HANDS = 0.47;
+export const CARRY_AHEAD_HANDS = 0.24;
+// Qué tan separadas van las manos (m, desde el medio) y cuánto se inclinan las palmas hacia adentro (0 = arriba).
+const CARRY_APART = 0.075;
+const CARRY_CUP = 0.45;
 function carryInArms(rig: CharacterRig) {
   rig.basis(carryForward, carryLeft);
   carryAt.copy(rig.root.position).addScaledVector(carryForward, CARRY_AHEAD_HANDS);
@@ -713,11 +719,16 @@ function carryInArms(rig: CharacterRig) {
     ['Left', 1],
     ['Right', -1],
   ] as const) {
-    target.copy(carryAt).addScaledVector(carryLeft, 0.09 * sign);
-    rig.setArmGoal(side, target, 1, 'relaxed', PALM_UP, { fingers: carryForward, curl: 10 });
+    target.copy(carryAt).addScaledVector(carryLeft, CARRY_APART * sign);
+    // La palma: arriba, y hacia el medio (la izquierda mira a la derecha y al revés).
+    carryPalm.set(0, 1, 0).addScaledVector(carryLeft, -CARRY_CUP * sign).normalize();
+    // Los dedos: adelante y un poco hacia el medio.
+    carryFingers.copy(carryForward).addScaledVector(carryLeft, -0.35 * sign).normalize();
+    rig.setArmGoal(side, target, 1, 'relaxed', carryPalm, { fingers: carryFingers, curl: 28 });
   }
 }
-const PALM_UP = new Vector3(0, 1, 0);
+const carryPalm = new Vector3();
+const carryFingers = new Vector3();
 function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   const [rigA, rigB] = rigs;
   const [a, b] = state.bodies;

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group } from 'three';
+import { Group, type Material, type Mesh } from 'three';
 import { CRITTER_MODES, GRAB_RADIUS, type CritterKind } from '@shared/critters.ts';
 import type { Connection } from '../net/Connection';
 import { animate, makeAnimal, type AnimalRig } from '../minigames/count/animals';
-import { CARRY_HANDS, coupleView } from '../couple/Couple';
+import { coupleView } from '../couple/Couple';
 import { fadable } from './fadeAnimal';
 
 /**
@@ -18,9 +18,8 @@ const SHADE = 0.8;
 const SCALE = 0.95;
 const FOLLOW_RATE = 10;
 // En brazos: delante del pecho, a esta altura (en alturas del que lo carga).
-// Encima de las palmas (Couple pone las manos a CARRY_HANDS de la altura, un poco delante).
-const CARRY_AHEAD = 0.29;
-const ON_PALMS = 0.0;
+// Encima de las palmas (el grosor de la mano).
+const ON_PALMS = 0.03;
 
 export function Critters({ net }: { net: Connection }) {
   const group = useMemo(() => new Group(), []);
@@ -54,20 +53,22 @@ export function Critters({ net }: { net: Connection }) {
       const holder = heldBy === 0 || heldBy === 1 ? heldBy : null;
       if (holder !== null && CRITTER_MODES[modeIndex] === 'held') {
         // En brazos: donde se ve al que lo carga (no donde dice el servidor), así no se queda atrás.
-        const hx = coupleView.x[holder];
-        const hz = coupleView.z[holder];
-        const hyaw = coupleView.yaw[holder];
-        critter.x = hx + Math.sin(hyaw) * CARRY_AHEAD;
-        critter.z = hz + Math.cos(hyaw) * CARRY_AHEAD;
-        critter.yaw = hyaw;
-        g.position.set(critter.x, coupleView.height[holder] * CARRY_HANDS + ON_PALMS, critter.z);
+        // Sentado sobre las palmas: donde están de verdad las manos de quien lo carga (no donde dice el servidor).
+        const hands = coupleView.hands[holder];
+        critter.x = hands.x;
+        critter.z = hands.z;
+        critter.yaw = coupleView.yaw[holder];
+        g.position.set(hands.x, hands.y + ON_PALMS, hands.z);
         g.rotation.y = critter.yaw;
-        animate(critter.rig, 0, critter.seed);
+        // En reposo (sin saltito, con las patas apoyadas), y sin su sombra del suelo.
+        animate(critter.rig, 0, 0);
+        setShadow(critter.rig, false);
         critter.held = true;
         continue;
       }
       // Recién soltado: aparece donde lo dejó el servidor, sin deslizarse desde los brazos.
       if (critter.held) {
+        setShadow(critter.rig, true);
         critter.x = x;
         critter.z = z;
         critter.held = false;
@@ -112,4 +113,11 @@ export function useHandLabel(net: Connection | null, fallback: string) {
     return () => window.clearInterval(timer);
   }, [net, fallback]);
   return label;
+}
+
+// La sombra redonda que el animal lleva al pie (su material se llama «shadow»).
+function setShadow(rig: AnimalRig, visible: boolean) {
+  rig.group.traverse((object) => {
+    if ((object as Mesh).isMesh && ((object as Mesh).material as Material).name === 'shadow') object.visible = visible;
+  });
 }
