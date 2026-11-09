@@ -1,4 +1,5 @@
 import { createRandom, type Random } from './random.ts';
+import type { WorldDoc } from './world/types.ts';
 import type { BodyState, World } from './simulation.ts';
 
 /**
@@ -30,6 +31,8 @@ export type Critter = {
   // Llamado (SV-25): a quién acude y hasta cuándo.
   calledBy: 0 | 1 | null;
   calledUntil: number;
+  // Los del paseo hacia la glorieta viven ahí: al pasear no se alejan de su lugar.
+  home?: { x: number; z: number };
 };
 
 // Lo que viaja en cada foto de la sala: [id, especie (0 conejo, 1 zorro), tamaño, x, z, giro, modo, quién lo carga (-1 nadie)].
@@ -55,6 +58,8 @@ const SPEED: Record<CritterKind, { wander: number; curious: number; flee: number
   zorro: { wander: 0.7, curious: 0.8, flee: 3.4 },
 };
 const WANDER_REACH = 5;
+// Hasta dónde se alejan de su lugar los que tienen uno (m).
+const HOME_RANGE = 5;
 const PAUSE = [1.5, 5] as const;
 const TURN_RATE = 8;
 // Agarrar: qué tan cerca tiene que estar; y dónde va mientras lo cargan (delante del pecho).
@@ -71,9 +76,54 @@ const CALL_RADIUS = 14;
 const CALL_SECONDS = 9;
 const CALL_HURRY = 2.6;
 
-export function spawnCritters(world: World, seed: string): Critter[] {
+/**
+ * Dónde viven los animalitos del paseo hacia la glorieta (eran los que solo cruzaban el camino): tres lugares a un
+ * costado del paseo, en su último tramo. El paseo es el camino que termina más cerca del claro del baile.
+ */
+export function walkHomes(doc: WorldDoc): { x: number; z: number; kind: CritterKind }[] {
+  const glade = doc.zones.find((zone) => zone.trigger === 'dance');
+  if (!glade || doc.paths.length === 0) return [];
+  const end = (path: WorldDoc['paths'][number]) => path.points[path.points.length - 1];
+  const path = [...doc.paths].sort((a, b) => Math.hypot(end(a).x - glade.x, end(a).z - glade.z) - Math.hypot(end(b).x - glade.x, end(b).z - glade.z))[0];
+  const lengths = path.points.slice(1).map((p, i) => Math.hypot(p.x - path.points[i].x, p.z - path.points[i].z));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const from = total * 0.25;
+  const to = total - 6;
+  if (to <= from) return [];
+  const kinds: CritterKind[] = ['conejo', 'zorro', 'conejo'];
+  return kinds.map((kind, k) => {
+    let left = from + ((to - from) * (k + 0.5)) / kinds.length;
+    for (let i = 1; i < path.points.length; i++) {
+      const a = path.points[i - 1];
+      const b = path.points[i];
+      const length = lengths[i - 1];
+      if (left <= length || i === path.points.length - 1) {
+        const u = Math.min(1, left / length);
+        // A un costado del paseo (alternando), entre las plantas.
+        const side = k % 2 === 0 ? 1 : -1;
+        const nx = -(b.z - a.z) / length;
+        const nz = (b.x - a.x) / length;
+        return { x: a.x + (b.x - a.x) * u + nx * 2.4 * side, z: a.z + (b.z - a.z) * u + nz * 2.4 * side, kind };
+      }
+      left -= length;
+    }
+    return { x: path.points[0].x, z: path.points[0].z, kind };
+  });
+}
+
+export function spawnCritters(world: World, seed: string, homes: { x: number; z: number; kind: CritterKind }[] = []): Critter[] {
   const random = createRandom(`bichos-${seed}`);
   const critters: Critter[] = [];
+  // Primero los del paseo, en su lugar; después el resto por todo el jardín.
+  for (const home of homes) {
+    for (let tries = 0; tries < 30; tries++) {
+      const x = home.x + (random() - 0.5) * 1.5 * Math.min(tries, 4);
+      const z = home.z + (random() - 0.5) * 1.5 * Math.min(tries, 4);
+      if (blocked(world, x, z, CLEARANCE * 0.6)) continue;
+      critters.push({ id: critters.length, kind: home.kind, size: home.kind === 'conejo' ? 0.85 + random() * 0.3 : 1, x, z, yaw: random() * Math.PI * 2, mode: 'idle', heldBy: null, target: null, until: random() * 4, calm: 0, calledBy: null, calledUntil: 0, home: { x: home.x, z: home.z } });
+      break;
+    }
+  }
   const kinds: CritterKind[] = [...Array(RABBITS).fill('conejo'), ...Array(FOXES).fill('zorro')];
   for (const kind of kinds) {
     for (let tries = 0; tries < 200; tries++) {
@@ -208,7 +258,9 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
       }
     } else if (now > critter.until) {
       // Pasea hacia algún lugar cercano y libre.
-      const angle = random() * Math.PI * 2;
+      // Los que viven en un lugar, si se alejaron, pasean de vuelta hacia ahí.
+      const away = critter.home ? Math.hypot(critter.x - critter.home.x, critter.z - critter.home.z) : 0;
+      const angle = critter.home && away > HOME_RANGE ? Math.atan2(critter.home.x - critter.x, critter.home.z - critter.z) + (random() - 0.5) : random() * Math.PI * 2;
       const reach = 1.5 + random() * WANDER_REACH;
       const x = critter.x + Math.sin(angle) * reach;
       const z = critter.z + Math.cos(angle) * reach;

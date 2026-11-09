@@ -78,9 +78,12 @@ type ArmState = {
   handGoal: Vector3;
   curl: number;
   fingersDown: boolean;
+  // Hacia dónde apuntan los dedos (en el mundo), si se pide: con la palma hacia arriba (cargando un animalito) ni
+  // «arriba» ni «abajo» sirven.
+  fingers: Vector3 | null;
 };
 // Lo que el editor de poses del baile puede fijar de cada brazo, además del estilo (y, al caminar, los dedos abajo).
-export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number; fingersDown?: boolean };
+export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number; fingersDown?: boolean; fingers?: Vector3 };
 const newArm = (): ArmState => ({
   target: new Vector3(),
   goal: 0,
@@ -95,6 +98,7 @@ const newArm = (): ArmState => ({
   handGoal: new Vector3(),
   curl: GRIP_CURL,
   fingersDown: false,
+  fingers: null,
 });
 // Un beso: grados hacia adelante de espalda, pecho y cabeza; la cabeza además gira (`turn`) y se ladea (`tilt`).
 // `hair` (si el modelo tiene pelo largo en su propio hueso): cómo se acomoda la melena, en grados [x, y, z].
@@ -291,6 +295,8 @@ export class CharacterRig {
     else arm.handGoal.set(0, 0, 0);
     arm.curl = extra?.curl !== undefined ? extra.curl * (Math.PI / 180) : GRIP_CURL;
     arm.fingersDown = extra?.fingersDown === true;
+    if (extra?.fingers) (arm.fingers ??= new Vector3()).copy(extra.fingers).normalize();
+    else arm.fingers = null;
   }
 
   animate(motion: Motion, dt: number) {
@@ -577,7 +583,8 @@ export class CharacterRig {
     // Todo en la base del esqueleto.
     armatureQuat.invert();
     palm.copy(arm.grip).applyQuaternion(armatureQuat);
-    fingerUp.set(0, arm.fingersDown ? -1 : 1, 0).applyQuaternion(armatureQuat);
+    if (arm.fingers) fingerUp.copy(arm.fingers).applyQuaternion(armatureQuat);
+    else fingerUp.set(0, arm.fingersDown ? -1 : 1, 0).applyQuaternion(armatureQuat);
     fingerUp.addScaledVector(palm, -fingerUp.dot(palm)).normalize();
     axisX.copy(fingerUp).multiplyScalar(side === 'Left' ? 1 : -1);
     axisY.copy(palm).negate();

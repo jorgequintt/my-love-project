@@ -701,18 +701,23 @@ const carryForward = new Vector3();
 const carryLeft = new Vector3();
 const carryAt = new Vector3();
 // Los dos brazos delante del pecho, las manos a cada lado del animalito.
+// Cargando un animalito: las dos manos juntas delante, con las palmas hacia arriba y los dedos hacia adelante, y el
+// animalito sentado encima (Critters lo pone a CARRY_HANDS de la altura).
+export const CARRY_HANDS = 0.42;
+const CARRY_AHEAD_HANDS = 0.32;
 function carryInArms(rig: CharacterRig) {
   rig.basis(carryForward, carryLeft);
-  carryAt.copy(rig.root.position).addScaledVector(carryForward, 0.3);
-  carryAt.y += rig.height * 0.52;
+  carryAt.copy(rig.root.position).addScaledVector(carryForward, CARRY_AHEAD_HANDS);
+  carryAt.y += rig.height * CARRY_HANDS;
   for (const [side, sign] of [
     ['Left', 1],
     ['Right', -1],
   ] as const) {
-    target.copy(carryAt).addScaledVector(carryLeft, 0.1 * sign);
-    rig.setArmGoal(side, target, 1, 'relaxed');
+    target.copy(carryAt).addScaledVector(carryLeft, 0.09 * sign);
+    rig.setArmGoal(side, target, 1, 'relaxed', PALM_UP, { fingers: carryForward, curl: 10 });
   }
 }
+const PALM_UP = new Vector3(0, 1, 0);
 function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   const [rigA, rigB] = rigs;
   const [a, b] = state.bodies;

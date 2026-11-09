@@ -45,7 +45,7 @@ import {
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
-import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, type Critter } from '../../shared/src/critters.ts';
+import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
@@ -139,7 +139,7 @@ export class Room {
 
   constructor(id: string) {
     this.id = id;
-    this.critters = spawnCritters(this.world, id);
+    this.critters = spawnCritters(this.world, id, walkHomes(this.doc));
     this.critterRandom = createRandom(`${id}-bichos`);
     this.state = this.spawn();
     this.chat = this.loadChat();
@@ -389,7 +389,7 @@ export class Room {
     if (!this.pendingWorld) return;
     this.doc = this.pendingWorld;
     this.world = worldCollision(this.doc);
-    this.critters = spawnCritters(this.world, this.id);
+    this.critters = spawnCritters(this.world, this.id, walkHomes(this.doc));
     this.pendingWorld = null;
     this.state = this.spawn();
   }

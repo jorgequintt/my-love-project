@@ -29,7 +29,6 @@ import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
 import { QuickChat } from '../ui/QuickChat';
 import { GladeAnimals } from './GladeAnimals';
-import { WalkAnimals } from './WalkAnimals';
 import { FountainAnimals } from './FountainAnimals';
 import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
@@ -288,7 +287,6 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
               />
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
-            <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
             {net && <Critters net={net} />}
             <ReactiveForest world={world} />

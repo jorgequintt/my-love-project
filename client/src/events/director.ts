@@ -121,36 +121,31 @@ export class SoundBank implements Sounds {
     });
   }
 
-  // Llamar (SV-25): un silbidito de dos notas que suben («fiu-fiuuu»), con un poco de vibrato. `volume` baja con la
-  // distancia cuando llama el otro.
+  // Llamar (SV-25): dos notitas cortas y suaves, como un pajarito («tui-tuí»), sin el deslizamiento largo de un
+  // silbido fuerte. `volume` baja con la distancia cuando llama el otro.
   whistle(volume = 1) {
     const context = this.getContext();
     if (!context) return;
     if (context.state !== 'running') void context.resume();
     const start = context.currentTime + 0.03;
+    const level = 0.055 * volume;
     for (const [at, from, to, length] of [
-      [0, 1250, 1750, 0.16],
-      [0.24, 1150, 2100, 0.38],
+      [0, 1480, 1620, 0.09],
+      [0.15, 1760, 2050, 0.13],
     ] as const) {
       const oscillator = context.createOscillator();
-      const vibrato = context.createOscillator();
-      const depth = context.createGain();
       const gain = context.createGain();
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(from, start + at);
-      oscillator.frequency.exponentialRampToValueAtTime(to, start + at + length * 0.7);
-      vibrato.frequency.value = 7;
-      depth.gain.value = 22;
-      vibrato.connect(depth).connect(oscillator.frequency);
+      oscillator.frequency.exponentialRampToValueAtTime(to, start + at + length * 0.6);
+      // Entra y se va suave (sin golpe), como una nota cantada.
       gain.gain.setValueAtTime(0.0001, start + at);
-      gain.gain.exponentialRampToValueAtTime(0.16 * volume, start + at + 0.03);
-      gain.gain.setValueAtTime(0.16 * volume, start + at + length - 0.06);
+      gain.gain.exponentialRampToValueAtTime(level, start + at + 0.025);
+      gain.gain.exponentialRampToValueAtTime(level * 0.6, start + at + length * 0.7);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
       oscillator.connect(gain).connect(context.destination);
-      for (const node of [oscillator, vibrato]) {
-        node.start(start + at);
-        node.stop(start + at + length + 0.05);
-      }
+      oscillator.start(start + at);
+      oscillator.stop(start + at + length + 0.05);
     }
   }
 

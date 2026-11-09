@@ -4,7 +4,7 @@ import { Group } from 'three';
 import { CRITTER_MODES, GRAB_RADIUS, type CritterKind } from '@shared/critters.ts';
 import type { Connection } from '../net/Connection';
 import { animate, makeAnimal, type AnimalRig } from '../minigames/count/animals';
-import { coupleView } from '../couple/Couple';
+import { CARRY_HANDS, coupleView } from '../couple/Couple';
 import { fadable } from './fadeAnimal';
 
 /**
@@ -18,8 +18,9 @@ const SHADE = 0.8;
 const SCALE = 0.95;
 const FOLLOW_RATE = 10;
 // En brazos: delante del pecho, a esta altura (en alturas del que lo carga).
-const CARRY_AHEAD = 0.3;
-const CARRY_HEIGHT = 0.5;
+// Encima de las palmas (Couple pone las manos a CARRY_HANDS de la altura, un poco delante).
+const CARRY_AHEAD = 0.29;
+const ON_PALMS = 0.0;
 
 export function Critters({ net }: { net: Connection }) {
   const group = useMemo(() => new Group(), []);
@@ -58,8 +59,8 @@ export function Critters({ net }: { net: Connection }) {
         const hyaw = coupleView.yaw[holder];
         critter.x = hx + Math.sin(hyaw) * CARRY_AHEAD;
         critter.z = hz + Math.cos(hyaw) * CARRY_AHEAD;
-        critter.yaw = hyaw + Math.PI / 2;
-        g.position.set(critter.x, coupleView.height[holder] * CARRY_HEIGHT - 0.12 * critter.size, critter.z);
+        critter.yaw = hyaw;
+        g.position.set(critter.x, coupleView.height[holder] * CARRY_HANDS + ON_PALMS, critter.z);
         g.rotation.y = critter.yaw;
         animate(critter.rig, 0, critter.seed);
         critter.held = true;
