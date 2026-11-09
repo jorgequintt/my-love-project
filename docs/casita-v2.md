@@ -86,6 +86,17 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
    corta paredes. Antes de construirla, Claude muestra la propuesta (dibujos o una vista previa) para que Jorge elija.
 6. **Decorar** (CV-44, CV-14): el modo decorar con ángulo alto y su menú nuevo; el buzón nuevo.
 
+## Respuestas de Jorge (8 nov)
+
+1. La cabaña antes: los pasos quedan 1 Arreglos, 2 La cabaña, 3 La interfaz, 4 Recoger y juntar, 5 El bosque más
+   vivo, 6 Decorar.
+2. Materiales: los que se ganan sin verlos se quedan («Definitivamente los que se ganan sin verlos. Quiero que sepa qué
+   está recogiendo»): además de los visibles, cada vez que se gana uno tiene que verse qué se recogió.
+3. La cabaña: un ambiente grande de varios cuartos, y porche.
+4. Sonidos: probar primero los livianos (hechos en el teléfono).
+5. Íconos: dibujados por Claude o emojis.
+6. Las notitas se recogen cuando las lee la otra persona.
+
 ## Preguntas abiertas
 
 1. **Orden de los pasos:** ¿te parece bien, o quieres la cabaña antes?
