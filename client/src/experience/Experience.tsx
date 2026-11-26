@@ -29,6 +29,7 @@ import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
 import { QuickChat } from '../ui/QuickChat';
+import { remoteLog } from '../net/remoteLog';
 import { GladeAnimals } from './GladeAnimals';
 import { FountainAnimals } from './FountainAnimals';
 import { Critters, useHandLabel } from './Critters';
@@ -258,6 +259,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
   // Al recargar a mitad de un minijuego se entra directo a él: también es la primera escena, y la app
   // espera este aviso para quitar su pantalla de carga.
   const sceneReady = () => {
+    remoteLog('escena lista');
     onSceneReady?.();
     setShownReady(true);
   };
@@ -266,7 +268,7 @@ export function Experience({ net, song, models, world, media, stats, devTools, d
     <>
       {shown === 'world' ? (
         <>
-          <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
+          <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }} onCreated={({ gl }) => watchContext(gl.domElement)}>
             <WorldScene doc={world} atmosphere={atmosphere} />
             <GamePortalMarker />
             <EffectsLayer effects={director.effects} />
@@ -407,6 +409,13 @@ function SceneReady({ net, onReady }: { net: Connection | null; onReady: () => v
     }
   });
   return null;
+}
+
+// La escena 3D creada, y si el teléfono se la quita (sin memoria) o se la devuelve: se le cuenta al servidor.
+function watchContext(canvas: HTMLCanvasElement) {
+  remoteLog('escena 3D creada');
+  canvas.addEventListener('webglcontextlost', () => remoteLog('escena 3D perdida (sin memoria)'));
+  canvas.addEventListener('webglcontextrestored', () => remoteLog('escena 3D recuperada'));
 }
 
 // Cuadros por segundo de la escena, promediados cada segundo, para el reporte que ve Él.

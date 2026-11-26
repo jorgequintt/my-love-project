@@ -17,6 +17,7 @@ import {
 import { EMPTY_STATS, type MinigameStats } from '@shared/minigames/catalog.ts';
 import { CLOSED_PORTAL, type PortalState } from '@shared/portal.ts';
 import type { BodyInput, BodyParams } from '@shared/simulation.ts';
+import { remoteLog } from './remoteLog';
 import { serverReady, serverWsUrl } from './server';
 
 // 'unauthorized': el servidor rechazó la sesión (por ejemplo, cambió la contraseña).
@@ -261,6 +262,7 @@ export class Connection {
 
   private setStatus(status: ConnectionStatus) {
     if (status === this.status) return;
+    remoteLog(`conexión: ${status}`);
     this.status = status;
     this.changed();
   }
@@ -275,6 +277,7 @@ export class Connection {
       // Colgado: se suelta (su cierre, si llega, ya no cuenta) y se conecta uno nuevo.
       this.socket = null;
       socket.close();
+      remoteLog('conexión colgada', `${Math.round(performance.now() - this.lastHeard)} ms sin oír al servidor`);
       this.lost(1006);
       return;
     }
@@ -288,6 +291,7 @@ export class Connection {
         this.setStatus('unauthorized');
         break;
       case 'welcome':
+        remoteLog(`bienvenida (fase: ${message.phase})`);
         this.status = 'online';
         this.welcomed = true;
         this.seat = message.seat;
@@ -324,6 +328,7 @@ export class Connection {
         this.changed();
         break;
       case 'phase':
+        remoteLog(`fase: ${message.phase}`);
         this.phase = message.phase;
         // Cada vez empieza al atardecer (el servidor también lo olvida).
         this.night = false;
