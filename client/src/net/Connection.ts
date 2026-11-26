@@ -31,6 +31,9 @@ const REPLACED_CODE = 4000;
 export type PeerReport = { report: ClientReport; receivedAt: number };
 
 const PING_INTERVAL_MS = 1000;
+// El servidor contesta cada ping; si pasa esto sin oír nada, la conexión quedó colgada (en el iPhone pasa al volver de
+// otra app o tras un corte de la red, sin que el socket se cierre) y se reconecta.
+const STALE_MS = 8000;
 const RECONNECT_DELAY_MS = 1500;
 let serverSettled = false;
 // Mientras se teclea, se repite el aviso de que se escribe; sin teclear un rato, se apaga.
@@ -91,6 +94,7 @@ export class Connection {
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private pingId = 0;
+  private lastHeard = 0;
   private inputSeq = 0;
   private lastInputKey = '';
   private lastInputSentAt = 0;
@@ -119,6 +123,7 @@ export class Connection {
     this.socket = socket;
 
     socket.addEventListener('open', () => {
+      this.lastHeard = performance.now();
       this.send({ type: 'hello', token: this.options.token, room: this.options.room, params: this.options.params });
       if (this.netPreset !== 'local') this.send({ type: 'netSim', sim: NET_PRESETS[this.netPreset].sim });
       this.ping();
@@ -126,22 +131,28 @@ export class Connection {
     });
     // Un socket reemplazado (reconexión, o el doble montaje de StrictMode) ya no habla por esta conexión.
     socket.addEventListener('message', (event) => {
-      if (socket === this.socket) this.receive(JSON.parse(String(event.data)) as ServerMessage);
+      if (socket !== this.socket) return;
+      this.lastHeard = performance.now();
+      this.receive(JSON.parse(String(event.data)) as ServerMessage);
     });
     socket.addEventListener('close', (event) => {
-      if (socket !== this.socket) return;
-      if (event.code === REPLACED_CODE) {
-        this.closed = true;
-        this.status = 'replaced';
-      }
-      if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
-      this.pingTimer = null;
-      this.connected = [false, false];
-      this.typing = [false, false];
-      if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
-      else this.setStatus('offline');
-      if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
+      if (socket === this.socket) this.lost(event.code);
     });
+  }
+
+  // Se perdió el socket actual (se cerró, o quedó colgado): sin él, y a reconectar.
+  private lost(code: number) {
+    if (code === REPLACED_CODE) {
+      this.closed = true;
+      this.status = 'replaced';
+    }
+    if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.connected = [false, false];
+    this.typing = [false, false];
+    if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
+    else this.setStatus('offline');
+    if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
   }
 
   close() {
@@ -259,6 +270,14 @@ export class Connection {
   }
 
   private ping() {
+    const socket = this.socket;
+    if (socket && performance.now() - this.lastHeard > STALE_MS) {
+      // Colgado: se suelta (su cierre, si llega, ya no cuenta) y se conecta uno nuevo.
+      this.socket = null;
+      socket.close();
+      this.lost(1006);
+      return;
+    }
     this.send({ type: 'ping', id: this.pingId++, sentAt: performance.now() });
   }
 
