@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { emitCall } from '../experience/calls';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
@@ -47,6 +47,7 @@ import { orbitEndAngle } from '@shared/orbit.ts';
 import { occluderFade } from '../world/WorldScene';
 import { dancePose } from './dancePose';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { TypingDots } from '../ui/TypingDots';
 
 const WALK_SPEED = 1.25;
 // Caminando antes del baile: un poco más arriba y mirando hacia el camino, con menos cielo y más jardín.
@@ -98,6 +99,7 @@ type Rigs = readonly [CharacterRig, CharacterRig];
 // Dónde se ve a cada uno ahora (no donde dice la simulación): para lo que va con ellos, como un animalito en brazos.
 export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6], hands: [new Vector3(), new Vector3()] };
 type Bubble = { id: number; text: string };
+const noSubscribe = () => () => {};
 
 type DanceSession = {
   dance: DanceState;
@@ -193,6 +195,11 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
   const [bubbles, setBubbles] = useState<[Bubble[], Bubble[]]>([[], []]);
+  // Los puntitos sobre la cabeza del otro mientras escribe (los propios no: ya se ve el teclado).
+  const typingBits = useSyncExternalStore(net?.subscribe ?? noSubscribe, () =>
+    net && net.seat !== null ? (net.typing[0] && net.seat !== 0 ? 1 : 0) | (net.typing[1] && net.seat !== 1 ? 2 : 0) : 0,
+  );
+  const typing: [boolean, boolean] = [(typingBits & 1) !== 0, (typingBits & 2) !== 0];
   // Cerca el uno del otro, cada pila de burbujas se corre hacia su lado de la pantalla, para no pisarse (SV-18):
   // −1 hacia la izquierda, 1 hacia la derecha, 0 centrada sobre la cabeza.
   const [bubbleSides, setBubbleSides] = useState<[number, number]>([0, 0]);
@@ -587,8 +594,13 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   return (
     <>
       <pointLight ref={spot} color="#ffd9bd" intensity={0} distance={9} decay={1.4} />
-      <primitive object={rigs[0].root}>{bubbles[0].length > 0 && <ChatBubbles stack={bubbles[0]} height={rigs[0].height + BUBBLE_HEIGHT} side={bubbleSides[0]} />}</primitive>
-      <primitive object={rigs[1].root}>{bubbles[1].length > 0 && <ChatBubbles stack={bubbles[1]} height={rigs[1].height + BUBBLE_HEIGHT} side={bubbleSides[1]} />}</primitive>
+      {([0, 1] as const).map((seat) => (
+        <primitive key={seat} object={rigs[seat].root}>
+          {(bubbles[seat].length > 0 || typing[seat]) && (
+            <ChatBubbles stack={bubbles[seat]} typing={typing[seat]} height={rigs[seat].height + BUBBLE_HEIGHT} side={bubbleSides[seat]} />
+          )}
+        </primitive>
+      ))}
     </>
   );
 }
@@ -601,7 +613,7 @@ const BUBBLE_KEYFRAMES = `@keyframes mlp-bubble {
   100% { opacity: 0; transform: translateY(-4px); }
 }`;
 
-function ChatBubbles({ stack, height, side }: { stack: Bubble[]; height: number; side: number }) {
+function ChatBubbles({ stack, typing, height, side }: { stack: Bubble[]; typing: boolean; height: number; side: number }) {
   // Centrada sobre la cabeza, o corrida hacia su lado (un poco pasada la cabeza) si el otro está cerca.
   const shift = side < 0 ? 'translateX(calc(-100% + 14px))' : side > 0 ? 'translateX(-14px)' : 'translateX(-50%)';
   return (
@@ -617,6 +629,12 @@ function ChatBubbles({ stack, height, side }: { stack: Bubble[]; height: number;
             </div>
           );
         })}
+        {/* Mientras escribe, los tres puntitos debajo de lo último que dijo (sin desvanecerse). */}
+        {typing && (
+          <div style={{ ...bubbleStyle, animation: undefined, padding: '8px 12px' }}>
+            <TypingDots color={COLORS.overlayText} size={5} />
+          </div>
+        )}
       </div>
     </Html>
   );

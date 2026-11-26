@@ -95,6 +95,8 @@ export type ClientReport = {
 export type ClientMessage =
   | { type: 'hello'; token: string; room?: string; params?: [BodyParams, BodyParams] }
   | { type: 'chat'; text: string }
+  // Está escribiendo en el chat (los tres puntitos del otro): se repite mientras teclea y se apaga al parar.
+  | { type: 'typing'; typing: boolean }
   | { type: 'report'; report: ClientReport }
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
   // Sin ella conectada entra una Ella bot, con esta red simulada.
@@ -220,6 +222,7 @@ export type ServerMessage =
   | { type: 'minigameStop' }
   | MinigameEndMessage
   | { type: 'chat'; message: ChatMessage }
+  | { type: 'typing'; seat: Seat; typing: boolean }
   | ReportMessage
   | DanceStartMessage
   | { type: 'danceStop' }

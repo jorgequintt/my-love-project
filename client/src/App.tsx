@@ -121,6 +121,7 @@ type View = 'loading' | 'lobby' | 'experience';
 function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   const [room, setRoom] = useState(roomFromUrl);
   const net = useMemo(() => new Connection({ token: session.token, room, params: DEFAULT_BODY_PARAMS }), [session.token, room]);
+  if (import.meta.env.DEV) (window as unknown as { __net: Connection }).__net = net;
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
   const [ready, setReady] = useState(false);
   const preload = useSyncExternalStore(preloader.subscribe, preloader.getState);

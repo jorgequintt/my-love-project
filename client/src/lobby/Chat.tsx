@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { CHAT_MAX_LENGTH, DISPLAY_NAMES, type ChatMessage, type Seat } from '@shared/protocol.ts';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { TypingDots } from '../ui/TypingDots';
 
 type Props = {
   messages: ChatMessage[];
@@ -8,12 +9,15 @@ type Props = {
   canSend: boolean;
   onSend: (text: string) => void;
   onTyping?: (typing: boolean) => void;
+  // Cada cambio del borrador (para avisarle al otro que se escribe) y si el otro está escribiendo.
+  onDraft?: (draft: string) => void;
+  otherTyping?: boolean;
   autoFocus?: boolean;
 };
 
 const time = (at: number) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
-export function Chat({ messages, seat, canSend, onSend, onTyping, autoFocus }: Props) {
+export function Chat({ messages, seat, canSend, onSend, onTyping, onDraft, otherTyping, autoFocus }: Props) {
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
 
@@ -25,7 +29,7 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, autoFocus }: P
     scroll();
     window.visualViewport?.addEventListener('resize', scroll);
     return () => window.visualViewport?.removeEventListener('resize', scroll);
-  }, [messages.length]);
+  }, [messages.length, otherTyping]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -33,6 +37,7 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, autoFocus }: P
     if (!text || !canSend) return;
     onSend(text);
     setDraft('');
+    onDraft?.('');
   };
 
   return (
@@ -59,12 +64,22 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, autoFocus }: P
             </div>
           );
         })}
+        {otherTyping && (
+          <div style={{ ...bubbleRow, marginTop: 8 }}>
+            <div style={{ ...bubble(false), padding: '10px 14px' }}>
+              <TypingDots color={COLORS.text} />
+            </div>
+          </div>
+        )}
       </div>
       <form style={composer} onSubmit={submit}>
         <input
           style={field}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            onDraft?.(e.target.value);
+          }}
           maxLength={CHAT_MAX_LENGTH}
           placeholder={canSend ? 'Escribe un mensaje' : 'Conectando…'}
           enterKeyHint="send"

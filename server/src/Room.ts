@@ -193,6 +193,7 @@ export class Room {
     if (client.seat === null || this.seats[client.seat] !== client) return;
     this.seats[client.seat] = null;
     this.inputs[client.seat] = IDLE_INPUT;
+    this.broadcast({ type: 'typing', seat: client.seat, typing: false });
     this.broadcastPresence();
   }
 
@@ -234,6 +235,9 @@ export class Room {
         this.broadcast({ type: 'chat', message: entry });
         break;
       }
+      case 'typing':
+        this.broadcast({ type: 'typing', seat: client.seat, typing: message.typing === true });
+        break;
       case 'report': {
         if (typeof message.report !== 'object' || message.report === null) break;
         this.reports[client.seat] = { report: message.report, receivedAt: Date.now() };

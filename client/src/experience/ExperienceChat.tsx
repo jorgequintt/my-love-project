@@ -51,7 +51,15 @@ export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
                 ✕
               </button>
             </div>
-            <Chat messages={net.chat} seat={net.seat} canSend={net.status === 'online'} onSend={(text) => net.send({ type: 'chat', text })} />
+            <Chat
+              messages={net.chat}
+              seat={net.seat}
+              canSend={net.status === 'online'}
+              onSend={(text) => net.send({ type: 'chat', text })}
+              onDraft={(draft) => net.typed(draft)}
+              onTyping={(focused) => !focused && net.stopTyping()}
+              otherTyping={net.seat !== null && net.typing[net.seat === 0 ? 1 : 0]}
+            />
           </div>
         </Screen>
       )}

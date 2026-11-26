@@ -32,6 +32,9 @@ export type PeerReport = { report: ClientReport; receivedAt: number };
 
 const PING_INTERVAL_MS = 1000;
 const RECONNECT_DELAY_MS = 1500;
+// Mientras se teclea, se repite el aviso de que se escribe; sin teclear un rato, se apaga.
+const TYPING_REPEAT_MS = 3000;
+const TYPING_IDLE_MS = 5000;
 const INPUT_HEARTBEAT_MS = 150;
 const CLOCK_SAMPLES = 10;
 
@@ -57,6 +60,8 @@ export class Connection {
   welcomed = false;
   phase: RoomPhase = 'lobby';
   chat: ChatMessage[] = [];
+  // Quién está escribiendo en el chat ahora (los tres puntitos).
+  typing: [boolean, boolean] = [false, false];
   reports: [PeerReport | null, PeerReport | null] = [null, null];
   // Cambia con cada novedad para la interfaz; sirve de instantánea para useSyncExternalStore.
   version = 0;
@@ -89,6 +94,9 @@ export class Connection {
   private lastInputKey = '';
   private lastInputSentAt = 0;
   private closed = false;
+  private typingSentAt = 0;
+  private typingIdle: number | null = null;
+  private readonly typingExpiry: [number | null, number | null] = [null, null];
 
   constructor(options: ConnectionOptions) {
     this.options = options;
@@ -120,6 +128,7 @@ export class Connection {
       if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
       this.pingTimer = null;
       this.connected = [false, false];
+      this.typing = [false, false];
       if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
       else this.setStatus('offline');
       if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
@@ -166,6 +175,12 @@ export class Connection {
 
   send(message: ClientMessage) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    // Al otro, el mensaje mismo ya le quita los puntitos; el próximo que se escriba vuelve a avisar enseguida.
+    if (message.type === 'chat') {
+      if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+      this.typingIdle = null;
+      this.typingSentAt = 0;
+    }
   }
 
   // Se envía al cambiar y, si no cambia, como latido periódico para que el servidor no la dé por perdida.
@@ -182,6 +197,40 @@ export class Connection {
   setNetPreset(preset: NetPreset) {
     this.netPreset = preset;
     this.send({ type: 'netSim', sim: NET_PRESETS[preset].sim });
+    this.changed();
+  }
+
+  /**
+   * Lo que hay escrito en el campo del chat, a cada tecla: avisa que se está escribiendo (repetido cada tanto mientras
+   * se teclea) y deja de avisar al vaciar el campo, al mandar, o tras unos segundos sin teclear, como WhatsApp.
+   */
+  typed(draft: string) {
+    if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+    this.typingIdle = null;
+    if (!draft.trim()) return this.stopTyping();
+    const now = performance.now();
+    if (now - this.typingSentAt > TYPING_REPEAT_MS) {
+      this.typingSentAt = now;
+      this.send({ type: 'typing', typing: true });
+    }
+    this.typingIdle = window.setTimeout(() => this.stopTyping(), TYPING_IDLE_MS);
+  }
+
+  stopTyping() {
+    if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+    this.typingIdle = null;
+    if (this.typingSentAt === 0) return;
+    this.typingSentAt = 0;
+    this.send({ type: 'typing', typing: false });
+  }
+
+  // Si el aviso de que paró se pierde, los puntitos se van solos.
+  private showTyping(seat: Seat, typing: boolean) {
+    const expiry = this.typingExpiry[seat];
+    if (expiry !== null) window.clearTimeout(expiry);
+    this.typingExpiry[seat] = typing ? window.setTimeout(() => this.showTyping(seat, false), TYPING_REPEAT_MS * 2) : null;
+    if (this.typing[seat] === typing) return;
+    this.typing = seat === 0 ? [typing, this.typing[1]] : [this.typing[0], typing];
     this.changed();
   }
 
@@ -254,7 +303,11 @@ export class Connection {
         break;
       case 'chat':
         this.chat = [...this.chat, message.message];
+        this.showTyping(message.message.seat, false);
         this.changed();
+        break;
+      case 'typing':
+        this.showTyping(message.seat, message.typing);
         break;
       case 'report':
         this.storeReport(message.seat, message.report, message.ageMs);

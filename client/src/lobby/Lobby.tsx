@@ -71,7 +71,18 @@ export function Lobby({ net, role, preloader, ready, onReady, onLogout, devPanel
         {role === 'el' && <HostPanel net={net} />}
       </div>
 
-      <Chat messages={net.chat} seat={net.seat} canSend={online} onSend={(text) => net.send({ type: 'chat', text })} onTyping={setTyping} />
+      <Chat
+        messages={net.chat}
+        seat={net.seat}
+        canSend={online}
+        onSend={(text) => net.send({ type: 'chat', text })}
+        onTyping={(focused) => {
+          setTyping(focused);
+          if (!focused) net.stopTyping();
+        }}
+        onDraft={(draft) => net.typed(draft)}
+        otherTyping={net.seat !== null && net.typing[net.seat === 0 ? 1 : 0]}
+      />
     </Screen>
   );
 }
