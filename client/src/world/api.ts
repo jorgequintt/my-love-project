@@ -1,5 +1,5 @@
 import type { MediaRef, WorldDoc } from '@shared/world/types.ts';
-import { serverHttpUrl } from '../net/server';
+import { serverHttpUrl, serverReady } from '../net/server';
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -27,6 +27,7 @@ export async function fetchWorld(token: string): Promise<WorldDoc> {
   const saved = savedWorld();
   const headers: Record<string, string> = { ...auth(token) };
   if (saved) headers['x-have-revision'] = String(saved.revision);
+  await serverReady;
   const response = await fetch(serverHttpUrl('/world'), { headers, cache: 'no-store' });
   if (!response.ok) throw await failure(response);
   const body = (await response.json()) as WorldDoc | { unchanged: true; revision: number };

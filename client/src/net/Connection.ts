@@ -17,7 +17,7 @@ import {
 import { EMPTY_STATS, type MinigameStats } from '@shared/minigames/catalog.ts';
 import { CLOSED_PORTAL, type PortalState } from '@shared/portal.ts';
 import type { BodyInput, BodyParams } from '@shared/simulation.ts';
-import { serverWsUrl } from './server';
+import { serverReady, serverWsUrl } from './server';
 
 // 'unauthorized': el servidor rechazó la sesión (por ejemplo, cambió la contraseña).
 // 'replaced': el mismo personaje entró desde otra pestaña o teléfono.
@@ -32,6 +32,7 @@ export type PeerReport = { report: ClientReport; receivedAt: number };
 
 const PING_INTERVAL_MS = 1000;
 const RECONNECT_DELAY_MS = 1500;
+let serverSettled = false;
 // Mientras se teclea, se repite el aviso de que se escribe; sin teclear un rato, se apaga.
 const TYPING_REPEAT_MS = 3000;
 const TYPING_IDLE_MS = 5000;
@@ -106,6 +107,14 @@ export class Connection {
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     this.closed = false;
     this.setStatus('connecting');
+    // La primera vez, después de saber dónde quedó hoy el servidor.
+    if (!serverSettled) {
+      void serverReady.then(() => {
+        serverSettled = true;
+        if (!this.closed) this.connect();
+      });
+      return;
+    }
     const socket = new WebSocket(serverWsUrl());
     this.socket = socket;
 

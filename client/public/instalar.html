@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Instalar Nuestra casita</title>
+    <meta name="theme-color" content="#241a30" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <style>
+      :root {
+        --bg: #241a30;
+        --card: #33253f;
+        --text: #f6e3ea;
+        --muted: #c9b3c4;
+        --rose: #e7a3bd;
+        --candle: #ffd68c;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: linear-gradient(180deg, var(--bg), #4a2f4f);
+        color: var(--text);
+        font: 16px/1.5 -apple-system, system-ui, sans-serif;
+        padding: max(24px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+      }
+      main { max-width: 440px; margin: 0 auto; }
+      header { text-align: center; margin-bottom: 24px; }
+      header img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      h1 { font-size: 24px; margin: 14px 0 4px; }
+      header p { margin: 0; color: var(--muted); }
+      ol { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+      li {
+        counter-increment: step;
+        background: var(--card);
+        border-radius: 16px;
+        padding: 14px 16px 14px 56px;
+        margin-bottom: 12px;
+        position: relative;
+      }
+      li::before {
+        content: counter(step);
+        position: absolute;
+        left: 14px;
+        top: 14px;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--rose);
+        color: var(--bg);
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+      }
+      li strong { color: var(--candle); }
+      .icon {
+        display: inline-grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.12);
+        vertical-align: middle;
+        margin: 0 2px;
+      }
+      .note { color: var(--muted); font-size: 14px; text-align: center; margin-top: 20px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icons/icon-180.png" alt="" />
+        <h1>Nuestra casita</h1>
+        <p>Cómo dejarla en tu iPhone</p>
+      </header>
+      <ol>
+        <li>Abre el enlace del juego en <strong>Safari</strong> (no en otra app).</li>
+        <li>
+          Toca el botón de <strong>Compartir</strong>
+          <span class="icon" aria-hidden="true">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 11V1M4.5 4.5 8 1l3.5 3.5M3 7H1.5v10h13V7H13" /></svg>
+          </span>
+          abajo en la pantalla.
+        </li>
+        <li>Baja un poco y elige <strong>Agregar a inicio</strong>. Toca <strong>Agregar</strong>.</li>
+        <li>Desde ahora ábrela con la casita de tu pantalla de inicio, no desde Safari.</li>
+        <li>La primera vez te pide la contraseña y baja el juego (unos 5 MB). Después ya no lo vuelve a bajar: solo lo poquito que cambie.</li>
+      </ol>
+      <p class="note">El enlace es siempre el mismo. ♡</p>
+    </main>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 import type { LoginResponse, Role } from '@shared/protocol.ts';
-import { serverHttpUrl } from '../net/server';
+import { serverHttpUrl, serverReady } from '../net/server';
 
 export type Session = { role: Role; token: string };
 
@@ -26,6 +26,7 @@ export function saveSession(session: Session | null) {
 
 export async function login(password: string): Promise<Session> {
   let response: Response;
+  await serverReady;
   try {
     response = await fetch(serverHttpUrl('/login'), {
       method: 'POST',
