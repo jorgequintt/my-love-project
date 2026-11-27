@@ -91,6 +91,10 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
   de la casita): solo se dibuja lo que mira la cámara y está cerca; lo lejano, simplificado (árboles como siluetas
   planas, montañas de pocos polígonos), con niebla suave que esconde el borde. Presupuesto a medir: menos de 150
   dibujos por cuadro y 30 cuadros por segundo en el iPhone 7 (se mide con el diagnóstico del teléfono).
+- **JU-50a** *borrador* — Propuesta del mapa, para que Jorge elija antes de construir (como con el bosque):
+  `juntos-mapa.svg`. Del mirador de hoy (al norte) sale un sendero hacia las faldas (prados de flores), el lago con su
+  muelle y la cascada, y sube en zigzag por la montaña hasta la cumbre; en el camino, el puente colgante y la cueva.
+  Las misiones de JU-53 quedan repartidas por ahí.
 - **JU-52** *borrador* — La montaña tiene altura de verdad (se sube caminando), y el servidor usa el mismo relieve para
   que los dos coincidan.
 - **JU-53** *decidido* — Muchas sorpresas, misiones y actividades con desenlace para descubrir juntos. *borrador*, para

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -330 400 470" width="800" height="940" font-family="Georgia, serif">
+<rect x="-200" y="-330" width="400" height="470" fill="#241a30"/>
+<circle cx="0" cy="-255" r="95" fill="#3d3348" stroke="#2a2134" stroke-width="0.6"/>
+<circle cx="0" cy="-255" r="75" fill="#4a3d55" stroke="#2a2134" stroke-width="0.6"/>
+<circle cx="0" cy="-255" r="55" fill="#584964" stroke="#2a2134" stroke-width="0.6"/>
+<circle cx="0" cy="-255" r="35" fill="#675774" stroke="#2a2134" stroke-width="0.6"/>
+<circle cx="0" cy="-255" r="18" fill="#7a6a86" stroke="#2a2134" stroke-width="0.6"/>
+<text x="0" y="-250" fill="#f4e9dc" font-size="9" text-anchor="middle">▲ La cumbre (45 m)</text>
+<path d="M -150 -110 Q 0 -190 150 -110 L 150 -150 Q 0 -230 -150 -150 Z" fill="#4c5a3e" opacity="0.55"/>
+<text x="-120" y="-135" fill="#cfe0b8" font-size="8">Las faldas (prados de flores)</text>
+<ellipse cx="55" cy="-150" rx="34" ry="20" fill="#3f6f8f" stroke="#9fc6dd" stroke-width="0.8"/>
+<text x="55" y="-148" fill="#e5f2fa" font-size="8" text-anchor="middle">El lago y el muelle</text>
+<path d="M 70 -215 L 62 -172" stroke="#bfe3f5" stroke-width="3" stroke-dasharray="3 2"/>
+<text x="78" y="-200" fill="#bfe3f5" font-size="8">La cascada</text>
+<circle cx="0" cy="0" r="110" fill="#2f4a33" stroke="#8fb27f" stroke-width="1"/>
+<text x="0" y="0" fill="#dfeccf" font-size="11" text-anchor="middle">El bosque de hoy (110 m)</text>
+<circle cx="-45" cy="0" r="2.5" fill="#f2c4d6"/><text x="-41" y="3" fill="#f2c4d6" font-size="7">Cabaña</text>
+<circle cx="0" cy="4" r="2.5" fill="#f2c4d6"/><text x="4" y="7" fill="#f2c4d6" font-size="7">Claro de la luna</text>
+<circle cx="0" cy="-100" r="2.5" fill="#f2c4d6"/><text x="4" y="-97" fill="#f2c4d6" font-size="7">Mirador</text>
+<circle cx="50" cy="55" r="2.5" fill="#f2c4d6"/><text x="54" y="58" fill="#f2c4d6" font-size="7">Jardín secreto</text>
+<circle cx="55" cy="-20" r="2.5" fill="#f2c4d6"/><text x="59" y="-17" fill="#f2c4d6" font-size="7">Laguito</text>
+<circle cx="-35" cy="70" r="2.5" fill="#f2c4d6"/><text x="-31" y="73" fill="#f2c4d6" font-size="7">Prado</text>
+<polyline points="0,-100 -30,-130 20,-165 -25,-195 15,-222 -10,-240 0,-255" fill="none" stroke="#e8c27a" stroke-width="1.6" stroke-dasharray="4 2"/>
+<text x="-60" y="-118" fill="#e8c27a" font-size="8">El sendero en zigzag</text>
+<text x="40" y="-130" font-size="12" text-anchor="middle">🏮</text>
+<text x="-22" y="-178" font-size="12" text-anchor="middle">🌉</text>
+<text x="-60" y="-215" font-size="12" text-anchor="middle">✨</text>
+<text x="0" y="-268" font-size="12" text-anchor="middle">🌠</text>
+<text x="-120" y="-60" font-size="12" text-anchor="middle">🦊</text>
+<text x="92" y="-140" font-size="12" text-anchor="middle">🍾</text>
+<g transform="translate(-195,120)">
+<text x="0" y="0" font-size="0"></text>
+<text x="0" y="0" font-size="0"></text>
+<text x="0" y="0" font-size="0"></text>
+<text x="0" y="0" font-size="0"></text>
+<text x="0" y="0" font-size="0"></text>
+<text x="0" y="0" font-size="0"></text>
+</g>
+<text x="-195" y="-317" fill="#f4e9dc" font-size="10">Propuesta del mapa grande (borrador, JU-50 a JU-53)</text>
+<text x="-195" y="-303" fill="#e9d8e6" font-size="8">🏮 La linterna perdida (piezas repartidas; se arma en el lago)</text>
+<text x="-195" y="-292" fill="#e9d8e6" font-size="8">🌉 El puente colgante (uno en la palanca, el otro cruza)</text>
+<text x="-195" y="-281" fill="#e9d8e6" font-size="8">✨ La cueva de las luciérnagas (llamar los dos a la vez)</text>
+<text x="-195" y="-270" fill="#e9d8e6" font-size="8">🌠 La estrella fugaz (sentados en la cumbre, de noche)</text>
+<text x="-195" y="-259" fill="#e9d8e6" font-size="8">🦊 El zorrito guía (de la mano, hasta un lugar escondido)</text>
+<text x="-195" y="-248" fill="#e9d8e6" font-size="8">🍾 Mensajes en botellas (en la orilla del lago)</text>
+<text x="-195" y="135" fill="#a99bb3" font-size="7">Norte arriba. Escala aproximada en metros. El mundo pasa de 110 m a unos 330 m hacia el norte.</text>
+</svg>
