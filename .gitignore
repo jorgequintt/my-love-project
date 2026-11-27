@@ -4,5 +4,6 @@ dist
 server/secrets.json
 server/data
 server/data-prod
+server/data-prueba
 *.tsbuildinfo
 deploy

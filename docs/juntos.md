@@ -166,3 +166,16 @@ siguiente. Nada se publica sin Jorge.
   (Él) y tumbarlo (Ella) salen directo; de cargarla solo la baja Él. El picnic trae su manta de cuadros y una canastita.
   Taller: `?modelos=juntos` (cada interacción, su línea de tiempo y varias cámaras). Probado con la Ella bot en la sala
   de prueba: abrazo, beso, picnic y cargarla.
+- **Paso 2 (andando, 27 nov).** La cabaña de troncos: 11 × 8 m, sala con chimenea de piedra (con fuego), cocinita al
+  fondo, dormitorio en el rincón de atrás con la cama grande (cabecera de troncos, sin dosel para que se los vea), porche
+  techado con barandas y escalones, ventanas grandes con vidrio. Las paredes que tapan a alguno de los dos (adentro)
+  bajan a un zócalo y vuelven a subir (CV-43); el techo queda. La pintura de las paredes baja con ellas. En la cama
+  (♡ → «A la cama», junto a la cama) se acuestan en tres posiciones (en su pecho, de cucharita, de frente) y un botón
+  cambia de una a otra. *Quitado*: la cobija encima de los dos (una caja rígida que atravesaba los cuerpos); se acuestan
+  sobre el edredón de la cama. El mundo de desarrollo se actualizó (la cama, el cofre y el buzón en su lugar nuevo, 10
+  plantas despejadas); el generador del bosque hace lo mismo al publicar.
+- **Paso 3 (hecho, 27 nov).** Enlace de prueba para el teléfono: servidor de la rama en el puerto 8790 con sus propios
+  datos (`server/data-prueba`, copia de los de desarrollo; nunca los de producción) y su túnel:
+  https://bucks-frequent-rogers-due.trycloudflare.com (pestañas «prueba juntos» y «túnel prueba»). Al compilar de nuevo
+  se reinicia solo el servidor; el enlace no cambia mientras el túnel siga abierto.
+
