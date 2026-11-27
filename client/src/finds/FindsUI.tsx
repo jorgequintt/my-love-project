@@ -7,6 +7,7 @@ import { onCall } from '../experience/calls';
 import { furnitureEntry } from '../house/furniture';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { useContextAction } from '../ui/ContextActions';
 import { onForest } from './events';
 import { GATHERING, availableFinds, dayNumber, materialLabel, type MaterialId, type Spot } from './finds';
 
@@ -131,14 +132,11 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
     }
     setNear(null);
   };
+  // «Abrir el regalito» sale en el lugar de las acciones (ContextActions).
+  useContextAction(near ? { id: 'regalito', icon: '🎁', label: 'Abrir el regalito', priority: 5, run: pick } : null);
 
   return (
     <>
-      {near && (
-        <button style={pill} onPointerDown={(e) => e.stopPropagation()} onClick={pick}>
-          Abrir el regalito
-        </button>
-      )}
       <div style={toastStack} aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} style={toastStyle}>
@@ -150,21 +148,6 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
   );
 }
 
-const pill: CSSProperties = {
-  position: 'fixed',
-  left: '50%',
-  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 226px)',
-  transform: 'translateX(-50%)',
-  minHeight: 44,
-  padding: '10px 20px',
-  borderRadius: 999,
-  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
-  background: PALETTE.pink,
-  color: COLORS.onCandle,
-  font: `700 15px ${SANS}`,
-  whiteSpace: 'nowrap',
-  zIndex: 3,
-};
 const toastStack: CSSProperties = {
   position: 'fixed',
   top: 'calc(max(12px, env(safe-area-inset-top)) + 96px)',

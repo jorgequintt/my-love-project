@@ -7,6 +7,7 @@ import { coupleView } from '../couple/Couple';
 import { GATHERING, materialCount } from '../finds/finds';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { useContextAction } from '../ui/ContextActions';
 import { assetGeometry } from '../world/builders';
 import { fading } from '../world/WorldScene';
 
@@ -63,7 +64,10 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
     return () => window.clearInterval(timer);
   }, [house, seat]);
 
-  if (!inGarden) return null;
+  // «Plantar una flor» sale en el lugar de las acciones (ContextActions); al tocarlo, se eligen las flores aquí.
+  useContextAction(inGarden && !choosing ? { id: 'plantar', icon: '🌷', label: 'Plantar una flor', priority: 2, run: () => setChoosing(true) } : null);
+
+  if (!inGarden || !choosing) return null;
   // Sin recolección, plantar es gratis.
   const flowers = GATHERING ? materialCount(keep, 'flores') : Infinity;
   const plant = (type: AssetType) => {
@@ -76,21 +80,15 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
 
   return (
     <div style={wrap} data-juntos-hide onPointerDown={(e) => e.stopPropagation()}>
-      {choosing ? (
-        <div style={row}>
-          {GARDEN_FLOWERS.map((f) => (
-            <button key={f.type} aria-label={f.label} title={f.label} style={swatch(f.hex)} disabled={flowers < 1} onClick={() => plant(f.type)} />
-          ))}
-          <button style={small} onClick={() => setChoosing(false)}>
-            Listo
-          </button>
-        </div>
-      ) : (
-        <button style={pill} onClick={() => setChoosing(true)}>
-          {GATHERING ? `Plantar una flor (${flowers})` : 'Plantar una flor'}
+      <div style={row}>
+        {GARDEN_FLOWERS.map((f) => (
+          <button key={f.type} aria-label={f.label} title={f.label} style={swatch(f.hex)} disabled={flowers < 1} onClick={() => plant(f.type)} />
+        ))}
+        <button style={small} onClick={() => setChoosing(false)}>
+          Listo
         </button>
-      )}
-      {choosing && flowers < 1 && <div style={hint}>Junta flores en el bosque para plantar</div>}
+      </div>
+      {flowers < 1 && <div style={hint}>Junta flores en el bosque para plantar</div>}
     </div>
   );
 }

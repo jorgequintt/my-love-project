@@ -4,6 +4,7 @@ import type { Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { useContextAction } from '../ui/ContextActions';
 import { allNotes, collectedNotes, LETTER_TITLES, lettersBy, lettersFor, worldNotes, type Letter, type Note } from './notes';
 import { MAX_SECONDS, playVoice, startRecording, stopVoice, type Recording } from './voice';
 
@@ -63,7 +64,11 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
     else if (near.kind === 'mailbox') setSheet({ kind: 'mailbox' });
     else if (near.kind === 'chest') setSheet({ kind: 'chest' });
   };
+  // Lo de cerca (leer una notita, el buzón, el cofre) sale en el lugar de las acciones (ContextActions).
+  const nearIcon = !near ? '' : near.kind === 'note' ? '💌' : near.kind === 'own-note' ? '📝' : near.kind === 'mailbox' ? '📬' : '🧰';
   const nearLabel = !near ? null : near.kind === 'note' ? 'Leer la notita' : near.kind === 'own-note' ? 'Tu notita' : near.kind === 'mailbox' ? (unread > 0 ? `Buzón (${unread})` : 'Buzón') : 'El cofre';
+
+  useContextAction(!sheet && nearLabel ? { id: 'cerca', icon: nearIcon, label: nearLabel, priority: 4, run: openNear } : null);
 
   return (
     <>
@@ -72,11 +77,7 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
           Notita
         </button>
       )}
-      {!sheet && nearLabel && (
-        <button style={nearPill} data-juntos-hide onClick={openNear}>
-          {nearLabel}
-        </button>
-      )}
+
       {sheet && (
         <div style={sheetStyle} onPointerDown={(e) => e.stopPropagation()}>
           <div style={header}>
@@ -324,21 +325,6 @@ const noteButton: CSSProperties = {
   font: `600 11px ${SANS}`,
   zIndex: 2,
   touchAction: 'manipulation',
-};
-const nearPill: CSSProperties = {
-  position: 'fixed',
-  left: '50%',
-  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 178px)',
-  transform: 'translateX(-50%)',
-  minHeight: 40,
-  padding: '8px 18px',
-  borderRadius: 999,
-  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
-  background: COLORS.candle,
-  color: COLORS.onCandle,
-  font: `600 14px ${SANS}`,
-  whiteSpace: 'nowrap',
-  zIndex: 2,
 };
 const sheetStyle: CSSProperties = {
   position: 'fixed',

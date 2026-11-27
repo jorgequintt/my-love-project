@@ -4,6 +4,7 @@ import type { Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { useContextAction } from '../ui/ContextActions';
 import { FURNITURE, furnitureEntry } from './furniture';
 import { decorLayout } from './layout';
 import { FIND_HOME, PLACES, type PlaceId } from '@shared/world/places.ts';
@@ -97,14 +98,10 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
     keep.set('pintura', which, { color: String(now.color), patron: String(now.patron), ...fields });
   };
 
-  if (!inside) return null;
-  if (!open) {
-    return (
-      <button style={openButton} onClick={() => setOpen(true)}>
-        Decorar
-      </button>
-    );
-  }
+  // «Decorar» sale en el lugar de las acciones (ContextActions).
+  useContextAction(inside && !open ? { id: 'decorar', icon: '🎨', label: 'Decorar', priority: 1, run: () => setOpen(true) } : null);
+
+  if (!inside || !open) return null;
 
   return (
     <div style={sheet} onPointerDown={(e) => e.stopPropagation()}>
@@ -264,20 +261,6 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
-const openButton: CSSProperties = {
-  position: 'fixed',
-  top: 'calc(max(12px, env(safe-area-inset-top)) + 44px)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  zIndex: 3,
-  minHeight: 40,
-  padding: '8px 18px',
-  borderRadius: 999,
-  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
-  background: COLORS.candle,
-  color: COLORS.onCandle,
-  font: `600 14px ${SANS}`,
-};
 const sheet: CSSProperties = {
   position: 'fixed',
   left: 0,

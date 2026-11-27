@@ -54,6 +54,7 @@ import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
 import { GladeControls } from '../ui/GladeControls';
 import { TogetherControls } from '../ui/TogetherControls';
+import { ContextSlot } from '../ui/ContextActions';
 import { PortalPanel } from './PortalPanel';
 import { CANVAS_COLOR } from './BaseScene';
 
@@ -355,6 +356,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
+          <ContextSlot />
           {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} fire={fire} keep={keep} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
