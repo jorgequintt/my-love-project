@@ -1,4 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import type { KeepStore } from '../keep/store';
+import { lanternHands } from '../couple/together';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
 import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
@@ -22,6 +24,7 @@ const OPTIONS: Option[] = [
   { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
   { kind: 'cama', icon: '🛏️', label: 'A la cama' },
   { kind: 'fogata', icon: '🔥', label: 'Fogata' },
+  { kind: 'farolitos', icon: '🏮', label: 'Farolitos' },
 ];
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
 // Lo que dice la invitación, y el botón para aceptarla.
@@ -31,12 +34,14 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
   picnic: ['quiere hacer un picnic contigo', 'Acostarnos 🧺'],
   cama: ['quiere acostarse contigo', 'Acostarnos 🛏️'],
   fogata: ['quiere tostar malvaviscos contigo', 'Vamos 🔥'],
+  farolitos: ['quiere soltar farolitos contigo', 'Sí ✨'],
 };
-const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos' };
+const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo' };
 
-export function TogetherControls({ net, hidden, bed, fire }: { net: Connection; hidden: boolean; bed: Item | null; fire: { x: number; z: number } | null }) {
+export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connection; hidden: boolean; bed: Item | null; fire: { x: number; z: number } | null; keep?: KeepStore }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
+  const [wish, setWish] = useState('');
   // La distancia entre los dos cambia sin avisar a la interfaz: se mira unas veces por segundo.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -89,6 +94,49 @@ export function TogetherControls({ net, hidden, bed, fire }: { net: Connection; 
     const t = (net.serverNow() - together.startedAt) / 1000;
     const label = LEAVE[together.kind];
     const mine = together.kind === 'cargar' ? me === 0 : together.kind === 'tumbar' ? me === 0 && t > TUMBAR_LOCK_S : together.kind !== 'beso';
+    if (together.kind === 'farolitos' && keep) {
+      // Cada uno escribe su deseo (secreto: el otro no lo ve) y suelta su farolito.
+      const mine = lanternHands.released[me];
+      const theirs = lanternHands.released[other];
+      const release = () => {
+        const text = wish.trim();
+        if (!text) return;
+        keep.set('farolito', keep.newKey('f'), {
+          texto: text,
+          por: me,
+          x: Math.round(coupleView.x[me] * 100) / 100,
+          z: Math.round(coupleView.z[me] * 100) / 100,
+          at: Date.now(),
+          sesion: together.startedAt,
+        });
+        setWish('');
+      };
+      return (
+        <div style={cardTop} onPointerDown={(e) => e.stopPropagation()}>
+          {!mine ? (
+            <>
+              <p style={cardText}>Pide un deseo 🏮</p>
+              <input style={wishField} value={wish} maxLength={140} placeholder="Tu deseo (es secreto)…" onChange={(e) => setWish(e.target.value)} />
+              <div style={row}>
+                <button style={secondary} onClick={() => net.send({ type: 'togetherEnd' })}>
+                  Ahora no
+                </button>
+                <button style={{ ...primary, opacity: wish.trim() ? 1 : 0.5 }} disabled={!wish.trim()} onClick={release}>
+                  Soltar 🏮
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p style={cardText}>{theirs ? 'Mira cómo suben juntos ✨' : `Esperando el de ${name(other)}…`}</p>
+              <button style={secondary} onClick={() => net.send({ type: 'togetherEnd' })}>
+                {label}
+              </button>
+            </>
+          )}
+        </div>
+      );
+    }
     if (together.kind === 'fogata') {
       // Tostar (se mantiene), comer, y un aviso cortito de cómo salió.
       const event = campfire.lastEvent && performance.now() - campfire.lastEvent.at < 2200 ? campfire.lastEvent : null;
@@ -239,6 +287,8 @@ const leave: CSSProperties = {
   touchAction: 'manipulation',
   zIndex: 3,
 };
+// 16 px o más: con menos, iOS hace zoom al enfocar.
+const wishField: CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, border: `1px solid ${COLORS.overlayLine}`, background: alpha(PALETTE.pink, 0.08), color: COLORS.text, font: `16px ${SANS}`, outline: 'none' };
 const toast: CSSProperties = {
   position: 'fixed',
   left: '50%',
@@ -283,3 +333,5 @@ const primary: CSSProperties = {
   font: `600 15px ${SANS}`,
 };
 const secondary: CSSProperties = { ...primary, background: 'transparent', color: COLORS.overlayText, border: `1px solid ${COLORS.overlayLine}` };
+// Arriba (el teclado tapa la parte de abajo).
+const cardTop: CSSProperties = { ...card, bottom: 'auto', top: 'calc(max(12px, env(safe-area-inset-top)) + 56px)' };

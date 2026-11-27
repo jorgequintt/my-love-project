@@ -40,6 +40,7 @@ import { stressWorld } from '../world/stressWorld';
 import { GoldenToast } from '../ui/GoldenToast';
 import { dayClock } from '../world/dayClock';
 import { Rain } from '../world/Rain';
+import { Lanterns } from '../couple/Lanterns';
 import { Ambience } from '../world/Ambience';
 import { FIRE_AT, cottageRoom, toWorld } from '@shared/world/cottage.ts';
 import { ReactiveForest } from './ReactiveForest';
@@ -80,6 +81,7 @@ type Props = {
 const STRESS = import.meta.env.DEV && new URLSearchParams(location.search).has('estres');
 
 export function Experience({ keep, net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
+  if (import.meta.env.DEV) (window as unknown as { __keep?: KeepStore }).__keep = keep;
   const input = useMemo(() => new InputState(), []);
   const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
@@ -336,6 +338,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             {keep && house && <HouseDecor house={house} keep={keep} />}
             {keep && <Finds3D keep={keep} spots={spots} />}
             {keep && <GardenPlants keep={keep} />}
+            {keep && <Lanterns keep={keep} net={net} />}
             {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
@@ -352,7 +355,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
-          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} fire={fire} />}
+          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} fire={fire} keep={keep} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (

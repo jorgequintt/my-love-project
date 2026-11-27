@@ -28,7 +28,7 @@ type Frame = {
 };
 
 // Cuánto tarda en acomodarse al empezar y al terminar (s).
-export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4, fogata: 1.1 };
+export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4, fogata: 1.1, farolitos: 0.8 };
 const EXIT_S = 0.9;
 
 const UP = new Vector3(0, 1, 0);
@@ -126,6 +126,7 @@ export class TogetherAnimator {
   /** Después de animar a los dos: las manos sobre el otro. Devuelve si las manos son de la interacción. */
   arms(rigs: Rigs) {
     fireSticks.active = false;
+    lanternHands.active = false;
     if (!this.frame) {
       if (this.exiting >= 0) rigs.forEach((rig) => (['Left', 'Right'] as const).forEach((side) => rig.setArmGoal(side, null, 0)));
       return this.exiting >= 0;
@@ -151,6 +152,8 @@ function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame
       return inBed(t, rigs, time, ground);
     case 'fogata':
       return byTheFire(t, ground);
+    case 'farolitos':
+      return withLanterns(t, ground);
     default:
       return hug(t, rigs, time, ground);
   }
@@ -642,6 +645,54 @@ function byTheFire(t: Together, ground: number): Frame {
   };
 }
 
+// --- Los farolitos ---------------------------------------------------------------------------------------------------
+
+// La sorpresa de Claude (JU-65): lado a lado, cada uno sostiene su farolito con las dos manos delante del pecho; al
+// soltarlo, las manos bajan y miran hacia arriba cómo sube. Lanterns.tsx dibuja los farolitos.
+export const lanternHands = { active: false, at: [new Vector3(), new Vector3()], released: [false, false] };
+
+function withLanterns(t: Together, ground: number): Frame {
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const stand = (side: number) => {
+    const root = newRoot();
+    root.pos.set(t.x, ground, t.z).addScaledVector(l, side * 0.32);
+    yawQuat(t.yaw, root.quat);
+    return root;
+  };
+  // Cuánto miran hacia arriba (después de soltarlo).
+  const up = (i: number) => (lanternHands.released[i] ? -28 : 6);
+  return {
+    roots: [stand(1), stand(-1)],
+    poses: [{ bones: { Head: [up(0), -8, 0], Neck: [up(0) * 0.4, 0, 0] } }, { bones: { Head: [up(1), 8, 0], Neck: [up(1) * 0.4, 0, 0] } }],
+    closed: [0, 0],
+    kiss: 0,
+    lean: [0, lanternHands.released[1] ? 1 : 0],
+    arms: (r) => {
+      lanternHands.active = true;
+      r.forEach((rig, i) => {
+        const front = new Vector3();
+        const left = new Vector3();
+        rig.basis(front, left);
+        const center = rig.boneWorld('Chest', new Vector3()).addScaledVector(front, 0.3).addScaledVector(UP, -0.02);
+        lanternHands.at[i].copy(center).addScaledVector(UP, 0.05);
+        if (lanternHands.released[i]) {
+          // Ya lo soltó: las manos sueltas (él le pasa el brazo por la cintura a ella).
+          rig.setArmGoal('Left', null, 0);
+          rig.setArmGoal('Right', null, 0);
+          return;
+        }
+        for (const [side, sign] of [
+          ['Left', 1],
+          ['Right', -1],
+        ] as const) {
+          const hand = center.clone().addScaledVector(left, sign * 0.11);
+          rig.setArmGoal(side, hand, 1, 'frame', left.clone().multiplyScalar(-sign), { curl: 20 });
+        }
+      });
+    },
+  };
+}
+
 export { PICNIC_SIDE };
 
 /**
@@ -675,6 +726,15 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const s = SHOTS.picnic;
       position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
       look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
+      return true;
+    }
+    case 'farolitos': {
+      // De frente y un poco de lado; cuando alguno ya soltó el suyo, la cámara mira hacia arriba, al cielo.
+      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+      const sky = lanternHands.released[0] || lanternHands.released[1];
+      position.set(t.x, ground + (sky ? 1.2 : 1.6), t.z).addScaledVector(fb, sky ? -2.2 : 2.8).addScaledVector(lb, 0.8);
+      look.set(t.x, ground + (sky ? 9 : 1.2), t.z).addScaledVector(fb, sky ? 6 : 0);
       return true;
     }
     case 'fogata': {
