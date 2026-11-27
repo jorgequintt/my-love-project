@@ -27,7 +27,11 @@ export function allNotes(keep: KeepStore): Note[] {
 }
 
 /** Las que siguen en el mundo (sin recoger). */
-export const worldNotes = (keep: KeepStore) => allNotes(keep).filter((note) => !note.collected);
+// Las notitas en el mundo (y el cofre donde se guardan): apagadas (Jorge, 27 nov: «Quitemos las notitas»). El buzón con
+// sus cartas sigue. Lo ya guardado no se borra.
+export const NOTES = false;
+
+export const worldNotes = (keep: KeepStore) => (NOTES ? allNotes(keep).filter((note) => !note.collected) : []);
 
 /** Las del cofre: las recogidas, de la más nueva a la más vieja. */
 export const collectedNotes = (keep: KeepStore) =>

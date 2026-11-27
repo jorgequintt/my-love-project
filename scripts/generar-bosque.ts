@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRandom } from '../shared/src/random.ts';
 import { CATALOG } from '../shared/src/world/catalog.ts';
 import type { AssetType, Item, Path, Pond, WorldDoc } from '../shared/src/world/types.ts';
-import { BED_AT, CHEST_AT, COTTAGE, MAILBOX_AT, toWorld } from '../shared/src/world/cottage.ts';
+import { BED_AT, COTTAGE, MAILBOX_AT, toWorld } from '../shared/src/world/cottage.ts';
 import { PLACES } from '../shared/src/world/places.ts';
 
 const [, , basePath, outPath] = process.argv;
@@ -164,9 +164,7 @@ const house = put('cottage', PLACES.casita.x, PLACES.casita.z, { s: 1, r: HOUSE_
 {
   const at = toWorld(house, BED_AT.x, BED_AT.z);
   put('bed', at.x, at.z, { s: 1, r: HOUSE_R, block: 0 });
-  // El cofre de las notitas, adentro, bajo la ventana del frente a la derecha; el buzón, afuera junto al porche.
-  const box = toWorld(house, CHEST_AT.x, CHEST_AT.z);
-  put('chest', box.x, box.z, { s: 1, r: HOUSE_R + Math.PI, block: 0 });
+  // El buzón, afuera junto al porche. (Sin cofre: las notitas se quitaron, Jorge 27 nov.)
   const post = toWorld(house, MAILBOX_AT.x, MAILBOX_AT.z);
   put('mailbox', post.x, post.z, { s: 1, r: HOUSE_R, block: 0 });
 }

@@ -548,6 +548,9 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
+    // Si el otro no está, su cuerpo vuelve lejos también después de las correcciones del servidor (que lo deja donde
+    // estaba): si no, en los cuadros con corrección parecía estar en otro lado y el cielo parpadeaba (Jorge, 27 nov).
+    if (absent && partner !== null) state.bodies[partner].pos = { ...AWAY };
     onFrame?.(state);
 
     // Sin noticias del otro: se vuelve fantasma y el mundo pierde color.

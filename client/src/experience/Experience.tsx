@@ -176,7 +176,11 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
     ramp.at = now;
     let approach = 0;
     if (fountain) {
-      const [a, b] = state.bodies;
+      // Desde el medio de los dos; si el otro no está, desde uno mismo.
+      const own = net?.seat ?? null;
+      const partner = own === 0 ? 1 : own === 1 ? 0 : null;
+      const alone = net !== null && own !== null && partner !== null && (net.solo || !net.connected[partner]);
+      const [a, b] = alone && own !== null ? [state.bodies[own], state.bodies[own]] : state.bodies;
       const distance = Math.hypot((a.pos.x + b.pos.x) / 2 - fountain.x, (a.pos.z + b.pos.z) / 2 - fountain.z);
       const u = Math.min(1, Math.max(0, (STARS_FAR - distance) / (STARS_FAR - STARS_NEAR)));
       approach = u * u * (3 - 2 * u);

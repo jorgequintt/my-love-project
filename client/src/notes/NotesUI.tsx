@@ -5,7 +5,7 @@ import { coupleView } from '../couple/Couple';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 import { useContextAction } from '../ui/ContextActions';
-import { allNotes, collectedNotes, LETTER_TITLES, lettersBy, lettersFor, worldNotes, type Letter, type Note } from './notes';
+import { NOTES, allNotes, collectedNotes, LETTER_TITLES, lettersBy, lettersFor, worldNotes, type Letter, type Note } from './notes';
 import { MAX_SECONDS, playVoice, startRecording, stopVoice, type Recording } from './voice';
 
 /**
@@ -42,7 +42,7 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
       }
       if (best) return setNear((now) => (now?.key === best!.key && now.kind === best!.kind ? now : { kind: best!.kind, key: best!.key }));
       const closeTo = (item: Item | null, reach: number) => item !== null && Math.hypot(item.x - x, item.z - z) < reach;
-      const next = closeTo(mailbox, NEAR_THING) ? 'mailbox' : closeTo(chest, NEAR_THING) ? 'chest' : null;
+      const next = closeTo(mailbox, NEAR_THING) ? 'mailbox' : NOTES && closeTo(chest, NEAR_THING) ? 'chest' : null;
       setNear((now) => (now?.kind === next && !now?.key ? now : next ? { kind: next } : null));
     }, 250);
     return () => window.clearInterval(timer);
@@ -72,7 +72,7 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
 
   return (
     <>
-      {!sheet && (
+      {NOTES && !sheet && (
         <button style={noteButton} data-juntos-hide onPointerDown={(e) => e.stopPropagation()} onClick={() => setSheet({ kind: 'write-note' })}>
           Notita
         </button>
