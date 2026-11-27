@@ -13,7 +13,7 @@ import { BaseScene, CANVAS_COLOR } from './BaseScene';
  * Taller de las interacciones (?modelos=juntos, JU-14): los dos haciendo cada una, con su línea de tiempo, para mirarlas
  * desde varios ángulos y ajustar las poses. En desarrollo, `window.__juntos` deja elegir desde la consola.
  */
-const KINDS: TogetherKind[] = ['abrazo', 'beso', 'picnic', 'cargar', 'tumbar', 'cama'];
+const KINDS: TogetherKind[] = ['abrazo', 'beso', 'picnic', 'cargar', 'tumbar', 'cama', 'fogata'];
 const VIEWS = {
   frente: { pos: [2.6, 1.3, 0.2], look: [0, 0.9, 0] },
   lado: { pos: [0.2, 1.3, 2.8], look: [0, 0.9, 0] },
@@ -21,6 +21,7 @@ const VIEWS = {
   arriba: { pos: [0.6, 3.4, 0.9], look: [0, 0.2, 0] },
   cerca: { pos: [1.1, 1.55, 0.35], look: [0, 1.4, 0] },
   cama: { pos: [1.65, 2.2, -0.9], look: [-0.45, 0.7, 0] },
+  fogata: { pos: [3.6, 1.7, 0.9], look: [0.4, 0.7, 0] },
   camaArriba: { pos: [-0.1, 3.4, 0.05], look: [-0.1, 0.6, 0] },
   suelo: { pos: [-0.6, 1.3, 2.3], look: [-0.7, 0.25, 0] },
   espalda: { pos: [1.35, 1.15, 0.1], look: [0.1, 1.0, 0] },
