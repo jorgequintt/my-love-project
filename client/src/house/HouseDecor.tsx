@@ -9,7 +9,7 @@ import { DOOR_HEIGHT, ROOF_OVERHANG, ROOF_PITCH, WINDOW, WINDOWS } from '../gard
 import type { KeepStore } from '../keep/store';
 import { fading } from '../world/WorldScene';
 import { furnitureEntry, furnitureGeometry } from './furniture';
-import { colorHex, DEFAULT_PAINT, patternTexture, type PaintTarget } from './paint';
+import { colorHex, DEFAULT_PAINT, patternTexture, WHITE_WALLS, type PaintTarget } from './paint';
 import { decorLayout } from './layout';
 
 /**
@@ -36,7 +36,12 @@ export function HouseDecor({ house, keep }: { house: Item; keep: KeepStore }) {
       return mesh;
     };
     // La pintura: cada cosa pintada, con su color y patrón.
-    const paints = keep.all('pintura');
+    // Jorge, 27 nov: el techo verde de la cabaña (sin pintar), sin puerta, y las paredes de adentro todas blancas como la
+    // de la entrada. Solo el piso guarda lo que eligieron.
+    const paints: Record<string, { fields: Record<string, unknown> }> = { ...keep.all('pintura') };
+    delete paints.techo;
+    delete paints.puerta;
+    for (const wall of WHITE_WALLS) paints[wall] = { fields: { color: 'blanco-perla', patron: 'liso' } };
     for (const [target, thing] of Object.entries(paints)) {
       const color = String(thing.fields.color ?? DEFAULT_PAINT[target as PaintTarget]?.color ?? 'crema');
       const pattern = String(thing.fields.patron ?? 'liso');

@@ -20,7 +20,6 @@ const ROOF_DARK = '#354744';
 const STONE = '#9d9294';
 const STONE_DARK = '#857a7d';
 const FRAME = '#f4e9dc';
-const DOOR = '#8e5f45';
 const ROSE = '#e58fb0';
 const LEAF = '#6f8f68';
 const X = new Vector3(1, 0, 0);
@@ -287,15 +286,16 @@ function sofa(at: { x: number; z: number; yaw: number }, pillows: boolean, rando
   const dark = '#58766b';
   const local: BufferGeometry[] = [
     // La base y el cojín del asiento (de la cara del respaldo hacia adelante).
-    box(length, seat - 0.14, 0.74, dark, random, 0, (seat - 0.14) / 2 + 0.06, -back + 0.37),
-    box(length - 0.08, 0.13, 0.7, fabric, random, 0, seat - 0.065, -back + 0.36),
+    // (Poco hondo: las rodillas pasan el borde y los pies quedan delante, no adentro.)
+    box(length, seat - 0.14, 0.52, dark, random, 0, (seat - 0.14) / 2 + 0.06, -back + 0.26),
+    box(length - 0.08, 0.13, 0.5, fabric, random, 0, seat - 0.065, -back + 0.25),
     // El respaldo, y sus dos cojines finitos.
     box(length + 0.2, 0.82, 0.2, dark, random, 0, 0.47, -back - 0.1),
     ...[-1, 1].map((side) => box(length / 2 - 0.08, 0.4, 0.07, '#e9d6bf', random, side * (length / 4), seat + 0.25, -back + 0.035)),
     // Los brazos.
-    ...[-1, 1].map((side) => box(0.16, 0.62, 0.86, dark, random, side * (length / 2 + 0.02), 0.31, -back + 0.33)),
+    ...[-1, 1].map((side) => box(0.16, 0.62, 0.64, dark, random, side * (length / 2 + 0.02), 0.31, -back + 0.22)),
     // Las patitas.
-    ...[-1, 1].flatMap((side) => [-1, 1].map((end) => box(0.07, 0.06, 0.07, TIMBER, random, side * (length / 2 - 0.05), 0.03, -back + 0.37 + end * 0.3))),
+    ...[-1, 1].flatMap((side) => [-1, 1].map((end) => box(0.07, 0.06, 0.07, TIMBER, random, side * (length / 2 - 0.05), 0.03, -back + 0.26 + end * 0.2))),
   ];
   if (pillows)
     for (const side of [-1, 1]) {
@@ -318,14 +318,10 @@ export function cottage(random: Random) {
   // (Las tablas, 1 cm por encima del zócalo: con la misma altura las dos caras parpadeaban.)
   pieces.push(box(width - wall * 2, 0.05, depth - wall * 2, PLANK, random, 0, 0.045, 0));
   for (let z = -hd + wall + 0.3; z < hd - wall; z += 0.3) pieces.push(box(width - wall * 2, 0.05, 0.015, PLANK_DARK, random, 0, 0.048, z));
-  // La puerta: marco grueso y la hoja abierta hacia adentro, contra la pared, con un corazón.
+  // La entrada: un marco grueso.
   for (const side of [-1, 1]) pieces.push(box(0.14, DOOR_HEIGHT, wall + 0.08, TIMBER, random, side * (door / 2 + 0.07), DOOR_HEIGHT / 2, hd - wall / 2));
   pieces.push(box(door + 0.42, 0.18, wall + 0.08, TIMBER, random, 0, DOOR_HEIGHT + 0.09, hd - wall / 2));
-  const leaf = door - 0.12;
-  pieces.push(box(0.08, DOOR_HEIGHT - 0.1, leaf, DOOR, random, -door / 2 + 0.06, (DOOR_HEIGHT - 0.1) / 2, hd - wall - leaf / 2));
-  pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), ROSE, random), -door / 2 + 0.12, 1.3, hd - wall - leaf / 2 - 0.06));
-  pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), ROSE, random), -door / 2 + 0.12, 1.3, hd - wall - leaf / 2 + 0.06));
-  pieces.push(place(piece(new ConeGeometry(0.11, 0.15, 4), ROSE, random), -door / 2 + 0.12, 1.22, hd - wall - leaf / 2, tilt(Z, Math.PI)));
+  // (Sin hoja: la entrada queda abierta, Jorge 27 nov.)
 
   // ——— El porche (JU-31): piso de tablas, postes, barandas y dos escalones; su propio techito ———
   const pz = hd + porch / 2;
@@ -413,8 +409,8 @@ export function cottage(random: Random) {
   pieces.push(place(piece(new CylinderGeometry(0.12, 0.28, 0.65, 12), TIMBER, random), 4, 0.39, 2.3));
   for (const side of [-1, 1]) {
     const z = 2.3 + side * 1.12;
-    pieces.push(box(1.55, 0.14, 0.45, '#bd8e7e', random, 4, 0.46, z));
-    for (const dx of [-0.6, 0.6]) pieces.push(box(0.08, 0.37, 0.34, TIMBER, random, 4 + dx, 0.23, z));
+    pieces.push(box(1.55, 0.12, 0.42, '#bd8e7e', random, 4, 0.38, z));
+    for (const dx of [-0.6, 0.6]) pieces.push(box(0.08, 0.32, 0.34, TIMBER, random, 4 + dx, 0.16, z));
     pieces.push(place(piece(new CylinderGeometry(0.22, 0.22, 0.018, 18), FRAME, random), 4, 0.807, 2.3 + side * 0.5));
     pieces.push(place(piece(new CylinderGeometry(0.07, 0.06, 0.12, 10), '#8caa98', random), 4.4, 0.86, 2.3 + side * 0.45));
   }
@@ -422,13 +418,14 @@ export function cottage(random: Random) {
   for (let i = 0; i < 5; i++) pieces.push(place(piece(new SphereGeometry(0.075, 7, 5), i % 2 ? '#e5b6a1' : '#f6dfb9', random), 4 + Math.sin(i * 2.4) * 0.13, 1.12 + i % 2 * 0.1, 2.3 + Math.cos(i * 2.4) * 0.13));
   // The porch loveseat: linen cushions, a soft back and two suspension ropes.
   const sz = hd + porch / 2;
-  pieces.push(box(2.25, 0.16, 0.78, TIMBER, random, -4.4, 0.37, sz));
-  pieces.push(box(2.15, 0.15, 0.72, '#d4b7a0', random, -4.4, 0.51, sz));
+  // El asiento a la altura de sentarse (Jorge, 27 nov: «quedamos muy abajo»), poco hondo para que los pies queden fuera.
+  pieces.push(box(2.25, 0.14, 0.6, TIMBER, random, -4.4, 0.26, sz - 0.08));
+  pieces.push(box(2.15, 0.11, 0.56, '#d4b7a0', random, -4.4, 0.385, sz - 0.08));
   pieces.push(box(2.25, 0.6, 0.12, TIMBER, random, -4.4, 0.7, sz - 0.4));
   for (const side of [-1, 1]) {
     pieces.push(box(0.12, 0.42, 0.9, TIMBER, random, -4.4 + side * 1.1, 0.65, sz));
     pieces.push(place(piece(new CylinderGeometry(0.025, 0.025, porchTop - 0.48, 6), '#d5b98d', random), -4.4 + side * 1.04, (porchTop + 0.48) / 2, sz));
-    pieces.push(place(piece(new SphereGeometry(0.3, 10, 6), side < 0 ? '#879c87' : '#c68e83', random), -4.4 + side * 0.72, 0.75, sz - 0.12, undefined, new Vector3(1, 0.8, 0.5)));
+    pieces.push(place(piece(new SphereGeometry(0.22, 10, 6), side < 0 ? '#879c87' : '#c68e83', random), -4.4 + side * 0.86, 0.66, sz - 0.24, tilt(Z, side * 0.35), new Vector3(1, 1, 0.45)));
   }
   // Bedroom: an oversized woven rug, matching bedside tables, lamps and an ottoman.
   oval(BED_AT.x, BED_AT.z + 0.45, 2.25, 2.0, '#ad7b75');

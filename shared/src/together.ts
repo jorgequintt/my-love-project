@@ -21,7 +21,8 @@ export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
 export const BED_REACH = 3.5;
 
 // Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
-export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos', 'regazo'] as const;
+// Tumbarlo también se le puede pedir a ella («Que me tumbe», Jorge 27 nov: para probarlo desde él); ella lo hace directo.
+export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos', 'regazo', 'tumbar'] as const;
 export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
 export const isTogetherEnabled = (kind: TogetherKind) => kind !== 'farolitos' || FEATURES.farolitos;
 export const isProposedTogether = (kind: string): kind is ProposedTogether => (PROPOSED_TOGETHER as readonly string[]).includes(kind);

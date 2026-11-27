@@ -26,6 +26,7 @@ const OPTIONS: Option[] = [
   { kind: 'picnic', icon: '🧺', label: 'Picnic' },
   { kind: 'cargar', icon: '💞', label: 'Cargarla', only: 0 },
   { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
+  { kind: 'tumbar', icon: '💥', label: 'Que me tumbe', only: 0 },
   { kind: 'cama', icon: '🛏️', label: 'Un ratito juntos' },
   { kind: 'fogata', icon: '🔥', label: 'Fogata' },
   { kind: 'regazo', icon: '🛋️', label: 'En mis piernas', only: 0 },
@@ -42,6 +43,7 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
   cama: ['te invita a un ratito de calma, abrazados', 'Contigo ♡'],
   fogata: ['quiere tostar malvaviscos contigo', 'Vamos 🔥'],
   regazo: ['te quiere en sus piernas, junto al fuego', 'Sí ♡'],
+  tumbar: ['quiere que te lances encima y lo llenes de besos', '¡Al ataque! 💥'],
   farolitos: ['quiere soltar farolitos contigo', 'Sí ✨'],
 };
 const LEAVE: Partial<Record<TogetherKind, string>> = { manos: 'Soltarnos', abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo', regazo: 'Levantarnos' };
@@ -222,7 +224,7 @@ export function TogetherControls({ net, hidden, bed, fire, lap, keep }: { net: C
   const nearLap = !!lap && [0, 1].every((i) => Math.hypot(coupleView.x[i] - lap.x, coupleView.z[i] - lap.z) <= LAP_REACH);
   const choose = (option: Option) => {
     setOpen(false);
-    if (option.kind === 'cargar' || option.kind === 'tumbar') net.send({ type: 'together', kind: option.kind });
+    if (option.kind === 'cargar' || (option.kind === 'tumbar' && me === 1)) net.send({ type: 'together', kind: option.kind });
     else net.send({ type: 'propose', kind: option.kind as 'beso' });
   };
 

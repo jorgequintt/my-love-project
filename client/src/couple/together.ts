@@ -796,12 +796,14 @@ function byTheFire(t: Together, ground: number): Frame {
         const hand = fireSticks.hand[i].copy(shoulder).addScaledVector(tip.clone().sub(shoulder).normalize(), rig.reach * FIRE_POSE.stickReach);
         rig.setArmGoal(side, hand, 1, 'relaxed', null, { curl: 70 });
       });
-      // Él la abraza por la espalda; ella apoya la mano en su regazo.
+      // Él la abraza por la espalda; ella deja la mano de adentro apoyada en el tronco, a su lado (Jorge, 27 nov).
       const hf = new Vector3();
       const hl = new Vector3();
       her.basis(hf, hl);
       him.setArmGoal('Right', her.boneWorld('Spine', new Vector3()).addScaledVector(hf, -0.1).addScaledVector(hl, -0.1), 1, 'embrace', hf.clone(), { curl: 30 });
-      her.setArmGoal('Left', him.boneWorld('Hips', new Vector3()).addScaledVector(f, 0.28).addScaledVector(UP, 0.08), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
+      const beside = her.boneWorld('Hips', new Vector3()).addScaledVector(hl, 0.2).addScaledVector(hf, 0.04);
+      beside.y = ground + FIRE_LOG_TOP + 0.02;
+      her.setArmGoal('Left', beside, 1, 'relaxed', hf.clone(), { curl: 20 });
     },
   };
 }
@@ -811,6 +813,9 @@ function byTheFire(t: Together, ground: number): Frame {
 // Jorge, 27 nov: «un sofá junto a la chimenea donde me pueda sentar a mi novia en mis piernas». Él sentado en el sofá
 // del fuego; ella de lado sobre sus piernas (mirando hacia la izquierda de él, las piernas hacia el brazo del sofá),
 // recostada en él, con un brazo por su cuello. Él la sostiene por la espalda y le apoya la otra mano en las rodillas.
+// La altura de arriba del tronco de la fogata (m).
+const FIRE_LOG_TOP = 0.42;
+
 export const LAP = { lift: 0.13, headTurn: 18, lean: 6 };
 
 function onTheLap(t: Together, ground: number): Frame {

@@ -10,7 +10,7 @@ import type { Item } from '@shared/world/types.ts';
 import { cottage, bed, cottageGlow } from '../garden/cottage';
 import { createRandom } from '@shared/random.ts';
 import { Cabin } from '../house/Cabin';
-import { CharacterRig } from '../characters/CharacterRig';
+import { CharacterRig, HIS_SIT_SPREAD } from '../characters/CharacterRig';
 import { TogetherAnimator } from '../couple/together';
 import { coupleView } from '../couple/Couple';
 import { CANVAS_COLOR } from './BaseScene';
@@ -66,7 +66,7 @@ function Scene({ view, ...control }: ReviewControl) {
 function People({ resting, variant, entryTime, exitTime, replay, gettingUp }: Omit<ReviewControl, 'view'>) {
   const el = useGLTF('/models/placeholder-el.glb');
   const ella = useGLTF('/models/placeholder-ella.glb');
-  const rigs = useMemo(() => [new CharacterRig(el), new CharacterRig(ella)] as const, [el, ella]);
+  const rigs = useMemo(() => [Object.assign(new CharacterRig(el), { sitSpread: HIS_SIT_SPREAD }), new CharacterRig(ella)] as const, [el, ella]);
   const animator = useMemo(() => new TogetherAnimator(), [replay]);
   const clock = useMemo(() => ({ started: performance.now(), resting: false, replay: 0, exitAt: null as number | null }), []);
   useFrame((_, rawDt) => {

@@ -55,6 +55,9 @@ export const occluderFade = {
   from: { value: new Vector3() },
   to: { value: new Vector3() },
   on: { value: 0 },
+  // Adentro de la casa: todo lo que queda a menos de esto (m) de la cámara desaparece entero, sin tramado a medias
+  // (Jorge, 27 nov: «se ven interrumpiendo un poco la vista y luego desapareciendo»). Afuera, 0.
+  near: { value: 0 },
 };
 // Qué tan ancho es el túnel que se desvanece alrededor de la línea (m), y cuánto antes del personaje termina.
 const FADE_RADIUS = 1.1;
@@ -64,6 +67,7 @@ export function fading<T extends MeshLambertMaterial>(material: T) {
     shader.uniforms.uFadeFrom = occluderFade.from;
     shader.uniforms.uFadeTo = occluderFade.to;
     shader.uniforms.uFadeOn = occluderFade.on;
+    shader.uniforms.uFadeNear = occluderFade.near;
     shader.uniforms.uSwayTime = swayTime;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWorld;\nattribute vec3 aSway;\nuniform float uSwayTime;')
@@ -88,11 +92,12 @@ export function fading<T extends MeshLambertMaterial>(material: T) {
         vFadeWorld = (modelMatrix * fadeWorld).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWorld;\nuniform vec3 uFadeFrom;\nuniform vec3 uFadeTo;\nuniform float uFadeOn;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWorld;\nuniform vec3 uFadeFrom;\nuniform vec3 uFadeTo;\nuniform float uFadeOn;\nuniform float uFadeNear;')
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
         if (uFadeOn > 0.5) {
+          if (uFadeNear > 0.0 && distance(vFadeWorld, uFadeFrom) < uFadeNear) discard;
           vec3 line = uFadeTo - uFadeFrom;
           float length2 = max(dot(line, line), 0.0001);
           float along = dot(vFadeWorld - uFadeFrom, line) / length2;

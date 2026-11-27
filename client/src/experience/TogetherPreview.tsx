@@ -14,7 +14,7 @@ import { useGLTF } from '@react-three/drei';
 import { Mesh, MeshLambertMaterial, Vector3 } from 'three';
 import { assetGeometry } from '../world/builders';
 import type { Together, TogetherKind } from '@shared/together.ts';
-import { CharacterRig } from '../characters/CharacterRig';
+import { CharacterRig, HIS_SIT_SPREAD } from '../characters/CharacterRig';
 import { BED_POSE, CARRY, HUG, KISS, PALM, PICNIC, TACKLE, TogetherAnimator, togetherShot } from '../couple/together';
 import { COLORS } from '../ui/theme';
 import { BaseScene, CANVAS_COLOR } from './BaseScene';
@@ -45,7 +45,7 @@ type Control = { kind: TogetherKind | null; time: number | null; walking: boolea
 function Scene({ control }: { control: Control }) {
   const el = useGLTF('/models/placeholder-el.glb');
   const ella = useGLTF('/models/placeholder-ella.glb');
-  const rigs = useMemo(() => [new CharacterRig(el), new CharacterRig(ella)] as const, [el, ella]);
+  const rigs = useMemo(() => [Object.assign(new CharacterRig(el), { sitSpread: HIS_SIT_SPREAD }), new CharacterRig(ella)] as const, [el, ella]);
   const animator = useMemo(() => new TogetherAnimator(), []);
   const clock = useMemo(() => ({ t: 0, kind: '' as string | null, started: 0, replay: -1 }), []);
   const { camera } = useThree();

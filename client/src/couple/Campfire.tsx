@@ -21,7 +21,8 @@ export function Campfire({ net }: { net: Connection | null }) {
     const stickMaterial = new MeshLambertMaterial({ color: '#8a6040' });
     const sticks = [0, 1].map(() => {
       const stick = new Mesh(new CylinderGeometry(0.008, 0.01, 1, 5), stickMaterial);
-      const marshmallow = new Mesh(new CylinderGeometry(0.034, 0.034, 0.055, 8), new MeshLambertMaterial({ color: WHITE.clone() }));
+      // (Grandecito: desde la cámara de la fogata, uno de verdad casi no se veía.)
+      const marshmallow = new Mesh(new CylinderGeometry(0.055, 0.055, 0.085, 10), new MeshLambertMaterial({ color: WHITE.clone(), emissive: new Color('#000000') }));
       const flame = new Mesh(new ConeGeometry(0.05, 0.16, 5), new MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.9 }));
       const hearts = [0, 1, 2].map(() => {
         const heart = new Mesh(new ConeGeometry(0.03, 0.05, 4), new MeshBasicMaterial({ color: '#ff7aa8', transparent: true }));
@@ -77,6 +78,9 @@ export function Campfire({ net }: { net: Connection | null }) {
       if (burning) color.copy(BURNT);
       else if (d < 0.5) color.copy(WHITE).lerp(GOLD, d / 0.5);
       else color.copy(GOLD).lerp(BROWN, Math.min(1, (d - 0.5) / 0.4));
+      // Mientras se tuesta, brilla un poco con el fuego (se nota que algo pasa).
+      const glowing = i === net.seat && campfire.toasting && !burning && !eaten;
+      (marshmallow.material as MeshLambertMaterial).emissive.setRGB(glowing ? 0.35 + 0.1 * Math.sin(clock.elapsedTime * 12) : 0, glowing ? 0.14 : 0, 0);
       // Arde: una llamita que tiembla.
       flame.visible = burning;
       flame.position.copy(tip).add(new Vector3(0, 0.08, 0));

@@ -38,8 +38,8 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
   const [inside, setInside] = useState(false);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('pintar');
-  const [target, setTargetState] = useState<PaintTarget>('pared-fondo');
-  const targetRef = useRef<PaintTarget>('pared-fondo');
+  const [target, setTargetState] = useState<PaintTarget>('piso');
+  const targetRef = useRef<PaintTarget>('piso');
   const setTarget = (next: PaintTarget) => {
     targetRef.current = next;
     setTargetState(next);

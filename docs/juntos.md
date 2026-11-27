@@ -190,6 +190,28 @@ siguiente. Nada se publica sin Jorge.
 - **JU-99** *decidido* — Con el conejito dorado en brazos se corre mucho más rápido (×2,5, *borrador*).
 - **JU-100** *decidido* — Las cortinas, del lado de adentro de las ventanas.
 
+## Segunda vuelta (27 nov, tarde, `observations/juntos-4.md`)
+
+- **JU-101** *decidido* — Él se sienta más abierto (las rodillas `HIS_SIT_SPREAD` = 16° hacia afuera). *borrador*: cuánto.
+- **JU-102** *decidido* — La casita sin pintura del techo ni de la puerta, y sin puerta: el techo es el verde de la
+  cabaña (que desaparece al entrar) y la entrada queda abierta. Las paredes de adentro, todas blancas. Solo el piso se
+  puede pintar. (El techo rosa y las paredes lila del enlace eran pintura guardada en la sala de prueba, encima de lo de
+  GPT Sol.)
+- **JU-103** *decidido* — Adentro de la casa, lo que queda a menos de 2,2 m de la cámara no se dibuja (entero, sin
+  tramado a medias).
+- **JU-104** *decidido* — Los sofás poco hondos (las rodillas pasan el borde, los pies quedan delante); el banco del
+  porche y los del desayuno a la altura de sentarse.
+- **JU-105** *decidido* — Él le puede pedir a ella que lo tumbe («Que me tumbe»); ella acepta. Ella lo sigue haciendo
+  directo.
+- **JU-106** *decidido* — Colores: verdes del bosque con más vida y, de día, menos luz ambiente blanca (los personajes se
+  veían pálidos).
+- **JU-107** *decidido* — El botón de acción, justo encima del chat: ícono arriba y nombre chiquito abajo (cabe entre el
+  joystick y la mano del iPhone 7).
+- **JU-108** *decidido* — La fogata: se sientan en el tronco (durante una interacción, el juego ya no los para antes de
+  animar); la mano de adentro de ella apoyada en el tronco a su lado y él abrazándola; el malvavisco más grande y con un
+  brillo mientras se tuesta.
+- **JU-109** *decidido* — El agua, verde azulada de bosque, con poco cielo reflejado; de noche, oscura.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

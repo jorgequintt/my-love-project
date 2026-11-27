@@ -11,7 +11,7 @@ import { emitForest } from '../finds/events';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import { PointLight, Vector3 } from 'three';
-import { CharacterRig } from '../characters/CharacterRig';
+import { CharacterRig, HIS_SIT_SPREAD } from '../characters/CharacterRig';
 import {
   autoPress,
   createDance,
@@ -181,7 +181,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   sceneRef.current = glade;
   const el = useGLTF(models.el);
   const ella = useGLTF(models.ella);
-  const rigs = useMemo<Rigs>(() => [new CharacterRig(el), new CharacterRig(ella)], [el, ella]);
+  const rigs = useMemo<Rigs>(() => [Object.assign(new CharacterRig(el), { sitSpread: HIS_SIT_SPREAD }), new CharacterRig(ella)], [el, ella]);
   const params = useMemo(() => [rigs[0].bodyParams(WALK_SPEED), rigs[1].bodyParams(WALK_SPEED)] as const, [rigs]);
   const state = useMemo(() => {
     const spawn = spawnOf(doc);
@@ -528,12 +528,14 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         placeRig(rig, showAt(display.current[i], body, follow), floors);
         // En la cama (SC-25): acostado boca arriba, con la cabeza hacia la cabecera; sin sentarse.
         const lying = body.seat !== null && world.seats?.[body.seat]?.lie === true;
-        rig.setSitting(body.seat !== null && !lying);
+        // (Durante una interacción, sentarse y recostarse lo decide ella: si no, se pararían antes de animar.)
+        const posing = !!net?.together;
+        if (!posing) rig.setSitting(body.seat !== null && !lying);
         rig.root.rotation.order = 'YXZ';
         rig.root.rotation.x = lying ? -Math.PI / 2 : 0;
         if (lying) rig.root.position.y = BED.mattress + LIE_LIFT;
         // Ella se recuesta en el hombro de él: hacia el lado donde él está.
-        rig.setLean(i === 1 && body.cuddling ? sideToward(body, state.bodies[0]) : 0);
+        if (!posing) rig.setLean(i === 1 && body.cuddling ? sideToward(body, state.bodies[0]) : 0);
         rig.setPartner(rigs[1 - i].root.position, state.holding);
         if (state.holding && !wasHolding.current) rig.smile(1.4);
         // Quietos después del baile: la pose del final (ella mirándolo hacia arriba, el pelo como en el baile).
@@ -693,6 +695,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   useFrame(() => {
     occluderFade.from.value.copy(camera.position);
     occluderFade.to.value.copy(cameraLook);
+    occluderFade.near.value = world.rooms?.some((r) => insideRoom(r, cameraLook.x, cameraLook.z, -0.5)) ? INDOOR_CLEAR : 0;
     rigs.forEach((rig, i) => {
       coupleView.x[i] = rig.root.position.x;
       coupleView.z[i] = rig.root.position.z;
@@ -796,6 +799,8 @@ const bubbleStyle: CSSProperties = {
 };
 
 const shotPosition = new Vector3();
+// Adentro de la casa, lo que queda a menos de esto (m) de la cámara no se dibuja.
+const INDOOR_CLEAR = 2.2;
 const togetherCam = new Vector3();
 const togetherLook = new Vector3();
 const shotLook = new Vector3();

@@ -6,15 +6,10 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'thr
  */
 
 export type PaintTarget = 'pared-fondo' | 'pared-izquierda' | 'pared-derecha' | 'pared-puerta' | 'piso' | 'puerta' | 'techo';
-export const PAINT_TARGETS: { id: PaintTarget; label: string; kind: 'wall' | 'floor' | 'solid' }[] = [
-  { id: 'pared-fondo', label: 'Pared del fondo', kind: 'wall' },
-  { id: 'pared-izquierda', label: 'Pared izquierda', kind: 'wall' },
-  { id: 'pared-derecha', label: 'Pared derecha', kind: 'wall' },
-  { id: 'pared-puerta', label: 'Pared de la puerta', kind: 'wall' },
-  { id: 'piso', label: 'Piso', kind: 'floor' },
-  { id: 'puerta', label: 'Puerta (afuera)', kind: 'solid' },
-  { id: 'techo', label: 'Techo (afuera)', kind: 'solid' },
-];
+// Lo que se puede pintar: solo el piso. Las paredes de adentro son blancas, el techo verde y la entrada no tiene puerta
+// (Jorge, 27 nov).
+export const PAINT_TARGETS: { id: PaintTarget; label: string; kind: 'wall' | 'floor' | 'solid' }[] = [{ id: 'piso', label: 'Piso', kind: 'floor' }];
+export const WHITE_WALLS: PaintTarget[] = ['pared-fondo', 'pared-izquierda', 'pared-derecha', 'pared-puerta'];
 
 // SC-22 *borrador*.
 export const PAINT_COLORS: { id: string; label: string; hex: string }[] = [

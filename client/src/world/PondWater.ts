@@ -8,8 +8,9 @@ import { dayClock } from './dayClock';
  * crestas, una línea de espuma clara en la orilla, y de noche un brillo azulado. Sin texturas: todo sale de la cuenta.
  */
 type WaterLook = { deep: string; shallow: string; speed: number; scale: number };
-const POND: WaterLook = { deep: '#24405f', shallow: '#4f86a6', speed: 0.6, scale: 1 };
-const CREEK: WaterLook = { deep: '#3a6688', shallow: '#86c0d6', speed: 1.4, scale: 1.6 };
+// Agua de bosque, no de piscina (Jorge, 27 nov: «demasiado celeste»): verde azulado y más oscura.
+const POND: WaterLook = { deep: '#1f3a3c', shallow: '#3f6a63', speed: 0.6, scale: 1 };
+const CREEK: WaterLook = { deep: '#284a49', shallow: '#4f7f74', speed: 1.4, scale: 1.6 };
 
 function waterMaterial(look: WaterLook) {
   return new ShaderMaterial({
@@ -83,7 +84,7 @@ function waterMaterial(look: WaterLook) {
         vec3 reflected = reflect(-view, normal);
         vec3 sky = mix(skyHorizon, skyTop, clamp(reflected.y * 1.4, 0.0, 1.0));
         vec3 body = mix(deep, shallow, smoothstep(0.15, 1.0, vRim));
-        vec3 color = mix(body, sky, 0.18 + 0.5 * fresnel);
+        vec3 color = mix(body, mix(sky, body, 0.35), 0.05 + 0.22 * fresnel);
         // Destellos: donde la onda mira justo hacia el resplandor del cielo, y unas chispitas que titilan.
         float crest = pow(max(dot(reflected, normalize(vec3(0.3, 0.6, -0.7))), 0.0), 40.0);
         vec2 cell = floor(vWorld.xz * 6.0);
@@ -91,9 +92,10 @@ function waterMaterial(look: WaterLook) {
         color += mix(glow, vec3(1.0), 0.5) * (crest * 0.8 + twinkle * 0.45);
         // La orilla: una línea de espuma clara que va y viene.
         float foam = smoothstep(0.86, 0.98, vRim) * (0.55 + 0.45 * sin(time * 1.3 + vWorld.x * 3.0 + vWorld.z * 2.0));
-        color = mix(color, vec3(0.92, 0.95, 1.0), foam * 0.45);
+        color = mix(color, vec3(0.88, 0.92, 0.9), foam * 0.4 * (1.0 - night * 0.6));
         // De noche, un brillo azulado (la luna).
-        color = mix(color, color * vec3(0.55, 0.65, 1.0) + vec3(0.03, 0.05, 0.12), night * 0.6);
+        // De noche: oscura, apenas plateada por la luna (antes, un azul que no parecía agua).
+        color = mix(color, color * vec3(0.26, 0.3, 0.38) + vec3(0.01, 0.012, 0.025), night * 0.9);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -121,8 +123,8 @@ export const riverWater = new ShaderMaterial({
       skyHorizon: { value: new Color() },
       glow: { value: new Color() },
       night: { value: 0 },
-      deep: { value: new Color('#2b5576') },
-      shallow: { value: new Color('#6fb0c8') },
+      deep: { value: new Color('#23413f') },
+      shallow: { value: new Color('#4a7a6f') },
     },
   ]),
   vertexShader: /* glsl */ `
@@ -170,14 +172,15 @@ export const riverWater = new ShaderMaterial({
       vec3 reflected = reflect(-view, normal);
       vec3 sky = mix(skyHorizon, skyTop, clamp(reflected.y * 1.4, 0.0, 1.0));
       vec3 body = mix(deep, shallow, smoothstep(0.1, 1.0, across));
-      vec3 color = mix(body, sky, 0.15 + 0.45 * fresnel);
-      color += vec3(0.85, 0.92, 1.0) * lines * 0.22;
+      // Poco cielo reflejado (y teñido del agua): mirándola de lado casi siempre, el cielo la volvía celeste.
+      vec3 color = mix(body, mix(sky, body, 0.35), 0.05 + 0.2 * fresnel);
+      color += vec3(0.8, 0.88, 0.85) * lines * 0.1;
       float crest = pow(max(dot(reflected, normalize(vec3(0.3, 0.6, -0.7))), 0.0), 50.0);
-      color += mix(glow, vec3(1.0), 0.5) * crest * 0.7;
+      color += mix(glow, vec3(1.0), 0.5) * crest * 0.45;
       // Espuma junto a las orillas, que también corre.
       float foam = smoothstep(0.78, 0.97, across) * (0.5 + 0.5 * noise(vec2(vUv.x * 20.0, flow * 4.0)));
-      color = mix(color, vec3(0.93, 0.96, 1.0), foam * 0.55);
-      color = mix(color, color * vec3(0.55, 0.65, 1.0) + vec3(0.03, 0.05, 0.12), night * 0.6);
+      color = mix(color, vec3(0.88, 0.92, 0.9), foam * 0.45 * (1.0 - night * 0.6));
+      color = mix(color, color * vec3(0.26, 0.3, 0.38) + vec3(0.01, 0.012, 0.025), night * 0.9);
       gl_FragColor = vec4(color, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

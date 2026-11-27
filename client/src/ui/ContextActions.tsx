@@ -70,47 +70,48 @@ export function ContextSlot() {
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button style={main} onClick={() => first.run()}>
-          <span style={{ fontSize: 18 }}>{first.icon}</span>
-          {first.label}
+      {rest.length > 0 && (
+        <button style={moreButton} aria-label="Más" onClick={() => setMore(!more)}>
+          ⋯
         </button>
-        {rest.length > 0 && (
-          <button style={moreButton} aria-label="Más" onClick={() => setMore(!more)}>
-            ⋯
-          </button>
-        )}
-      </div>
+      )}
+      <button style={main} onClick={() => first.run()}>
+        <span style={{ fontSize: 20, lineHeight: 1 }}>{first.icon}</span>
+        <span style={mainLabel}>{first.label}</span>
+      </button>
     </div>
   );
 }
 
-// Al medio, justo encima del joystick y de la mano (entre los dos no cabe con «⋯»).
+// Justo encima del botón del chat (Jorge, 27 nov: «queda muy al centro de la pantalla»): entre el joystick y la mano
+// del iPhone 7 caben unos 90 px, así que el ícono arriba y el nombre chiquito abajo, en dos líneas si hace falta.
 const slot: CSSProperties = {
   position: 'fixed',
   left: '50%',
-  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 186px)',
+  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 60px)',
   transform: 'translateX(-50%)',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: 6,
+  gap: 4,
   zIndex: 3,
 };
 const main: CSSProperties = {
   display: 'flex',
+  flexDirection: 'column',
   alignItems: 'center',
-  gap: 8,
-  minHeight: 44,
-  padding: '8px 16px',
-  borderRadius: 999,
+  justifyContent: 'center',
+  gap: 2,
+  width: 88,
+  minHeight: 52,
+  padding: '5px 6px',
+  borderRadius: 16,
   border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
   background: COLORS.candle,
   color: COLORS.onCandle,
-  font: `600 15px ${SANS}`,
-  whiteSpace: 'nowrap',
   touchAction: 'manipulation',
 };
-const moreButton: CSSProperties = { ...main, padding: '8px 12px', background: COLORS.overlay, color: COLORS.overlayText };
-const menu: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, padding: 6, borderRadius: 16, background: alpha(PALETTE.dusk, 0.94), border: `1px solid ${alpha(PALETTE.pink, 0.4)}` };
+const mainLabel: CSSProperties = { font: `600 11px/1.15 ${SANS}`, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' };
+const moreButton: CSSProperties = { width: 40, height: 26, borderRadius: 999, border: `1px solid ${alpha(PALETTE.pink, 0.5)}`, background: COLORS.overlay, color: COLORS.overlayText, font: `700 14px ${SANS}`, lineHeight: 1, touchAction: 'manipulation' };
+const menu: CSSProperties = { position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', marginBottom: 6, whiteSpace: 'nowrap', display: 'flex', flexDirection: 'column', gap: 4, padding: 6, borderRadius: 16, background: alpha(PALETTE.dusk, 0.94), border: `1px solid ${alpha(PALETTE.pink, 0.4)}` };
 const menuItem: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, padding: '6px 14px', borderRadius: 12, border: 'none', background: alpha(PALETTE.pink, 0.14), color: COLORS.text, font: `600 14px ${SANS}`, textAlign: 'left' };

@@ -35,9 +35,9 @@ const MORNING: Atmosphere = {
   skyHorizon: '#ffc4a0',
   skyGlow: '#ffcf86',
   sunColor: '#ffd9ab',
-  sunIntensity: 2.0,
-  ambientColor: '#ecd2d8',
-  ambientIntensity: 1.15,
+  sunIntensity: 2.1,
+  ambientColor: '#e6cfcf',
+  ambientIntensity: 0.85,
   fogNear: 34,
   fogFar: 190,
 };
@@ -45,10 +45,11 @@ const DAY: Atmosphere = {
   skyTop: '#4a92ea',
   skyHorizon: '#a6d6f2',
   skyGlow: '#fff1c4',
-  sunColor: '#fff1d4',
-  sunIntensity: 2.5,
-  ambientColor: '#e2ebf3',
-  ambientIntensity: 1.2,
+  // (Menos luz ambiente y más tibia: con tanta luz blanca de todos lados los personajes se veían pálidos.)
+  sunColor: '#fff0d0',
+  sunIntensity: 2.6,
+  ambientColor: '#d4dcc8',
+  ambientIntensity: 0.95,
   fogNear: 45,
   fogFar: 230,
 };

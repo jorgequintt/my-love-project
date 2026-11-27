@@ -85,3 +85,13 @@ test('con el conejito dorado en brazos se corre más rápido', () => {
   };
   assert.ok(Math.abs(run([GOLDEN_BOOST, 1]) / run([1, 1]) - GOLDEN_BOOST) < 0.05);
 });
+
+test('él le puede pedir que lo tumbe; empieza cuando ella acepta', () => {
+  const { room, clients } = fixture();
+  room.handle(clients[0], { type: 'together', kind: 'tumbar' });
+  assert.equal(room.state.together, null, 'él no lo hace directo');
+  room.handle(clients[0], { type: 'propose', kind: 'tumbar' });
+  assert.equal(room.state.together, null);
+  room.handle(clients[1], { type: 'respond', accept: true });
+  assert.equal(room.state.together.kind, 'tumbar');
+});

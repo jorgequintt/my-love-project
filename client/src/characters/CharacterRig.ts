@@ -53,6 +53,8 @@ const parity = (n: number) => ((n % 2) + 2) % 2;
 // Sentado en un banco (asiento a 46 cm): la cadera queda justo encima de la tabla, los muslos hacia
 // adelante y las piernas cayendo hasta el piso. Se mezcla suave sobre lo que hagan las animaciones.
 const SIT_HIPS_Y = 0.52;
+// Él, sentado, abre las rodillas (grados). *borrador*
+export const HIS_SIT_SPREAD = 16;
 const SIT_BLEND_RATE = 6;
 // Recostarse sobre el hombro del otro: la espalda, el pecho y la cabeza se inclinan hacia su lado.
 const LEAN = { spine: 6, chest: 7, head: 16, headTurn: 10 };
@@ -443,6 +445,9 @@ export class CharacterRig {
     this.eyes.set({ ...look, open: look.open * blink });
   }
 
+  // Cuánto abre las rodillas al sentarse (grados): él más abierto (Jorge, 27 nov: «más masculina»).
+  sitSpread = 0;
+
   // Sentarse o pararse; la pose cambia en medio segundo.
   setSitting(sitting: boolean) {
     this.sitGoal = sitting ? 1 : 0;
@@ -671,8 +676,10 @@ export class CharacterRig {
       this.touch(b[bone]).quaternion.slerp(sitQuat, weight);
     };
     for (const side of ['Left', 'Right'] as const) {
-      pose(`${side}UpperLeg`, -88, 0, 0);
-      pose(`${side}LowerLeg`, 92, 0, 0);
+      // Las rodillas se abren `sitSpread` grados hacia afuera; las canillas vuelven un poco, para que los pies apoyen.
+      const out = (side === 'Left' ? 1 : -1) * this.sitSpread;
+      pose(`${side}UpperLeg`, -88, 0, out);
+      pose(`${side}LowerLeg`, 92, 0, -out * 0.55);
       pose(`${side}Foot`, -4, 0, 0);
     }
     this.touch(b.Hips).position.y += (SIT_HIPS_Y - b.Hips.position.y) * w;
