@@ -23,24 +23,27 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
 
 ## 1. Interacciones
 
-- **JU-10** *decidido* — Besarse en cualquier parte. *borrador*: uno propone y el otro acepta; se acercan, se miran,
+- **JU-10** *decidido* — Besarse en cualquier parte. Uno propone y el otro tiene que aceptar (Jorge, 26 nov). *borrador*: se acercan, se miran,
   ella se pone en puntitas, inclinan la cabeza, 4 s, corazoncitos suaves; después cada uno vuelve a lo suyo. Parte del
   beso del final del baile, que ya se ve bien.
-- **JU-11** *decidido* — Abrazarse. *borrador*: proponer/aceptar; abrazo de frente (él por la cintura, ella por el
+- **JU-11** *decidido* — Abrazarse. Uno propone y el otro tiene que aceptar. *borrador*: abrazo de frente (él por la cintura, ella por el
   cuello o la espalda), balanceo lento de lado a lado. Dura hasta que uno se mueva.
 - **JU-12** *decidido* — Acostarse en el suelo abrazados, de picnic. *borrador*: proponer/aceptar en cualquier lugar
   plano afuera; aparece una manta de cuadros con una canasta; se acuestan de lado mirando al cielo, ella con la cabeza
   en su hombro. La cámara baja y mira el cielo (de noche, las estrellas). Se termina cuando uno mueve el joystick.
 - **JU-13** *decidido* — Él la carga en brazos y se la lleva, aunque ella no quiera. *borrador*: solo Él, sin pedir
-  permiso, si está a menos de 1,5 m: la levanta como a una princesa y camina más lento. Ella patalea y tiene un botón
-  «¡Bájame!»: si lo toca varias veces seguidas (por ejemplo 6 en 3 s), se suelta de un brinco. Es un juego, no una
-  trampa.
+  permiso, si está a menos de 1,5 m: la levanta como a una princesa y camina más lento. Ella no se puede soltar: solo
+  la baja él (Jorge, 26 nov). *borrador*: ella patalea y se ríe mientras la lleva.
+- **JU-16** *decidido* — La travesura de ella: se lanza sobre él, lo tumba y se lo come a besos (Jorge, 26 nov: «a
+  ella le gusta la idea»). *borrador*: solo Ella, sin pedir permiso, si está a menos de 2 m: corre, salta, él cae de
+  espaldas sobre el pasto (sin dolor, en cámara un poco lenta), ella queda encima y le da muchos besitos (cara,
+  mejillas, frente) con corazoncitos. Él se levanta cuando ella termina o cuando él mueve el joystick.
 - **JU-14** *decidido* — Las animaciones se tienen que ver muy bien. *borrador*: cada pose se ajusta en el editor de
   poses mirándola desde tres ángulos a 375×667; nada atraviesa nada (brazos dentro del cuerpo, manos en el aire); las
   entradas y salidas duran 0,6–1 s con aceleración suave, sin saltos; las manos se apoyan de verdad (IK) en la espalda,
   la cintura o el cuello del otro. Antes de dar una por terminada se guardan capturas para que Jorge las vea.
 - **JU-15** *borrador* — Las interacciones van en el botón de acciones (CV-11), con ícono: Beso, Abrazo, Picnic,
-  Cargarla (solo Él), Llamar. Las que no se pueden ahora (muy lejos) se ven apagadas.
+  Cargarla (solo Él), Tumbarlo (solo Ella), Llamar. Las que no se pueden ahora (muy lejos) se ven apagadas.
 
 ## 2. El chat
 
@@ -68,8 +71,8 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
 
 ## 4. El día, la tarde, la noche y la lluvia
 
-- **JU-40** *decidido* — Ciclo de día, tarde y noche, el mismo para los dos. *borrador*: un día dura 40 minutos de
-  juego (mañana 8, día 14, tarde 8, noche 10), y lleva la hora del servidor para que coincida. El baile del claro
+- **JU-40** *decidido* — Ciclo de día, tarde y noche, el mismo para los dos, acelerado (Jorge, 26 nov). *borrador*: un
+  día dura 40 minutos de juego (mañana 8, día 14, tarde 8, noche 10), y lleva la hora del servidor para que coincida. El baile del claro
   sigue mandando sobre el cielo mientras dura. Ver pregunta 2.
 - **JU-41** *decidido* — Puede llover. *borrador*: lo decide el servidor, igual para los dos: unas 2 lluvias por día
   de juego, de 3 a 5 minutos, que empiezan y terminan de a poco; gotas cerca de la cámara (no en todo el mapa), suelo
@@ -104,48 +107,53 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
 
 ## 6. Ideas de Claude
 
-*borrador* (rienda suelta de Jorge): cosas que todavía no pueden hacer juntos en persona. Se construyen dos, Jorge
-elige cuáles:
+*borrador* (rienda suelta de Jorge): cosas que todavía no pueden hacer juntos en persona. Jorge eligió la fogata y pidió
+una más, sorpresa, que elige Claude (26 nov):
 
 - **JU-60** — **Fotos juntos:** un modo foto con poses (abrazados, beso, haciendo caras) que guarda la imagen en un
   álbum en la pared de la cabaña, para los dos. Pesa poco (unos 60 KB cada una).
 - **JU-61** — **Nuestra constelación:** de noche, acostados de picnic, unen estrellas tocándolas y le ponen nombre;
   queda en el cielo para siempre.
-- **JU-62** — **La fogata:** sentados juntos, tostar malvaviscos (tocar para girarlos; si se queman, se ríen) y leer en
+- **JU-62** *decidido* — **La fogata:** sentados juntos, tostar malvaviscos (tocar para girarlos; si se queman, se ríen) y leer en
   voz alta notas de voz guardadas.
 - **JU-63** — **Bailar lento en cualquier parte**, con una canción más corta, no solo en el claro.
 - **JU-64** — **Un árbol nuestro** que plantan juntos y crece de verdad con los días que entran los dos.
 
 ## Pasos
 
-*borrador* del orden; cada paso se prueba en la sala de prueba (375×667) y se guarda con capturas antes del
+Para mañana, sí o sí, las interacciones y la cabaña con la cama (Jorge, 26 nov). Orden cada paso se prueba en la sala de prueba (375×667) y se guarda con capturas antes del
 siguiente. Nada se publica sin Jorge.
 
 0. **Juntar las ramas** (JU-30): `casita` + `master` en `juntos`; que todo lo de hoy siga andando.
-1. **El chat** (JU-20, JU-21). Rápido y se nota mucho.
-2. **Las interacciones** (JU-10 a JU-15), con el botón de acciones.
-3. **El día y la lluvia** (JU-40 a JU-42).
-4. **La cabaña y la cama** (JU-31 a JU-33).
-5. **El mapa grande** (JU-50 a JU-52): parcelas y lejanía primero, después las faldas, el lago y la montaña.
-6. **Las misiones** (JU-53), de a una.
-7. **Las dos ideas** que elija Jorge (JU-6x).
+1. **Las interacciones** (JU-10 a JU-16), con el botón de acciones.
+2. **La cabaña y la cama** (JU-31 a JU-33).
+3. **Un enlace de prueba** para el teléfono de Jorge (ver JU-70).
+4. **El chat** (JU-20, JU-21).
+5. **El día y la lluvia** (JU-40 a JU-42).
+6. **El mapa grande** (JU-50 a JU-52): parcelas y lejanía primero, después las faldas, el lago y la montaña.
+7. **La fogata y la sorpresa** (JU-62 y la que elija Claude).
+8. **Las misiones** (JU-53), de a una.
 
-Para mañana se llega con seguridad a los pasos 0 a 2 y probablemente al 3 y parte del 4. El mapa grande y las
-misiones son de varias noches.
+## Probar desde el teléfono
+
+- **JU-70** *decidido* — Jorge lo prueba desde su teléfono en un enlace aparte (Jorge, 26 nov). *borrador*: un
+  servidor de prueba de la rama `juntos` (puerto 8790, con sus propios datos, nunca los de producción) detrás de su
+  propio túnel rápido; el enlace queda escrito en «Cómo va». Producción no se toca.
+
+## Respuestas de Jorge (26 nov)
+
+1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
+2. El día, acelerado.
+3. Ella no se puede soltar a menos que él la baje. Su travesura: lanzarse sobre él, tumbarlo y comérselo a besos
+   (JU-16).
+4. El beso y el abrazo: el otro tiene que aceptar.
+5. Rearmar el bosque desde el mundo de producción del día de publicar: de acuerdo.
+6. La fogata con malvaviscos, y una más que sea sorpresa, elegida por Claude.
+7. Probar desde el teléfono, en un enlace.
 
 ## Preguntas abiertas
 
-1. **Orden:** ¿te sirve este orden, o algo tiene que estar sí o sí mañana?
-2. **El día (JU-40):** ¿un ciclo acelerado (por ejemplo 40 min por día, para vivir todo en una visita) o la hora real
-   de Cuba?
-3. **Cargarla (JU-13):** ¿ella se puede soltar tocando «¡Bájame!» varias veces, o no se puede soltar hasta que tú la
-   bajes? ¿Ella también puede hacer alguna travesura parecida contigo?
-4. **Proponer/aceptar:** ¿el beso y el abrazo necesitan que el otro acepte, o salen directo si están cerca?
-5. **El mundo de producción:** el bosque nuevo se arma a partir de tu mundo de producción (con tus textos, fotos y
-   momentos). Al publicar lo vuelvo a armar desde el de ese día, para no perder lo que hayas cambiado. ¿De acuerdo?
-6. **Ideas (JU-6x):** ¿cuáles dos?
-7. **Cómo lo ves mañana:** todo queda en la sala de prueba (`?room=prueba-claude`) del servidor de desarrollo, con
-   capturas en `docs/juntos/`. ¿O prefieres que lo deje en un enlace aparte para que lo pruebes desde el teléfono?
+(Ninguna por ahora.)
 
 ## Cómo va
 
