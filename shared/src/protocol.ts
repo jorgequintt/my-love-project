@@ -117,6 +117,8 @@ export type ClientMessage =
   | { type: 'devToPortal' }
   | { type: 'devToBench' }
   | { type: 'devToGlade' }
+  // Solo para probar: los dos adentro de la cabaña, junto a la cama.
+  | { type: 'devToCabin' }
   // Solo para probar: el baile del claro desde cerca del final (los pasos, el beso y la vuelta).
   | { type: 'devGladeEnd' }
   // Solo para probar las variantes: el baile del claro con esa variante (desde el principio, o desde cerca del final).

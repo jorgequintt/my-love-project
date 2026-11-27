@@ -37,6 +37,7 @@ import { assetGeometry, BUILDERS } from './builders';
 import { FountainWater } from './FountainWater';
 import { lightLevel } from './gladeLights';
 import { Horizon } from './Horizon';
+import { Cabin } from '../house/Cabin';
 import { radialGlow } from './radialGlow';
 import { reactiveGeometry, reactiveLayers, swayTime, type ReactiveLayer } from './reactive';
 
@@ -188,6 +189,10 @@ export function WorldScene({ doc, atmosphere, cull = false }: { doc: WorldDoc; a
           <AssetLayer key={type} type={type} items={items} glade={BUILDERS[type].glow ? glade : null} cullFar={cull ? atmosphere : null} />
         ) : null;
       })}
+      {/* Las paredes y los vidrios de la cabaña, aparte: la cámara las corta (CV-43). */}
+      {(doc.objects.cottage ?? []).map((house) => (
+        <Cabin key={`${house.x},${house.z}`} house={house} />
+      ))}
     </>
   );
 }

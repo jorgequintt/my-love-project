@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import { BED, clampToRoom, insideRoom, type Room } from '@shared/world/cottage.ts';
+import { BED, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { TogetherAnimator, togetherShot } from './together';
 import { PicnicBlanket } from './PicnicBlanket';
@@ -69,7 +69,6 @@ const CAMERA_OFFSET_INDOOR = new Vector3(0, 1.8, 3.4);
 const CAMERA_LOOK_INDOOR = 1.05;
 // Acostados: más arriba, a los pies de la cama.
 const CAMERA_OFFSET_LYING = new Vector3(0, 2.4, 2.6);
-const INDOOR_MARGIN = 0.45;
 const INDOOR_RATE = 3;
 let CAMERA_LOOK_HEIGHT = CAMERA_LOOK_WALK;
 function blendCamera(night: number) {
@@ -543,7 +542,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         // Abrazados (o cargándola…): las manos van sobre el otro.
         togetherAnim.arms(rigs);
       }
-      publishSeatStatus(input, state, mine, world.seats ?? []);
+      // Juntos (abrazados, en la cama…) no se ofrece sentarse ni acostarse solo.
+      publishSeatStatus(input, state, mine, state.together ? [] : (world.seats ?? []));
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
     }
     rigs.forEach((rig) => rig.applyArmIK(dt));
@@ -621,17 +621,13 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
     if (lying.current > 0.01) aim.add(lieShift.set(-Math.sin(mine.yaw) * 0.8, 0, -Math.cos(mine.yaw) * 0.8).multiplyScalar(lying.current));
     input.cameraYaw = cameraYaw.current;
-    // Adentro de la casita (SC-29a): la cámara se acerca y baja, y nunca sale de las paredes.
+    // Adentro de la cabaña: la cámara se acerca y baja (SC-29a).
     const room = world.rooms?.find((r) => insideRoom(r, aim.x, aim.z));
     indoor.current += ((room ? 1 : 0) - indoor.current) * (1 - Math.exp(-INDOOR_RATE * dt));
     if (room) lastRoom.current = room;
     turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current);
     cameraGoal.copy(aim).add(turnedOffset);
-    if (lastRoom.current && indoor.current > 0.02) {
-      const inside = clampToRoom(lastRoom.current, cameraGoal.x, cameraGoal.z, INDOOR_MARGIN);
-      cameraGoal.x += (inside.x - cameraGoal.x) * indoor.current;
-      cameraGoal.z += (inside.z - cameraGoal.z) * indoor.current;
-    }
+    // Adentro, la cámara ya no queda encerrada: las paredes que tapan se cortan (CV-43, house/Cabin.tsx).
     aim.setY(CAMERA_LOOK_HEIGHT + (CAMERA_LOOK_INDOOR - CAMERA_LOOK_HEIGHT) * indoor.current);
     if (settle > 0) {
       // Al volver del claro, la cámara regresa a su lugar de siempre sin apuro.

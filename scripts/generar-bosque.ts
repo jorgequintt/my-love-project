@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRandom } from '../shared/src/random.ts';
 import { CATALOG } from '../shared/src/world/catalog.ts';
 import type { AssetType, Item, Path, Pond, WorldDoc } from '../shared/src/world/types.ts';
-import { COTTAGE, toWorld } from '../shared/src/world/cottage.ts';
+import { BED_AT, CHEST_AT, COTTAGE, MAILBOX_AT, toWorld } from '../shared/src/world/cottage.ts';
 import { PLACES } from '../shared/src/world/places.ts';
 
 const [, , basePath, outPath] = process.argv;
@@ -157,17 +157,17 @@ put('willow', PLACES.islita.x, PLACES.islita.z, { s: 1.15 });
 put('pier', -69, -20, { r: Math.PI / 2, s: 1.1 });
 
 // ——— Los lugares ———
-// La casita (BQ-20, SC-29): en el centro del claro, con la puerta hacia el Claro de la luna (este); la cama de los dos
-// adentro, en el rincón del fondo, con la cabecera contra la pared de atrás.
+// La cabaña (BQ-20, JU-31): en el centro del claro, con la puerta (y el porche) hacia el Claro de la luna (este); la cama
+// de los dos en el dormitorio, con la cabecera contra la pared de atrás.
 const HOUSE_R = Math.PI / 2;
 const house = put('cottage', PLACES.casita.x, PLACES.casita.z, { s: 1, r: HOUSE_R, block: 0 });
 {
-  const at = toWorld(house, -2.1, -COTTAGE.depth / 2 + COTTAGE.wall + 0.08 + 1.05);
+  const at = toWorld(house, BED_AT.x, BED_AT.z);
   put('bed', at.x, at.z, { s: 1, r: HOUSE_R, block: 0 });
-  // El cofre de las notitas, adentro, bajo la ventana del frente a la derecha; el buzón, afuera junto a la puerta.
-  const box = toWorld(house, 2.9, COTTAGE.depth / 2 - COTTAGE.wall - 0.45);
+  // El cofre de las notitas, adentro, bajo la ventana del frente a la derecha; el buzón, afuera junto al porche.
+  const box = toWorld(house, CHEST_AT.x, CHEST_AT.z);
   put('chest', box.x, box.z, { s: 1, r: HOUSE_R + Math.PI, block: 0 });
-  const post = toWorld(house, 2.4, COTTAGE.depth / 2 + 1.6);
+  const post = toWorld(house, MAILBOX_AT.x, MAILBOX_AT.z);
   put('mailbox', post.x, post.z, { s: 1, r: HOUSE_R, block: 0 });
 }
 // El columpio en un árbol grande, y flores alrededor.
@@ -336,7 +336,7 @@ for (let i = 0; i < 9000; i++) {
 const doc: WorldDoc = {
   ...base,
   // Aparecen frente a la puerta de la casita, mirándola (BQ-2).
-  spawn: { ...toWorld(house, 0, COTTAGE.depth / 2 + 3), yaw: HOUSE_R + Math.PI },
+  spawn: { ...toWorld(house, 0, COTTAGE.depth / 2 + COTTAGE.porch + 1.6), yaw: HOUSE_R + Math.PI },
   walkRadius: RADIUS,
   atmosphere: { ...base.atmosphere, fogNear: FOG.near, fogFar: FOG.far },
   objects,

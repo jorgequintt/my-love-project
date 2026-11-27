@@ -11,6 +11,11 @@ export type TogetherKind = 'beso' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 
 // variant: la posición, en las que tienen varias (la cama).
 export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number };
 
+// Las posiciones en la cama (JU-32): ella en el pecho de él, de cucharita, abrazados de frente.
+export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
+// A qué distancia de la cama (m, cada uno) se puede proponer.
+export const BED_REACH = 3.5;
+
 // Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
 export const PROPOSED_TOGETHER = ['beso', 'abrazo', 'picnic', 'cama'] as const;
 export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
@@ -54,6 +59,9 @@ export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number 
       return { pos: { x: t.x - l.x * PICNIC_SIDE * sign, z: t.z - l.z * PICNIC_SIDE * sign }, yaw: t.yaw };
     case 'tumbar':
       return { pos: { x: t.x, z: t.z }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI };
+    case 'cama':
+      // En la cama (el ancla es la cama): cada uno en su mitad.
+      return { pos: { x: t.x - l.x * 0.3 * sign, z: t.z - l.z * 0.3 * sign }, yaw: t.yaw };
     default:
       return { pos: { x: t.x, z: t.z }, yaw: t.yaw };
   }

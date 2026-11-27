@@ -46,6 +46,8 @@ export class TogetherAnimator {
   private readonly last: [Root, Root] = [newRoot(), newRoot()];
   private exiting = -1;
   private frame: Frame | null = null;
+  // Cuándo (s desde el inicio) cambiaron de posición por última vez.
+  private variantAt = 0;
 
   get busy() {
     return this.active !== null || this.exiting >= 0;
@@ -56,7 +58,16 @@ export class TogetherAnimator {
    * `ground`: la altura del piso en el ancla. Con `together` null, termina de soltarlos si venía de una.
    */
   apply(rigs: Rigs, together: Together | null, t: number, ground: number, dt: number) {
+    if (together && this.active && together.kind === this.active.kind && together.startedAt === this.active.startedAt && together.variant !== this.active.variant) {
+      // Cambian de posición (la cama): desde la de antes, de a poco.
+      for (const i of [0, 1]) {
+        this.from[i].pos.copy(this.last[i].pos);
+        this.from[i].quat.copy(this.last[i].quat);
+      }
+      this.variantAt = t;
+    }
     if (together && (!this.active || together.kind !== this.active.kind || together.startedAt !== this.active.startedAt)) {
+      this.variantAt = 0;
       // Empieza: desde donde está cada uno.
       rigs.forEach((rig, i) => {
         this.from[i].pos.copy(rig.root.position);
@@ -92,7 +103,7 @@ export class TogetherAnimator {
     // Cargándola, él camina: su raíz es la de la simulación.
     const frame = framesFor(active, rigs, Math.max(t, 0), ground);
     this.frame = frame;
-    const enter = smooth(t / ENTER_S[active.kind]);
+    const enter = smooth((t - this.variantAt) / ENTER_S[active.kind]);
     rigs.forEach((rig, i) => {
       const goal = frame.roots[i];
       rig.root.position.lerpVectors(this.from[i].pos, goal.pos, enter);
@@ -131,6 +142,8 @@ function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame
       return carry(rigs, time);
     case 'tumbar':
       return tackle(t, rigs, time, ground);
+    case 'cama':
+      return inBed(t, rigs, time, ground);
     default:
       return hug(t, rigs, time, ground);
   }
@@ -497,6 +510,84 @@ function tackle(t: Together, rigs: Rigs, time: number, ground: number): Frame {
   };
 }
 
+// --- En la cama ----------------------------------------------------------------------------------------------------
+
+// JU-32: acostados en la cama de la cabaña, en tres posiciones. En el espacio de la cama: x a lo ancho (+x a la derecha
+// mirando desde los pies... o sea, la izquierda de la cama), z a lo largo (la cabecera en −z). Cada uno: dónde va la
+// cabeza [x, z], dónde los pies [x, z], cuánto gira de costado y cuánto más alto que el colchón.
+type BedBody = { head: [number, number]; feet: [number, number]; roll: number; lift: number; bones: Record<string, [number, number, number]> };
+const KNEES_SIDE: Record<string, [number, number, number]> = { LeftUpperLeg: [-38, 0, 0], LeftLowerLeg: [55, 0, 0], RightUpperLeg: [-30, 0, 0], RightLowerLeg: [45, 0, 0] };
+export const BED_POSE = {
+  mattress: 0.6,
+  // 0: ella en su pecho. Él boca arriba; ella de costado hacia él, la cabeza sobre su pecho y el brazo encima.
+  pecho: {
+    el: { head: [-0.12, -0.8], feet: [-0.12, 0.95], roll: 0, lift: 0.1, bones: { Head: [-8, 10, 0], LeftUpperLeg: [-6, 0, 4], RightUpperLeg: [-4, 0, -4] } },
+    ella: { head: [0.06, -0.42], feet: [0.42, 1.1], roll: -1.25, lift: 0.2, bones: { Head: [10, 0, -12], Spine: [6, 0, 0], LeftUpperLeg: [-30, 0, 0], LeftLowerLeg: [40, 0, 0], RightUpperLeg: [-18, 0, 0], RightLowerLeg: [25, 0, 0] } },
+  } as Record<'el' | 'ella', BedBody>,
+  // 1: de cucharita. Los dos de costado mirando hacia el mismo lado, él detrás, las rodillas dobladas una dentro de otra.
+  cucharita: {
+    el: { head: [-0.2, -0.78], feet: [-0.12, 0.98], roll: 1.5, lift: 0.18, bones: { ...KNEES_SIDE, Head: [6, 0, 0] } },
+    ella: { head: [0.1, -0.62], feet: [0.18, 0.95], roll: 1.5, lift: 0.17, bones: { ...KNEES_SIDE, Head: [10, 0, 0], Spine: [8, 0, 0] } },
+  } as Record<'el' | 'ella', BedBody>,
+  // 2: abrazados de frente, de costado, mirándose, con las frentes cerca.
+  frente: {
+    el: { head: [-0.22, -0.76], feet: [-0.22, 0.98], roll: 1.5, lift: 0.18, bones: { LeftUpperLeg: [-24, 0, 0], LeftLowerLeg: [30, 0, 0], RightUpperLeg: [-34, 0, 0], RightLowerLeg: [44, 0, 0], Head: [8, 0, 0] } },
+    ella: { head: [0.2, -0.7], feet: [0.22, 0.92], roll: -1.5, lift: 0.17, bones: { LeftUpperLeg: [-30, 0, 0], LeftLowerLeg: [40, 0, 0], RightUpperLeg: [-22, 0, 0], RightLowerLeg: [28, 0, 0], Head: [10, 0, 0] } },
+  } as Record<'el' | 'ella', BedBody>,
+};
+const BED_VARIANTS = ['pecho', 'cucharita', 'frente'] as const;
+
+function inBed(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
+  const name = BED_VARIANTS[t.variant % BED_VARIANTS.length];
+  const pose = BED_POSE[name];
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const at = (p: [number, number]) => new Vector3(t.x, 0, t.z).addScaledVector(l, p[0]).addScaledVector(f, p[1]);
+  const breathe = Math.sin(time * 1.1) * 0.003;
+  const roots = (['el', 'ella'] as const).map((who) => {
+    const body = pose[who];
+    const feet = at(body.feet);
+    const head = at(body.head);
+    feet.y = ground + BED_POSE.mattress + body.lift + breathe;
+    return lying(newRoot(), feet, head.sub(at(body.feet)), body.roll, 0);
+  }) as [Root, Root];
+  return {
+    roots,
+    poses: [{ bones: pose.el.bones }, { bones: pose.ella.bones }],
+    closed: [0.75, 0.85],
+    kiss: 0,
+    arms: (r) => {
+      const [him, her] = r;
+      const hf = new Vector3();
+      const hl = new Vector3();
+      const sf = new Vector3();
+      const sl = new Vector3();
+      him.basis(hf, hl);
+      her.basis(sf, sl);
+      if (name === 'pecho') {
+        // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido. Él: un brazo por la espalda de ella.
+        her.setArmGoal('Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.1), 1, 'relaxed', hf.clone().negate(), { curl: 30 });
+        her.setArmGoal('Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.15).addScaledVector(UP, -0.1), 1, 'relaxed', null, { curl: 40 });
+        him.setArmGoal('Left', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 30 });
+        him.setArmGoal('Right', him.boneWorld('Spine', new Vector3()).addScaledVector(hf, 0.12), 1, 'relaxed', null, { curl: 20 });
+      } else if (name === 'cucharita') {
+        // Él la abraza por la cintura desde atrás; ella apoya la mano sobre la de él.
+        const waist = her.boneWorld('Spine', new Vector3()).addScaledVector(sf, 0.14);
+        him.setArmGoal('Right', waist, 1, 'embrace', sf.clone().negate(), { curl: 30 });
+        him.setArmGoal('Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.2), 1, 'relaxed', null, { curl: 40 });
+        her.setArmGoal('Right', waist.clone().addScaledVector(sf, 0.04), 1, 'relaxed', null, { curl: 30 });
+        her.setArmGoal('Left', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), 1, 'relaxed', null, { curl: 40 });
+      } else {
+        // De frente: cada uno con el brazo de arriba por la espalda del otro.
+        him.setArmGoal('Right', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 30 });
+        her.setArmGoal('Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, -0.12), 1, 'embrace', hf.clone(), { curl: 30 });
+        him.setArmGoal('Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.18), 1, 'relaxed', null, { curl: 40 });
+        her.setArmGoal('Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), 1, 'relaxed', null, { curl: 40 });
+      }
+    },
+  };
+}
+
 export { PICNIC_SIDE };
 
 /**
@@ -508,6 +599,7 @@ export const SHOTS = {
   standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0.012, start: 0.35 },
   picnic: { side: 1.7, along: -0.5, height: 2.75, look: 0.1 },
   tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
+  bed: { side: 0.9, along: 1.65, height: 2.2, look: 0.7 },
 };
 // El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
 let shotFor = { startedAt: -1, turn: 0 };
@@ -529,6 +621,15 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const s = SHOTS.picnic;
       position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
       look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
+      return true;
+    }
+    case 'cama': {
+      // Desde los pies de la cama, de su lado y alto (bajo el techo): se ven las dos caras.
+      const s = SHOTS.bed;
+      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+      position.set(t.x, ground + s.height, t.z).addScaledVector(lb, s.side).addScaledVector(fb, s.along);
+      look.set(t.x, ground + s.look, t.z).addScaledVector(fb, -0.45);
       return true;
     }
     case 'tumbar': {

@@ -69,3 +69,4 @@ function makeBlanket() {
   group.scale.setScalar(0.0001);
   return group;
 }
+

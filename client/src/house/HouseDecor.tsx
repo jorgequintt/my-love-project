@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { CUT_STUB, cutKey, wallCut } from './Cabin';
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Path, Shape, ShapeGeometry, type BufferGeometry, type Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COTTAGE } from '@shared/world/cottage.ts';
@@ -43,7 +45,9 @@ export function HouseDecor({ house, keep }: { house: Item; keep: KeepStore }) {
       if (target === 'puerta' || target === 'techo') {
         add(geometry, fading(new MeshLambertMaterial({ color: new Color(colorHex(color)) })), true, true);
       } else {
-        add(geometry, fading(new MeshLambertMaterial({ map: patternTexture(pattern, color) })), true, true);
+        const mesh = add(geometry, fading(new MeshLambertMaterial({ map: patternTexture(pattern, color) })), true, true);
+        // Lo pintado de una pared baja con ella cuando la cámara la corta.
+        if (PAINT_WALL[target as PaintTarget]) mesh.userData.wall = PAINT_WALL[target as PaintTarget];
       }
     }
     // Los muebles, ya acomodados (los encimados se corren un poco, SC-42).
@@ -63,8 +67,17 @@ export function HouseDecor({ house, keep }: { house: Item; keep: KeepStore }) {
     };
   }, [group, keep, version]);
 
+  useFrame(() => {
+    for (const child of group.children) {
+      const wall = child.userData.wall as string | undefined;
+      if (wall) child.scale.y = 1 - (1 - CUT_STUB) * (wallCut.get(cutKey(house, wall as 'front')) ?? 0);
+    }
+  });
+
   return <primitive object={group} />;
 }
+
+const PAINT_WALL: Partial<Record<PaintTarget, string>> = { 'pared-fondo': 'back', 'pared-puerta': 'front', 'pared-izquierda': 'left', 'pared-derecha': 'right' };
 
 const furnitureMaterial = fading(new MeshLambertMaterial({ vertexColors: true }));
 

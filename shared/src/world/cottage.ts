@@ -2,18 +2,32 @@ import type { Obstacle } from '../simulation.ts';
 import type { Item } from './types.ts';
 
 /**
- * La casita (SC-29, SC-29a): medidas que comparten el dibujo, los choques y la cámara. Más amplia que una casa real
- * (para que entren los dos y se camine cómodo), con la puerta al frente (+z local, hacia donde mira su `r`).
+ * La cabaña (JU-31, CV-40 a CV-43; antes la casita de SC-29): medidas que comparten el dibujo, los choques y la cámara.
+ * De troncos, grande, con la puerta al frente (+z local, hacia donde mira su `r`) y un porche techado delante. Adentro,
+ * una sala grande (con la chimenea a la izquierda y la cocinita al fondo) y el dormitorio en el rincón del fondo a la
+ * derecha, separado por dos tabiques con su puerta.
  */
 export const COTTAGE = {
   // Por fuera (m, con escala 1).
-  width: 8,
-  depth: 7,
+  width: 11,
+  depth: 8,
   wall: 0.3,
-  height: 2.7,
-  // El hueco de la puerta.
-  door: 1.8,
+  height: 2.8,
+  // El hueco de la puerta de entrada.
+  door: 1.5,
+  // El porche: cuánto sale hacia adelante, y su altura (el piso de tablas).
+  porch: 2.4,
+  porchFloor: 0.08,
 };
+
+// El dormitorio: el rincón de atrás a la derecha, desde x = `fromX` y hasta z = `toZ` (locales); los tabiques tienen una
+// puerta de `door` m centrada en `doorX` (en el que va de lado a lado).
+export const BEDROOM = { fromX: 1.0, toZ: -0.3, door: 1.1, doorX: 1.95, wall: 0.14 };
+// La cama de los dos (SC-25, JU-32): en el dormitorio, con la cabecera contra la pared de atrás.
+export const BED_AT = { x: 3.35, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.06 + 1.05 };
+// El cofre de las notitas (adentro, junto a la ventana del frente a la derecha) y el buzón (afuera, junto al porche).
+export const CHEST_AT = { x: 3.6, z: COTTAGE.depth / 2 - COTTAGE.wall - 0.45 };
+export const MAILBOX_AT = { x: 4.2, z: COTTAGE.depth / 2 + COTTAGE.porch + 1.2 };
 
 // Del espacio de la cosa (local) al mundo: como el resto del jardín, (lx, lz) girado por `r`.
 export function toWorld(item: Item, lx: number, lz: number) {
@@ -22,9 +36,12 @@ export function toWorld(item: Item, lx: number, lz: number) {
   return { x: item.x + (lx * cos + lz * sin) * item.s, z: item.z + (-lx * sin + lz * cos) * item.s };
 }
 
-/** Las paredes, como cajas para chocar: atrás, a los lados, y el frente partido por la puerta. */
+/**
+ * Las paredes, como cajas para chocar: atrás, a los lados, el frente partido por la puerta, los dos tabiques del
+ * dormitorio (con su puerta), y los postes y barandas del porche (que se entra por la escalera del medio).
+ */
 export function cottageWalls(item: Item): Obstacle[] {
-  const { width, depth, wall, door } = COTTAGE;
+  const { width, depth, wall, door, porch } = COTTAGE;
   const hw = width / 2;
   const hd = depth / 2;
   const s = item.s;
@@ -33,12 +50,29 @@ export function cottageWalls(item: Item): Obstacle[] {
     return { kind: 'box', x: at.x, z: at.z, halfWidth: halfWidth * s, halfDepth: halfDepth * s, angle: item.r };
   };
   const side = (width - door) / 4;
+  const { fromX, toZ, door: inner, doorX, wall: thin } = BEDROOM;
+  // El tabique de lado a lado (a lo largo de x, en z = toZ) con su puerta.
+  const leftOfDoor = doorX - inner / 2 - fromX;
+  const rightOfDoor = hw - wall - (doorX + inner / 2);
+  const posts: Obstacle[] = [-hw + 0.2, -1.6, 1.6, hw - 0.2].map((lx) => {
+    const at = toWorld(item, lx, hd + porch - 0.15);
+    return { kind: 'circle', x: at.x, z: at.z, radius: 0.14 * s };
+  });
   return [
     box(0, -hd + wall / 2, hw, wall / 2),
     box(-hw + wall / 2, 0, wall / 2, hd),
     box(hw - wall / 2, 0, wall / 2, hd),
     box(-hw + side, hd - wall / 2, side, wall / 2),
     box(hw - side, hd - wall / 2, side, wall / 2),
+    box(fromX + leftOfDoor / 2, toZ, leftOfDoor / 2, thin / 2),
+    box(hw - wall - rightOfDoor / 2, toZ, rightOfDoor / 2, thin / 2),
+    box(fromX, (-hd + wall + toZ) / 2, thin / 2, (toZ - (-hd + wall)) / 2),
+    // Las barandas del porche a los costados y al frente (dejando la escalera del medio).
+    box(-hw + 0.05, hd + porch / 2, 0.06, porch / 2),
+    box(hw - 0.05, hd + porch / 2, 0.06, porch / 2),
+    box(-hw / 2 - 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
+    box(hw / 2 + 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
+    ...posts,
   ];
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
-import { TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
+import { BED_POSES, BED_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
+import type { Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
 import type { Connection } from '../net/Connection';
 import { useConnection } from '../net/useConnection';
@@ -18,6 +19,7 @@ const OPTIONS: Option[] = [
   { kind: 'picnic', icon: '🧺', label: 'Picnic' },
   { kind: 'cargar', icon: '💞', label: 'Cargarla', only: 0 },
   { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
+  { kind: 'cama', icon: '🛏️', label: 'A la cama' },
 ];
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
 // Lo que dice la invitación, y el botón para aceptarla.
@@ -29,7 +31,7 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
 };
 const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme' };
 
-export function TogetherControls({ net, hidden }: { net: Connection; hidden: boolean }) {
+export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden: boolean; bed: Item | null }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
   // La distancia entre los dos cambia sin avisar a la interfaz: se mira unas veces por segundo.
@@ -78,6 +80,20 @@ export function TogetherControls({ net, hidden }: { net: Connection; hidden: boo
     const t = (net.serverNow() - together.startedAt) / 1000;
     const label = LEAVE[together.kind];
     const mine = together.kind === 'cargar' ? me === 0 : together.kind === 'tumbar' ? me === 0 && t > TUMBAR_LOCK_S : together.kind !== 'beso';
+    if (together.kind === 'cama') {
+      // En la cama: cambiar de posición (cualquiera de los dos) y levantarse.
+      const next = (together.variant + 1) % BED_POSES.length;
+      return (
+        <div style={leaveRow}>
+          <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
+            {label}
+          </button>
+          <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle }} onClick={() => net.send({ type: 'togetherVariant', variant: next })}>
+            {BED_POSES[next]} ♡
+          </button>
+        </div>
+      );
+    }
     if (!label || !mine) return null;
     return (
       <button style={leave} onClick={() => net.send({ type: 'togetherEnd' })}>
@@ -89,6 +105,8 @@ export function TogetherControls({ net, hidden }: { net: Connection; hidden: boo
   if (hidden) return null;
   const distance = Math.hypot(coupleView.x[0] - coupleView.x[1], coupleView.z[0] - coupleView.z[1]);
   const here = net.connected[other];
+  // La cama solo aparece en el menú junto a la cama (los dos cerca).
+  const nearBed = !!bed && [0, 1].every((i) => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= BED_REACH);
   const choose = (option: Option) => {
     setOpen(false);
     if (option.kind === 'cargar' || option.kind === 'tumbar') net.send({ type: 'together', kind: option.kind });
@@ -102,7 +120,7 @@ export function TogetherControls({ net, hidden }: { net: Connection; hidden: boo
       </button>
       {open && (
         <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
-          {OPTIONS.filter((option) => option.only === undefined || option.only === me).map((option) => {
+          {OPTIONS.filter((option) => (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed)).map((option) => {
             const near = here && distance <= TOGETHER_REACH[option.kind];
             return (
               <button key={option.kind} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
@@ -181,6 +199,8 @@ const leave: CSSProperties = {
   touchAction: 'manipulation',
   zIndex: 3,
 };
+const leaveRow: CSSProperties = { position: 'fixed', left: '50%', bottom, transform: 'translateX(calc(-50% + 12px))', display: 'flex', gap: 8, zIndex: 3 };
+const leaveInRow: CSSProperties = { ...leave, position: 'static', transform: 'none', whiteSpace: 'nowrap' };
 const card: CSSProperties = {
   position: 'fixed',
   left: '50%',

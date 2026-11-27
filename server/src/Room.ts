@@ -44,7 +44,8 @@ import {
   type Seat,
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
-import { LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
+import { BED_AT, toWorld } from '../../shared/src/world/cottage.ts';
+import { BED_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
@@ -392,6 +393,19 @@ export class Room {
         console.log(`[sala ${this.id}] dev: los dos a un banco`);
         break;
       }
+      case 'devToCabin': {
+        const house = this.doc.objects.cottage?.[0];
+        if (this.phase !== 'experience' || this.dance || this.minigame || !house) break;
+        this.state.together = null;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = toWorld(house, BED_AT.x - 1.4 + i * 0.6, BED_AT.z + 1.9);
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+        });
+        console.log(`[sala ${this.id}] dev: los dos a la cabaña`);
+        break;
+      }
       case 'devToGlade': {
         // Al centro del claro de la luna, para probar el baile.
         const glade = this.glade();
@@ -693,6 +707,11 @@ export class Room {
     if (this.phase !== 'experience' || this.minigame || this.dance || this.state.together) return false;
     if (!this.seats[0] || !this.seats[1]) return false;
     const [el, ella] = this.state.bodies;
+    if (kind === 'cama') {
+      // Los dos junto a la cama de la cabaña.
+      const bed = this.doc.objects.bed?.[0];
+      return !!bed && this.state.bodies.every((body) => Math.hypot(body.pos.x - bed.x, body.pos.z - bed.z) <= BED_REACH);
+    }
     return Math.hypot(el.pos.x - ella.pos.x, el.pos.z - ella.pos.z) <= TOGETHER_REACH[kind];
   }
 
@@ -700,7 +719,9 @@ export class Room {
     if (!this.canTogether(kind)) return;
     if (this.proposal) this.setProposal(null);
     const [el, ella] = this.state.bodies;
-    const together: Together = { kind, ...togetherAnchor(kind, el, ella), startedAt: performance.now() + TOGETHER_LEAD_MS, variant: 0 };
+    const bed = this.doc.objects.bed?.[0];
+    const anchor = kind === 'cama' && bed ? { x: bed.x, z: bed.z, yaw: bed.r } : togetherAnchor(kind, el, ella);
+    const together: Together = { kind, ...anchor, startedAt: performance.now() + TOGETHER_LEAD_MS, variant: 0 };
     this.state.together = together;
     this.leaveHeld = [0, 0];
     this.broadcast({ type: 'together', together });

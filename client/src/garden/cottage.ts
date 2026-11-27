@@ -1,22 +1,26 @@
-import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Random } from '@shared/random.ts';
-import { BED, COTTAGE } from '@shared/world/cottage.ts';
+import { BED, BED_AT, BEDROOM, COTTAGE } from '@shared/world/cottage.ts';
 import { bake, piece, place, tilt } from './assets';
 
 /**
- * La casita de cuento (SC-29) y la cama de los dos (SC-25). Las medidas vienen de shared/world/cottage.ts (las mismas
- * que usan los choques y la cámara). Se dibuja de los dos lados: desde adentro se ve el techo por debajo.
+ * La cabaña (JU-31) y la cama de los dos (SC-25, JU-32). Las medidas vienen de shared/world/cottage.ts (las mismas que
+ * usan los choques y la cámara). Lo fijo se dibuja con el jardín; las paredes y los vidrios aparte (house/Cabin.tsx),
+ * para que la cámara las corte. Se dibuja de los dos lados: desde adentro se ve el techo por debajo.
  */
 
-const WALL = '#f3e4d6';
-const TIMBER = '#8a6668';
-const ROOF = '#c4708e';
-const ROOF_DARK = '#a95a78';
-const FLOOR = '#caa68c';
-const STONE = '#9d8e98';
-const FRAME = '#fbf2ec';
-const DOOR = '#b5838d';
+const LOG = '#a0704c';
+const LOG_DARK = '#8c5f3e';
+const PLANK = '#c79a6c';
+const PLANK_DARK = '#b38658';
+const TIMBER = '#7a5238';
+const ROOF = '#6b4638';
+const ROOF_DARK = '#5a3a2f';
+const STONE = '#9d9294';
+const STONE_DARK = '#857a7d';
+const FRAME = '#f4e9dc';
+const DOOR = '#8e5f45';
 const ROSE = '#e58fb0';
 const LEAF = '#6f8f68';
 const X = new Vector3(1, 0, 0);
@@ -24,24 +28,28 @@ const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 export const DOOR_HEIGHT = 2.15;
 // El techo: qué tan empinado (rad) y cuánto sobresale (m).
-export const ROOF_PITCH = (44 * Math.PI) / 180;
-export const ROOF_OVERHANG = 0.6;
-// Ventanas: al frente (a los lados de la puerta), a los costados y atrás. [x o z del centro, en qué pared].
+export const ROOF_PITCH = (30 * Math.PI) / 180;
+export const ROOF_OVERHANG = 0.5;
+// Ventanas grandes, con vidrio (CV-42): [en qué pared, x o z del centro]. Al frente a los lados de la puerta; atrás, la
+// de la cocina y la del dormitorio (sobre la cama); a la izquierda a los lados de la chimenea; a la derecha, la de la sala
+// y la del dormitorio.
 export const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[] = [
-  { wall: 'front', at: -2.45 },
-  { wall: 'front', at: 2.45 },
-  { wall: 'left', at: -1.4 },
-  { wall: 'left', at: 1.4 },
-  { wall: 'right', at: -1.4 },
-  { wall: 'right', at: 1.4 },
-  { wall: 'back', at: -2 },
-  { wall: 'back', at: 2 },
+  { wall: 'front', at: -3.1 },
+  { wall: 'front', at: 3.1 },
+  { wall: 'back', at: -3.2 },
+  { wall: 'back', at: BED_AT.x },
+  { wall: 'left', at: -2.3 },
+  { wall: 'left', at: 2.3 },
+  { wall: 'right', at: 2.1 },
+  { wall: 'right', at: -2.1 },
 ];
-export const WINDOW = { width: 1, height: 1.1, sill: 1 };
+export const WINDOW = { width: 1.3, height: 1.25, sill: 0.85 };
+// La chimenea, en la pared izquierda (z del centro).
+const HEARTH = { z: 0, width: 1.9, depth: 0.7, height: 1.25 };
 
 const box = (w: number, h: number, d: number, color: string, random: Random, x: number, y: number, z: number) => place(piece(new BoxGeometry(w, h, d), color, random), x, y, z);
 
-// Dónde va cada ventana: su centro y hacia dónde mira (para los marcos y la luz).
+// Dónde va cada ventana: su centro y si corre a lo largo de x.
 function windowFrame(w: (typeof WINDOWS)[number]) {
   const hw = COTTAGE.width / 2;
   const hd = COTTAGE.depth / 2;
@@ -51,108 +59,277 @@ function windowFrame(w: (typeof WINDOWS)[number]) {
   return { x: (w.wall === 'left' ? -1 : 1) * (hw - COTTAGE.wall / 2), y, z: w.at, alongX: false };
 }
 
-export function cottage(random: Random) {
+type Opening = { at: number; width: number; bottom: number; top: number };
+const windowsOf = (wall: (typeof WINDOWS)[number]['wall']): Opening[] =>
+  WINDOWS.filter((w) => w.wall === wall).map((w) => ({ at: w.at, width: WINDOW.width, bottom: WINDOW.sill, top: WINDOW.sill + WINDOW.height }));
+
+/**
+ * Una pared de troncos, en su propio espacio: a lo largo de x (de −largo/2 a +largo/2), del piso hacia arriba, con los
+ * huecos (puertas y ventanas). Los troncos de las esquinas sobresalen y se cruzan, como en las cabañas de verdad.
+ */
+const LOG_D = 0.28;
+function logWall(length: number, height: number, openings: Opening[], random: Random, overhang: number) {
+  const pieces: BufferGeometry[] = [];
+  const rows = Math.round(height / LOG_D);
+  for (let i = 0; i < rows; i++) {
+    const y = LOG_D / 2 + i * LOG_D;
+    let intervals: [number, number][] = [[-length / 2 - overhang, length / 2 + overhang]];
+    for (const o of openings) {
+      if (y < o.bottom - LOG_D * 0.4 || y > o.top + LOG_D * 0.4) continue;
+      const a = o.at - o.width / 2;
+      const b = o.at + o.width / 2;
+      intervals = intervals.flatMap(([from, to]) => {
+        const out: [number, number][] = [];
+        if (a > from) out.push([from, Math.min(a, to)]);
+        if (b < to) out.push([Math.max(b, from), to]);
+        return out;
+      });
+    }
+    for (const [from, to] of intervals) {
+      const len = to - from;
+      if (len < 0.08) continue;
+      const log = piece(new CylinderGeometry(LOG_D * 0.54, LOG_D * 0.54, len, 7, 1), i % 2 ? LOG : LOG_DARK, random, { vary: 0.05 });
+      pieces.push(place(log, (from + to) / 2, y, 0, tilt(Z, Math.PI / 2)));
+    }
+  }
+  return pieces;
+}
+
+// Un tabique de tablas (adentro): más fino y claro, con los mismos huecos.
+function plankWall(length: number, height: number, thickness: number, openings: Opening[], random: Random) {
+  const pieces: BufferGeometry[] = [];
+  let edges = [-length / 2];
+  for (const o of openings) edges.push(o.at - o.width / 2, o.at + o.width / 2);
+  edges.push(length / 2);
+  edges = edges.sort((a, b) => a - b);
+  for (let i = 0; i < edges.length; i += 2) {
+    const [a, b] = [edges[i], edges[i + 1]];
+    if (b - a > 0.02) pieces.push(box(b - a, height, thickness, PLANK, random, (a + b) / 2, height / 2, 0));
+  }
+  for (const o of openings) pieces.push(box(o.width, height - o.top, thickness, PLANK, random, o.at, o.top + (height - o.top) / 2, 0));
+  // Listones verticales, para que se lean las tablas.
+  for (let x = -length / 2 + 0.25; x < length / 2; x += 0.5) {
+    if (openings.some((o) => Math.abs(x - o.at) < o.width / 2 + 0.05)) continue;
+    pieces.push(box(0.03, height, thickness + 0.02, PLANK_DARK, random, x, height / 2, 0));
+  }
+  return pieces;
+}
+
+export type CabinWall = {
+  id: 'front' | 'back' | 'left' | 'right' | 'bedroom-x' | 'bedroom-z';
+  geometry: BufferGeometry;
+  // El plano de la pared en el espacio de la casa: `axis` es el eje que la atraviesa (z: corre a lo largo de x), `at` su
+  // posición en ese eje, y `from`/`to` lo que ocupa a lo largo.
+  axis: 'x' | 'z';
+  at: number;
+  from: number;
+  to: number;
+};
+
+/** Las paredes de la cabaña, cada una aparte: la cámara las corta cuando tapan al personaje (CV-43). */
+export function cabinWalls(random: Random): CabinWall[] {
   const { width, depth, wall, height, door } = COTTAGE;
   const hw = width / 2;
   const hd = depth / 2;
+  const doorway: Opening = { at: 0, width: door, bottom: -1, top: DOOR_HEIGHT };
+  const turn = (pieces: BufferGeometry[], angle: number, x: number, z: number) => pieces.map((p) => place(p, 0, 0, 0, tilt(Y, angle)).translate(x, 0, z));
+  const { fromX, toZ, door: inner, doorX, wall: thin } = BEDROOM;
+  const crossLength = hw - wall - fromX;
+  const alongLength = toZ - (-hd + wall);
+  return [
+    { id: 'front', geometry: bake(turn(logWall(width, height, [doorway, ...windowsOf('front')], random, 0.2), 0, 0, hd - wall / 2)), axis: 'z', at: hd - wall / 2, from: -hw, to: hw },
+    { id: 'back', geometry: bake(turn(logWall(width, height, windowsOf('back'), random, 0.2), 0, 0, -hd + wall / 2)), axis: 'z', at: -hd + wall / 2, from: -hw, to: hw },
+    // Las de los costados corren a lo largo de z: giradas un cuarto de vuelta (su x pasa a ser −z).
+    {
+      id: 'left',
+      geometry: bake(turn(logWall(depth - wall * 2, height, windowsOf('left').map((o) => ({ ...o, at: -o.at })), random, 0), Math.PI / 2, -hw + wall / 2, 0)),
+      axis: 'x',
+      at: -hw + wall / 2,
+      from: -hd,
+      to: hd,
+    },
+    {
+      id: 'right',
+      geometry: bake(turn(logWall(depth - wall * 2, height, windowsOf('right').map((o) => ({ ...o, at: -o.at })), random, 0), Math.PI / 2, hw - wall / 2, 0)),
+      axis: 'x',
+      at: hw - wall / 2,
+      from: -hd,
+      to: hd,
+    },
+    {
+      id: 'bedroom-x',
+      geometry: bake(turn(plankWall(crossLength, height, thin, [{ at: doorX - (fromX + crossLength / 2), width: inner, bottom: 0, top: DOOR_HEIGHT }], random), 0, fromX + crossLength / 2, toZ)),
+      axis: 'z',
+      at: toZ,
+      from: fromX,
+      to: hw - wall,
+    },
+    {
+      id: 'bedroom-z',
+      geometry: bake(turn(plankWall(alongLength, height, thin, [], random), Math.PI / 2, fromX, (-hd + wall + toZ) / 2)),
+      axis: 'x',
+      at: fromX,
+      from: -hd + wall,
+      to: toZ,
+    },
+  ];
+}
+
+/** Los vidrios de las ventanas (se dibujan aparte, transparentes). Cada uno con la pared en que está. */
+export function cabinGlass(): { wall: CabinWall['id']; geometry: BufferGeometry }[] {
+  return WINDOWS.map((w) => {
+    const f = windowFrame(w);
+    const geometry = new BoxGeometry(f.alongX ? WINDOW.width : 0.03, WINDOW.height, f.alongX ? 0.03 : WINDOW.width).translate(f.x, f.y, f.z);
+    return { wall: w.wall, geometry };
+  });
+}
+
+/** Lo fijo de la cabaña (todo menos las paredes y los vidrios): piso, porche, techo, chimenea, la cocinita. */
+export function cottage(random: Random) {
+  const { width, depth, wall, height, door, porch, porchFloor } = COTTAGE;
+  const hw = width / 2;
+  const hd = depth / 2;
   const pieces: BufferGeometry[] = [];
-  // Piso de madera y un zócalo de piedra por fuera.
-  pieces.push(box(width - wall * 2, 0.06, depth - wall * 2, FLOOR, random, 0, 0.03, 0));
-  pieces.push(box(width + 0.2, 0.22, depth + 0.2, STONE, random, 0, 0.11, 0));
-  // Paredes: atrás, costados, y el frente partido por la puerta (con el dintel arriba).
-  pieces.push(box(width, height, wall, WALL, random, 0, height / 2, -hd + wall / 2));
-  pieces.push(box(wall, height, depth, WALL, random, -hw + wall / 2, height / 2, 0));
-  pieces.push(box(wall, height, depth, WALL, random, hw - wall / 2, height / 2, 0));
-  const side = (width - door) / 2;
-  pieces.push(box(side, height, wall, WALL, random, -hw + side / 2, height / 2, hd - wall / 2));
-  pieces.push(box(side, height, wall, WALL, random, hw - side / 2, height / 2, hd - wall / 2));
-  pieces.push(box(door, height - DOOR_HEIGHT, wall, WALL, random, 0, DOOR_HEIGHT + (height - DOOR_HEIGHT) / 2, hd - wall / 2));
-  // Vigas de madera en las esquinas y arriba (estilo de cuento).
-  for (const [x, z] of [
-    [-hw, -hd],
-    [hw, -hd],
-    [-hw, hd],
-    [hw, hd],
-  ])
-    pieces.push(box(0.26, height, 0.26, TIMBER, random, x, height / 2, z));
-  pieces.push(box(width + 0.1, 0.2, 0.32, TIMBER, random, 0, height - 0.1, hd));
-  pieces.push(box(width + 0.1, 0.2, 0.32, TIMBER, random, 0, height - 0.1, -hd));
-  // La puerta redonda: el marco, y la hoja abierta hacia adentro (contra la pared), con un corazón.
-  pieces.push(box(0.14, DOOR_HEIGHT, wall + 0.06, TIMBER, random, -door / 2, DOOR_HEIGHT / 2, hd - wall / 2));
-  pieces.push(box(0.14, DOOR_HEIGHT, wall + 0.06, TIMBER, random, door / 2, DOOR_HEIGHT / 2, hd - wall / 2));
-  pieces.push(place(piece(new CylinderGeometry(door / 2 + 0.07, door / 2 + 0.07, wall + 0.06, 12, 1, false, 0, Math.PI), TIMBER, random), 0, DOOR_HEIGHT - 0.35, hd - wall / 2, tilt(X, Math.PI / 2).multiply(tilt(Y, -Math.PI / 2))));
-  const leaf = 1.3;
-  pieces.push(box(0.08, DOOR_HEIGHT - 0.1, leaf, DOOR, random, -door / 2 + 0.06, (DOOR_HEIGHT - 0.1) / 2, hd - wall - leaf / 2));
-  pieces.push(place(piece(new SphereGeometry(0.09, 6, 4), ROSE, random), -door / 2 + 0.12, 1.25, hd - wall - leaf / 2 - 0.07));
-  pieces.push(place(piece(new SphereGeometry(0.09, 6, 4), ROSE, random), -door / 2 + 0.12, 1.25, hd - wall - leaf / 2 + 0.07));
-  pieces.push(place(piece(new ConeGeometry(0.12, 0.16, 4), ROSE, random), -door / 2 + 0.12, 1.16, hd - wall - leaf / 2, tilt(Z, Math.PI)));
-  // Escalón de piedra en la entrada.
-  pieces.push(box(door + 0.6, 0.12, 0.7, STONE, random, 0, 0.06, hd + 0.4));
-  // Ventanas: marco blanco por dentro y por fuera, jardineras con flores en las del frente.
+  // Zócalo de piedra y piso de tablas (a lo ancho), con juntas oscuras.
+  pieces.push(box(width + 0.3, 0.12, depth + 0.3, STONE, random, 0, 0.0, 0));
+  pieces.push(box(width - wall * 2, 0.05, depth - wall * 2, PLANK, random, 0, 0.035, 0));
+  for (let z = -hd + wall + 0.3; z < hd - wall; z += 0.3) pieces.push(box(width - wall * 2, 0.052, 0.015, PLANK_DARK, random, 0, 0.036, z));
+  // Marcos de las ventanas (por dentro y por fuera) y una jardinera con flores en las del frente.
   for (const w of WINDOWS) {
     const f = windowFrame(w);
-    const t = wall + 0.08;
+    const t = wall + 0.1;
     const [fw, fd] = f.alongX ? [WINDOW.width + 0.16, t] : [t, WINDOW.width + 0.16];
-    pieces.push(box(fw, 0.1, fd, FRAME, random, f.x, f.y + WINDOW.height / 2, f.z));
-    pieces.push(box(fw, 0.12, fd, FRAME, random, f.x, f.y - WINDOW.height / 2, f.z));
-    pieces.push(box(f.alongX ? 0.06 : t, WINDOW.height, f.alongX ? t : 0.06, FRAME, random, f.x, f.y, f.z));
+    pieces.push(box(fw, 0.1, fd, FRAME, random, f.x, f.y + WINDOW.height / 2 + 0.03, f.z));
+    pieces.push(box(fw, 0.1, fd + (f.alongX ? 0.08 : 0), FRAME, random, f.x, f.y - WINDOW.height / 2 - 0.03, f.z));
+    for (const side of [-1, 1]) {
+      const along = side * (WINDOW.width / 2 + 0.05);
+      pieces.push(box(f.alongX ? 0.08 : t, WINDOW.height + 0.1, f.alongX ? t : 0.08, FRAME, random, f.x + (f.alongX ? along : 0), f.y, f.z + (f.alongX ? 0 : along)));
+    }
+    // El parteluz en cruz.
+    pieces.push(box(f.alongX ? 0.04 : 0.06, WINDOW.height, f.alongX ? 0.06 : 0.04, FRAME, random, f.x, f.y, f.z));
     if (w.wall === 'front') {
-      pieces.push(box(WINDOW.width + 0.2, 0.22, 0.3, ROOF_DARK, random, f.x, WINDOW.sill - 0.2, hd + 0.15));
-      for (let i = 0; i < 5; i++) pieces.push(place(piece(new SphereGeometry(0.11, 5, 3), i % 2 ? ROSE : '#f6d36b', random), f.x - 0.4 + i * 0.2, WINDOW.sill - 0.04, hd + 0.17));
+      pieces.push(box(WINDOW.width + 0.2, 0.2, 0.28, TIMBER, random, f.x, WINDOW.sill - 0.18, hd + 0.16));
+      for (let i = 0; i < 6; i++) pieces.push(place(piece(new SphereGeometry(0.1, 5, 3), i % 2 ? ROSE : '#f6d36b', random), f.x - 0.5 + i * 0.2, WINDOW.sill - 0.05, hd + 0.18));
     }
   }
-  // El techo a dos aguas, empinado y con aleros (como en los cuentos): cada lado en franjas de tejas, rosa viejo y más
-  // oscuro; arriba, la cumbrera.
+  // La puerta: marco grueso y la hoja abierta hacia adentro, contra la pared, con un corazón.
+  for (const side of [-1, 1]) pieces.push(box(0.14, DOOR_HEIGHT, wall + 0.08, TIMBER, random, side * (door / 2 + 0.07), DOOR_HEIGHT / 2, hd - wall / 2));
+  pieces.push(box(door + 0.42, 0.18, wall + 0.08, TIMBER, random, 0, DOOR_HEIGHT + 0.09, hd - wall / 2));
+  const leaf = door - 0.12;
+  pieces.push(box(0.08, DOOR_HEIGHT - 0.1, leaf, DOOR, random, -door / 2 + 0.06, (DOOR_HEIGHT - 0.1) / 2, hd - wall - leaf / 2));
+  pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), ROSE, random), -door / 2 + 0.12, 1.3, hd - wall - leaf / 2 - 0.06));
+  pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), ROSE, random), -door / 2 + 0.12, 1.3, hd - wall - leaf / 2 + 0.06));
+  pieces.push(place(piece(new ConeGeometry(0.11, 0.15, 4), ROSE, random), -door / 2 + 0.12, 1.22, hd - wall - leaf / 2, tilt(Z, Math.PI)));
+
+  // ——— El porche (JU-31): piso de tablas, postes, barandas y dos escalones; su propio techito ———
+  const pz = hd + porch / 2;
+  pieces.push(box(width + 0.2, porchFloor, porch, PLANK, random, 0, porchFloor / 2, pz));
+  for (let x = -hw + 0.3; x < hw; x += 0.32) pieces.push(box(0.015, porchFloor + 0.004, porch, PLANK_DARK, random, x, porchFloor / 2, pz));
+  const porchTop = height - 0.35;
+  const postXs = [-hw + 0.2, -1.6, 1.6, hw - 0.2];
+  for (const x of postXs) pieces.push(place(piece(new CylinderGeometry(0.11, 0.13, porchTop, 7), LOG, random), x, porchTop / 2, hd + porch - 0.15));
+  const rail = (x0: number, x1: number, z0: number, z1: number) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const angle = Math.atan2(x1 - x0, z1 - z0);
+    for (const y of [0.45, 0.95]) pieces.push(place(piece(new BoxGeometry(0.07, 0.07, len), TIMBER, random), (x0 + x1) / 2, y, (z0 + z1) / 2, tilt(Y, angle)));
+    const n = Math.max(1, Math.floor(len / 0.28));
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      pieces.push(box(0.04, 0.5, 0.04, TIMBER, random, x0 + (x1 - x0) * t, 0.7, z0 + (z1 - z0) * t));
+    }
+  };
+  rail(-hw + 0.05, -hw + 0.05, hd + 0.1, hd + porch - 0.15);
+  rail(hw - 0.05, hw - 0.05, hd + 0.1, hd + porch - 0.15);
+  rail(-hw + 0.2, -1.6, hd + porch - 0.12, hd + porch - 0.12);
+  rail(1.6, hw - 0.2, hd + porch - 0.12, hd + porch - 0.12);
+  // Escalones de la entrada.
+  pieces.push(box(3, 0.05, 0.4, PLANK_DARK, random, 0, 0.025, hd + porch + 0.2));
+  // El techito del porche: tablas en pendiente suave desde la pared hasta los postes.
+  const porchRun = porch + 0.35;
+  const drop = height - porchTop;
+  const porchSlope = Math.atan2(drop, porchRun);
+  pieces.push(place(piece(new BoxGeometry(width + 0.6, 0.1, Math.hypot(porchRun, drop)), ROOF, random), 0, porchTop + drop / 2 + 0.12, hd + porchRun / 2, tilt(X, porchSlope)));
+  pieces.push(box(width + 0.1, 0.16, 0.18, TIMBER, random, 0, porchTop - 0.05, hd + porch - 0.15));
+  // Un farol junto a la puerta.
+  pieces.push(box(0.05, 0.3, 0.05, TIMBER, random, door / 2 + 0.55, 2.1, hd + 0.12));
+  pieces.push(box(0.2, 0.26, 0.2, '#3b2b2b', random, door / 2 + 0.55, 1.85, hd + 0.2));
+
+  // ——— El techo a dos aguas, de tejas de madera oscura, con la cumbrera a lo largo ———
   const run = hd + ROOF_OVERHANG;
   const rise = run * Math.tan(ROOF_PITCH);
   const slope = run / Math.cos(ROOF_PITCH);
-  const strips = 6;
+  const strips = 7;
   for (const side of [-1, 1]) {
     for (let i = 0; i < strips; i++) {
-      // Del alero (abajo) a la cumbrera (arriba); cada franja un poco encima de la anterior, como tejas.
       const t = (i + 0.5) / strips;
       const z = side * (run * (1 - t));
-      const y = height - 0.1 + rise * t + 0.04 * (i % 2);
-      pieces.push(place(piece(new BoxGeometry(width + 0.9, 0.16, slope / strips + 0.12), i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.04 }), 0, y, z, tilt(X, side * ROOF_PITCH)));
+      const y = height - 0.05 + rise * t + 0.03 * (i % 2);
+      pieces.push(place(piece(new BoxGeometry(width + 0.9, 0.14, slope / strips + 0.1), i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.05 }), 0, y, z, tilt(X, side * ROOF_PITCH)));
     }
   }
-  pieces.push(place(piece(new CylinderGeometry(0.16, 0.16, width + 1, 6), ROOF_DARK, random), 0, height - 0.1 + rise + 0.06, 0, tilt(Z, Math.PI / 2)));
-  // Los frentes del techo (triángulos crema con una viga), con una ventanita redonda.
-  for (const x of [-hw + 0.05, hw - 0.05]) {
+  pieces.push(place(piece(new CylinderGeometry(0.15, 0.15, width + 1, 6), ROOF_DARK, random), 0, height - 0.05 + rise + 0.05, 0, tilt(Z, Math.PI / 2)));
+  // Los frentes triangulares del techo (de troncos más cortos), con una ventanita.
+  for (const x of [-hw + wall / 2, hw - wall / 2]) {
     const gable = new Shape();
     gable.moveTo(-hd, 0);
     gable.lineTo(hd, 0);
     gable.lineTo(0, rise * (hd / run));
     gable.closePath();
     const geometry = new ExtrudeGeometry(gable, { depth: wall, bevelEnabled: false }).translate(0, 0, -wall / 2);
-    pieces.push(place(piece(geometry, WALL, random), x, height - 0.1, 0, tilt(Y, Math.PI / 2)));
-    pieces.push(place(piece(new CylinderGeometry(0.48, 0.48, wall + 0.08, 12), FRAME, random), x, height + 1.05, 0, tilt(Z, Math.PI / 2)));
+    pieces.push(place(piece(geometry, LOG, random), x, height - 0.05, 0, tilt(Y, Math.PI / 2)));
   }
-  // La chimenea de piedra.
-  pieces.push(box(0.75, 2.6, 0.75, STONE, random, hw - 1.4, height + 1.3, -1.3));
-  pieces.push(box(0.9, 0.18, 0.9, '#857784', random, hw - 1.4, height + 2.65, -1.3));
+  // Vigas a la vista por dentro.
+  for (let x = -hw + 1.4; x < hw - 1; x += 2.2) pieces.push(box(0.18, 0.2, depth - wall * 2, TIMBER, random, x, height - 0.1, 0));
+
+  // ——— La chimenea de piedra (pared izquierda): el hogar adentro y el tiro por fuera ———
+  const hx = -hw + wall;
+  pieces.push(box(HEARTH.depth, HEARTH.height, HEARTH.width, STONE, random, hx + HEARTH.depth / 2, HEARTH.height / 2, HEARTH.z));
+  pieces.push(box(HEARTH.depth * 0.7, HEARTH.height + 1.5, HEARTH.width * 0.6, STONE_DARK, random, hx + HEARTH.depth * 0.35, HEARTH.height + 0.75, HEARTH.z));
+  // La boca (oscura) y la repisa de madera.
+  pieces.push(box(0.05, 0.62, 0.9, '#2a1f22', random, hx + HEARTH.depth + 0.01, 0.42, HEARTH.z));
+  pieces.push(box(HEARTH.depth + 0.15, 0.1, HEARTH.width + 0.2, TIMBER, random, hx + HEARTH.depth / 2 + 0.05, HEARTH.height + 0.03, HEARTH.z));
+  // Los leños.
+  for (const dz of [-0.18, 0.18]) pieces.push(place(piece(new CylinderGeometry(0.07, 0.07, 0.5, 6), TIMBER, random), hx + 0.4, 0.2, HEARTH.z + dz, tilt(X, Math.PI / 2).multiply(tilt(Z, 0.3))));
+  // El tiro por fuera, hasta pasar el techo.
+  pieces.push(box(0.9, height + rise + 0.6, 1.1, STONE, random, -hw - 0.42, (height + rise + 0.6) / 2, HEARTH.z));
+  pieces.push(box(1.05, 0.16, 1.25, STONE_DARK, random, -hw - 0.42, height + rise + 0.62, HEARTH.z));
+  // Una alfombra redonda frente al fuego.
+  pieces.push(place(piece(new CylinderGeometry(1.1, 1.1, 0.02, 14), '#c98a8a', random), hx + 1.9, 0.07, HEARTH.z));
+  pieces.push(place(piece(new CylinderGeometry(0.8, 0.8, 0.022, 14), '#e8c1a8', random), hx + 1.9, 0.072, HEARTH.z));
+
+  // ——— La cocinita (al fondo, a la izquierda): mesada, estante y ollas ———
+  const kz = -hd + wall + 0.32;
+  pieces.push(box(2.6, 0.9, 0.6, '#9b6f4e', random, -hw + wall + 1.5, 0.45, kz));
+  pieces.push(box(2.7, 0.06, 0.66, '#e9dfd2', random, -hw + wall + 1.5, 0.93, kz));
+  pieces.push(box(2.4, 0.05, 0.25, TIMBER, random, -hw + wall + 1.5, 1.75, -hd + wall + 0.13));
+  for (const [dx, color] of [
+    [-0.7, '#7d8a8f'],
+    [-0.2, '#c96f5a'],
+    [0.4, '#e3c46b'],
+  ] as const) pieces.push(place(piece(new CylinderGeometry(0.1, 0.09, 0.16, 8), color, random), -hw + wall + 1.5 + dx, 1.86, -hd + wall + 0.13));
   // Rosas trepando alrededor de la puerta.
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 13) * Math.PI;
-    const r = door / 2 + 0.25;
-    const x = Math.cos(a) * r;
-    const y = DOOR_HEIGHT - 0.35 + Math.sin(a) * r * 0.9;
-    pieces.push(place(piece(new SphereGeometry(0.13 + random() * 0.05, 5, 3), i % 3 === 0 ? ROSE : LEAF, random), x, y, hd + 0.08));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 11) * Math.PI;
+    const r = door / 2 + 0.3;
+    pieces.push(place(piece(new SphereGeometry(0.12 + random() * 0.05, 5, 3), i % 3 === 0 ? ROSE : LEAF, random), Math.cos(a) * r, DOOR_HEIGHT - 0.4 + Math.sin(a) * r * 0.8, hd + 0.1));
   }
   return bake(pieces);
 }
 
-/** La luz de las ventanas (sin iluminación, color vela): de noche se ven encendidas desde lejos. */
+/** Lo que brilla (sin luz, color vela): el fuego de la chimenea y el farol de la puerta. */
 export function cottageGlow() {
-  const panes: BufferGeometry[] = [];
-  for (const w of WINDOWS) {
-    const f = windowFrame(w);
-    const t = COTTAGE.wall + 0.02;
-    panes.push(place(new BoxGeometry(f.alongX ? WINDOW.width : t, WINDOW.height, f.alongX ? t : WINDOW.width), f.x, f.y, f.z));
-  }
-  // La ventanita redonda de cada frente del techo.
-  for (const x of [-COTTAGE.width / 2, COTTAGE.width / 2].map((v) => v + Math.sign(v) * 0.16)) panes.push(place(new CircleGeometry(0.4, 12), x, COTTAGE.height + 1.05, 0, tilt(Y, Math.PI / 2)));
-  return bakePlain(panes);
+  const { width, wall, door } = COTTAGE;
+  const hw = width / 2;
+  const hd = COTTAGE.depth / 2;
+  const hx = -hw + wall;
+  const flames: BufferGeometry[] = [];
+  for (const [dz, h] of [
+    [-0.15, 0.42],
+    [0.05, 0.55],
+    [0.2, 0.38],
+  ]) flames.push(place(new ConeGeometry(0.1, h, 5), hx + 0.42, 0.26 + h / 2, HEARTH.z + dz));
+  flames.push(place(new BoxGeometry(0.14, 0.2, 0.14), door / 2 + 0.55, 1.85, hd + 0.2));
+  return bakePlain(flames);
 }
 
 // Para la luz: sin colores por vértice (el material es de un solo color).
@@ -172,36 +349,25 @@ function bakeNoColor(pieces: BufferGeometry[]) {
   return merged;
 }
 
-// La cama (SC-25): cabecera con arco, colchón, edredón rosa con volado, almohadas, osito, y un dosel de tul con moño.
+// La cama de los dos (SC-25, JU-32): de madera, grande y mullida, con cabecera de troncos, sábanas blancas, un edredón
+// tejido color miel y almohadas. Sin dosel: así se los ve acostados.
 export function bed(random: Random) {
   const { width, length, mattress } = BED;
   const hl = length / 2;
   const pieces: BufferGeometry[] = [];
-  pieces.push(box(width + 0.1, 0.3, length, FRAME, random, 0, 0.2, 0));
-  pieces.push(box(width, 0.2, length - 0.1, '#fff4f0', random, 0, mattress - 0.1, 0));
-  pieces.push(box(width + 0.06, 0.12, length * 0.62, '#f2b8cc', random, 0, mattress + 0.02, hl * 0.33));
-  pieces.push(box(width + 0.12, 0.22, 0.08, '#f2b8cc', random, 0, mattress - 0.08, hl - 0.02));
-  for (const side of [-1, 1]) pieces.push(place(piece(new SphereGeometry(0.3, 8, 5), '#ffffff', random), side * 0.4, mattress + 0.08, -hl + 0.35, undefined, new Vector3(1, 0.4, 0.7)));
-  // Cabecera: tablero con un arco arriba.
-  pieces.push(box(width + 0.1, 0.9, 0.1, FRAME, random, 0, 0.75, -hl - 0.05));
-  pieces.push(place(piece(new CylinderGeometry(width / 2, width / 2, 0.1, 14, 1, false, -Math.PI / 2, Math.PI), FRAME, random), 0, 1.2, -hl - 0.05, tilt(X, Math.PI / 2), new Vector3(1, 1, 0.5)));
-  // El dosel: cuatro postes, un techito de tul y cortinas recogidas.
-  for (const [x, z] of [
-    [-width / 2, -hl],
-    [width / 2, -hl],
-    [-width / 2, hl],
-    [width / 2, hl],
-  ]) {
-    pieces.push(place(piece(new CylinderGeometry(0.035, 0.045, 2.2, 6), FRAME, random), x, 1.1, z));
-    pieces.push(place(piece(new ConeGeometry(0.09, 0.9, 6), '#f7d6e2', random, { vary: 0.03 }), x * 1.02, 1.6, z * 1.01, tilt(Z, Math.PI)));
-  }
-  pieces.push(box(width + 0.16, 0.06, length + 0.1, '#f7d6e2', random, 0, 2.22, 0));
-  // El moño arriba, al frente.
-  for (const side of [-1, 1]) pieces.push(place(piece(new SphereGeometry(0.14, 6, 4), ROSE, random), side * 0.14, 2.32, hl + 0.04, undefined, new Vector3(1.3, 0.8, 0.5)));
-  pieces.push(place(piece(new SphereGeometry(0.06, 5, 3), ROSE, random), 0, 2.32, hl + 0.05));
-  // Un osito sobre la almohada.
-  pieces.push(place(piece(new SphereGeometry(0.11, 6, 4), '#c9a07e', random), 0, mattress + 0.18, -hl + 0.45));
-  pieces.push(place(piece(new SphereGeometry(0.08, 6, 4), '#c9a07e', random), 0, mattress + 0.33, -hl + 0.45));
+  pieces.push(box(width + 0.12, 0.28, length, TIMBER, random, 0, 0.2, 0));
+  pieces.push(box(width, 0.22, length - 0.08, '#fbf6f0', random, 0, mattress - 0.11, 0));
+  // El edredón, a los pies (la mitad de abajo de la cama), con su borde doblado.
+  pieces.push(box(width + 0.06, 0.1, length * 0.55, '#d9a86c', random, 0, mattress + 0.02, hl * 0.45));
+  pieces.push(box(width + 0.06, 0.12, 0.12, '#fbf6f0', random, 0, mattress + 0.03, hl * 0.45 - length * 0.275));
+  pieces.push(box(width + 0.14, 0.24, 0.06, '#d9a86c', random, 0, mattress - 0.08, hl - 0.01));
+  for (const side of [-1, 1]) pieces.push(place(piece(new SphereGeometry(0.3, 8, 5), '#ffffff', random), side * 0.42, mattress + 0.07, -hl + 0.32, undefined, new Vector3(1, 0.35, 0.65)));
+  // Cabecera de troncos.
+  for (let i = 0; i < 4; i++) pieces.push(place(piece(new CylinderGeometry(0.07, 0.07, width + 0.3, 7), i % 2 ? LOG : LOG_DARK, random), 0, 0.45 + i * 0.15, -hl - 0.06, tilt(Z, Math.PI / 2)));
+  for (const side of [-1, 1]) pieces.push(place(piece(new CylinderGeometry(0.08, 0.08, 1.15, 7), LOG_DARK, random), side * (width / 2 + 0.1), 0.58, -hl - 0.06));
+  // Un osito en la esquina.
+  pieces.push(place(piece(new SphereGeometry(0.1, 6, 4), '#c9a07e', random), width / 2 - 0.2, mattress + 0.14, -hl + 0.7));
+  pieces.push(place(piece(new SphereGeometry(0.07, 6, 4), '#c9a07e', random), width / 2 - 0.2, mattress + 0.28, -hl + 0.7));
   return bake(pieces);
 }
 
