@@ -28,6 +28,7 @@ import type { AssetType, Item, Path, WorldDoc, Zone } from '@shared/world/types.
 import type { Vec2 } from '@shared/simulation.ts';
 import { SkyAndLights } from '../experience/BaseScene';
 import { GARDEN_COLORS } from '../garden/assets';
+import { groundTone } from './groundTone';
 import { PALETTE } from '../ui/theme';
 import type { LiveAtmosphere } from './atmosphere';
 import { assetGeometry, BUILDERS } from './builders';
@@ -425,15 +426,11 @@ function groundGeometry(random: Random) {
   geometry.deleteAttribute('normal');
   const position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3);
-  const a = new Color(GARDEN_COLORS.meadow);
-  const b = new Color(GARDEN_COLORS.meadowLight);
-  const c = new Color(GARDEN_COLORS.meadowViolet);
   const tone = new Color();
   for (let face = 0; face < position.count / 3; face++) {
     const x = position.getX(face * 3);
     const z = position.getZ(face * 3);
-    const patch = 0.5 + 0.5 * Math.sin(x * 0.13 + Math.sin(z * 0.09) * 2) * Math.cos(z * 0.11 - x * 0.05);
-    tone.copy(a).lerp(b, patch).lerp(c, Math.max(0, Math.sin(x * 0.05 + z * 0.07)) * 0.5);
+    groundTone(x, z, tone);
     tone.multiplyScalar(0.94 + random() * 0.12);
     for (let v = 0; v < 3; v++) tone.toArray(colors, (face * 3 + v) * 3);
   }

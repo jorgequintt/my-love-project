@@ -153,7 +153,7 @@ for (const p of creek) {
   if (random() < 0.4) put('lily', p.x + between(-1.2, 1.2), p.z + between(-1.2, 1.2));
 }
 for (let i = 0; i < 4; i++) put('stepping-stone', PLACES.islita.x + 3.2 - i * 0.05 + i * 0.9, PLACES.islita.z + (i % 2 ? 0.4 : -0.4), { s: 1 });
-put('willow', PLACES.islita.x, PLACES.islita.z, { s: 1.15 });
+put('tree-blossom', PLACES.islita.x, PLACES.islita.z, { s: 1.1 });
 put('pier', -69, -20, { r: Math.PI / 2, s: 1.1 });
 
 // ——— Los lugares ———
@@ -243,7 +243,7 @@ for (let i = 0; i < 16; i++) {
   const a = random() * Math.PI * 2;
   put('reeds', PLACES.laguito.x + Math.cos(a) * between(6.4, 7.4), PLACES.laguito.z + Math.sin(a) * between(6.4, 7.4));
 }
-put('willow', PLACES.laguito.x + 7, PLACES.laguito.z + 6, { s: 1.2 });
+put('tree-round', PLACES.laguito.x + 7, PLACES.laguito.z + 6, { s: 1.2 });
 put('bench', PLACES.laguito.x - 8.2, PLACES.laguito.z + 2, { r: Math.PI / 2 + 0.3, s: 1 });
 // El árbol viejo (BQ-26), con piedras y helechos al pie.
 put('tree-old', PLACES.arbol.x, PLACES.arbol.z, { s: 1, r: -Math.PI / 2 + 0.2 });
@@ -330,6 +330,10 @@ for (let i = 0; i < 9000; i++) {
   put(type, p.x, p.z);
   under++;
 }
+
+// Sin sauces (Jorge, 27 nov: «remueve los árboles con tentáculos»): los del jardín de antes pasan a ser árboles redondos.
+for (const item of objects.willow ?? []) (objects['tree-round'] ??= []).push(item);
+delete objects.willow;
 
 const doc: WorldDoc = {
   ...base,

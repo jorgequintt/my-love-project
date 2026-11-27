@@ -6,6 +6,7 @@ import { BANK, RIVER_BED, WATER_LEVEL, bridgesOf, riverPath, type RiverPoint } f
 import type { Pond, WorldDoc } from '@shared/world/types.ts';
 import { bake, piece, place } from '../garden/assets';
 import { markRim, pondWater, riverWater } from './PondWater';
+import { groundTone } from './groundTone';
 
 /**
  * El agua con su cauce (JU-88): el río y el laguito están hundidos en el suelo, con orillas en pendiente, y el agua
@@ -19,7 +20,9 @@ const CAP_ORDER = -20;
 const BED_ORDER = -19;
 const WATER_ORDER = -18;
 
+// El borde de arriba de la orilla toma el color del prado de ese punto (si no, se notaba otro verde).
 const GRASS = new Color('#5f7a4e');
+const tone = new Color();
 const MUD = new Color('#7a6150');
 const DEEP_MUD = new Color('#4d3d35');
 
@@ -55,8 +58,11 @@ function ribbon(path: RiverPoint[], columns: (p: RiverPoint) => [number, number,
     const nx = -p.tz;
     const nz = p.tx;
     rows[i].forEach(([offset, y, color], j) => {
-      positions.push(p.x + nx * offset, y, p.z + nz * offset);
-      colors.push(color.r, color.g, color.b);
+      const x = p.x + nx * offset;
+      const z = p.z + nz * offset;
+      positions.push(x, y, z);
+      const c = color === GRASS ? groundTone(x, z, tone) : color;
+      colors.push(c.r, c.g, c.b);
       uvs.push(j / (width - 1), travelled);
     });
   });
@@ -74,6 +80,9 @@ function ribbon(path: RiverPoint[], columns: (p: RiverPoint) => [number, number,
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  // Los bordes (al ras del suelo) miran hacia arriba, como el prado: así reciben la misma luz.
+  const normals = geometry.getAttribute('normal');
+  for (let i = 0; i < path.length; i++) for (const j of [0, width - 1]) normals.setXYZ(i * width + j, 0, 1, 0);
   return geometry;
 }
 
@@ -127,7 +136,7 @@ function buildRiver(doc: WorldDoc) {
   for (const bridge of bridgesOf(path)) group.add(makeBridge(bridge));
   // La islita del sauce: una lengua de pasto sobre el agua, unida a la orilla.
   const islita = PLACES.islita;
-  const island = new Mesh(new CylinderGeometry(islita.r, islita.r + 0.6, 0.45, 18).translate(islita.x, -0.21, islita.z), new MeshLambertMaterial({ color: GRASS }));
+  const island = new Mesh(new CylinderGeometry(islita.r, islita.r + 0.6, 0.45, 18).translate(islita.x, -0.21, islita.z), new MeshLambertMaterial({ color: groundTone(islita.x, islita.z) }));
   group.add(island);
   return group;
 }
@@ -184,8 +193,11 @@ function buildPond(pond: Pond) {
   for (const [r, y, color] of rings) {
     for (let i = 0; i < segments; i++) {
       const a = (i / segments) * Math.PI * 2;
-      positions.push(pond.x + Math.cos(a) * r * wobble[i], y, pond.z + Math.sin(a) * r * wobble[i]);
-      colors.push(color.r, color.g, color.b);
+      const x = pond.x + Math.cos(a) * r * wobble[i];
+      const z = pond.z + Math.sin(a) * r * wobble[i];
+      positions.push(x, y, z);
+      const c = color === GRASS ? groundTone(x, z, tone) : color;
+      colors.push(c.r, c.g, c.b);
     }
   }
   positions.push(pond.x, RIVER_BED - 0.25, pond.z);
@@ -205,6 +217,9 @@ function buildPond(pond: Pond) {
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  // El anillo de arriba mira hacia arriba, como el prado.
+  const normals = geometry.getAttribute('normal');
+  for (let i = 0; i < segments; i++) normals.setXYZ(i, 0, 1, 0);
   const bowl = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
   bowl.renderOrder = BED_ORDER;
   const cap = new Mesh(new CircleGeometry((pond.radius + BANK + 0.2) * 0.9, segments).rotateX(-Math.PI / 2).translate(pond.x, 0, pond.z), capMaterial);
