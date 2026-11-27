@@ -638,23 +638,25 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number, eating: boolean): F
       r.forEach((rig, i) => {
         const outer = i === 0 ? 'Left' : 'Right';
         const inner = i === 0 ? 'Right' : 'Left';
+        // Hacia dónde mira cada uno (ella está un poco girada hacia él) y hacia afuera.
+        const fwd = new Vector3();
+        rig.basis(fwd, new Vector3());
         const outward = l.clone().multiplyScalar(i === 0 ? 1 : -1);
         const hips = rig.boneWorld('Hips', new Vector3());
-        const outerPole = rig.shoulderWorld(outer, new Vector3()).addScaledVector(outward, 0.35).addScaledVector(UP, -0.3).addScaledVector(f, 0.05);
-        const innerPole = rig.shoulderWorld(inner, new Vector3()).addScaledVector(outward, -0.3).addScaledVector(UP, -0.2);
+        // Los codos caen junto al cuerpo (hacia afuera, como en jarra, se veía raro: Jorge, 27 nov).
+        const pole = (side: 'Left' | 'Right', out: number) => rig.shoulderWorld(side, new Vector3()).addScaledVector(UP, -0.45).addScaledVector(outward, out).addScaledVector(fwd, -0.05);
         if (eating) {
-          const rest = rig.boneWorld('Chest', new Vector3()).addScaledVector(f, 0.26).addScaledVector(UP, -0.16).addScaledVector(outward, 0.1);
-          const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(f, 0.12).addScaledVector(UP, -0.04);
+          const rest = rig.boneWorld('Chest', new Vector3()).addScaledVector(fwd, 0.28).addScaledVector(UP, -0.2).addScaledVector(outward, 0.06);
+          const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(fwd, 0.12).addScaledVector(UP, -0.04);
           picnicHands.at[i].copy(rest).lerp(mouth, biteLift(i));
-          // El codo, hacia afuera y abajo (sin esto, al llevarlo a la boca se iba hacia adentro).
-          rig.setArmGoal(outer, picnicHands.at[i], 1, 'relaxed', UP.clone().negate(), { curl: 55, pole: outerPole });
+          rig.setArmGoal(outer, picnicHands.at[i], 1, 'relaxed', null, { curl: 55, pole: pole(outer, 0.15) });
         } else if (i === 0) {
           // Él: la mano de afuera sobre la rodilla levantada.
           const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.06).addScaledVector(f, 0.03);
-          rig.setArmGoal(outer, knee, 1, 'relaxed', UP.clone().negate(), { curl: 30, pole: outerPole });
+          rig.setArmGoal(outer, knee, 1, 'relaxed', null, { curl: 30, pole: pole(outer, 0.2) });
         } else {
           // Ella: la mano de afuera apoyada en la manta, junto a la cadera.
-          const beside = hips.clone().addScaledVector(outward, 0.22).addScaledVector(f, -0.05);
+          const beside = hips.clone().addScaledVector(outward, 0.22).addScaledVector(fwd, -0.05);
           beside.y = ground + 0.04;
           restingHand(rig, outer, beside, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
         }
@@ -664,9 +666,9 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number, eating: boolean): F
           behind.y = ground + 0.04;
           restingHand(rig, inner, behind, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
         } else {
-          // Ella: la mano de adentro sobre sus piernas.
-          const lap = hips.clone().addScaledVector(f, 0.18).addScaledVector(outward, -0.12).addScaledVector(UP, 0.1);
-          rig.setArmGoal(inner, lap, 1, 'relaxed', UP.clone().negate(), { curl: 25, pole: innerPole });
+          // Ella: la mano de adentro sobre su rodilla (las rodillas van hacia él).
+          const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.07);
+          rig.setArmGoal(inner, knee, 1, 'relaxed', null, { curl: 22, pole: pole(inner, -0.1) });
         }
       });
     },

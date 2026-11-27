@@ -302,6 +302,12 @@ siguiente. Nada se publica sin Jorge.
   manta, las rodillas hacia él y los pies hacia su lado de afuera (antes, las canillas dobladas bajo la cadera parecían
   de cuclillas).
 
+## Decimotercera vuelta (27 nov, `observations/juntos-15.md`)
+
+- **JU-138** *decidido* — Sentados en la manta, los codos caen junto al cuerpo (no en jarra) y las manos van según
+  hacia dónde mira cada uno: ella con la mano de adentro en su rodilla; comiendo, el sándwich delante de la panza, con
+  la mano natural (sin forzar la palma).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
