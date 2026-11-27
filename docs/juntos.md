@@ -226,7 +226,7 @@ siguiente. Nada se publica sin Jorge.
   plantas despejadas); el generador del bosque hace lo mismo al publicar.
 - **Paso 3 (hecho, 27 nov).** Enlace de prueba para el teléfono: servidor de la rama en el puerto 8790 con sus propios
   datos (`server/data-prueba`, copia de los de desarrollo; nunca los de producción) y su túnel:
-  https://bucks-frequent-rogers-due.trycloudflare.com (pestañas «prueba juntos» y «túnel prueba»). Al compilar de nuevo
+  https://piece-tooth-enhance-newsletter.trycloudflare.com (desde el 27 nov, tarde; antes bucks-frequent-rogers-due) (pestañas «prueba juntos» y «túnel prueba»). Al compilar de nuevo
   se reinicia solo el servidor; el enlace no cambia mientras el túnel siga abierto.
 - **Paso 4 (hecho, 27 nov).** El chat: la barra rápida queda pegada encima del teclado (sigue a `visualViewport`, que en
   iOS 15 dice cuánto tapa el teclado), con los últimos 3 mensajes (y los puntitos) encima del campo; el juego y sus
