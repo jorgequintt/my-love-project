@@ -168,6 +168,28 @@ siguiente. Nada se publica sin Jorge.
 - **JU-87** *decidido* — El mapa grande, como en `juntos-mapa.svg` (JU-50a).
 - *Pregunta*: las notitas (vinieron con la casita): ¿se quitan o se dejan? Y el parpadeo del mundo: ¿dónde y cómo?
 
+## Lo que dijo Jorge después de GPT Sol (27 nov, tarde, `observations/juntos-3.md`)
+
+- **JU-89** *decidido* — Al bajarla, cae de pie en el lugar: delante de él, mirándolo, en menos de medio segundo; si él
+  sigue caminando, ella se queda (`carryDrop`).
+- **JU-90** *decidido* — Del beso quedan tomados de las dos manos, en el mismo lugar. De las manos (o abrazados) se pasa
+  al beso o al abrazo sin soltarse (el otro acepta). La cámara queda quieta todo ese rato (sin girar).
+- **JU-91** *decidido* — Sin cajitas de regalo en el mapa (`GIFTS = false`); los muebles que ya tienen siguen.
+- **JU-92** *decidido* — Las paredes escondidas dejan un zócalo bajo con el borde claro (con los huecos de las puertas):
+  se ve dónde están.
+- **JU-93** *decidido* — La sala: un sofá frente a la chimenea y otro en L contra la pared del frente, con una mesita.
+  En el del fuego, «En mis piernas» (Él) / «En tus piernas» (Ella), que el otro acepta: él sentado, ella de lado en sus
+  piernas con un brazo por su cuello. *borrador*: la pose (se ajusta en el estudio de poses, `regazo`).
+- **JU-94** *decidido* — Los sofás sin nada sobre el asiento: el asiento a la altura de sentarse y cojines finitos pegados
+  al respaldo.
+- **JU-95** *decidido* — El piso de la casita sin parpadeo (las tablas 1 cm sobre el zócalo de piedra).
+- **JU-96** *decidido* — La chimenea abierta: el fuego se ve dentro de su boca.
+- **JU-97** *decidido* — Las orillas sin borde negro (los triángulos daban vuelta la luz del borde) y con una franja de
+  pasto del mismo verde y la misma luz del prado antes del barro.
+- **JU-98** *decidido* — Sin columpio junto a la casa.
+- **JU-99** *decidido* — Con el conejito dorado en brazos se corre mucho más rápido (×2,5, *borrador*).
+- **JU-100** *decidido* — Las cortinas, del lado de adentro de las ventanas.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

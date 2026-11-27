@@ -43,6 +43,27 @@ const capMaterial = new ShaderMaterial({
 });
 const bedMaterial = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
 
+/**
+ * Que los triángulos miren hacia arriba (Jorge, 27 nov: «las costas del agua tienen un borde negro extraño»): con la
+ * cinta dada vuelta, three daba vuelta también las normales de los bordes (que deben mirar hacia arriba, como el prado)
+ * y la orilla quedaba a oscuras. Si en promedio miran hacia abajo, se invierte el orden de cada triángulo.
+ */
+function faceUp(geometry: BufferGeometry) {
+  geometry.computeVertexNormals();
+  const normals = geometry.getAttribute('normal');
+  let up = 0;
+  for (let i = 0; i < normals.count; i++) up += normals.getY(i);
+  if (up >= 0) return;
+  const index = geometry.getIndex()!;
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, a);
+  }
+  index.needsUpdate = true;
+  geometry.computeVertexNormals();
+}
+
 // Una cinta a lo largo del río: cada punto, `columns` vértices de un lado al otro ([desplazamiento lateral, altura,
 // color]). `uv`: u de orilla a orilla (0–1), v el largo recorrido (m).
 function ribbon(path: RiverPoint[], columns: (p: RiverPoint) => [number, number, Color][]) {
@@ -79,10 +100,12 @@ function ribbon(path: RiverPoint[], columns: (p: RiverPoint) => [number, number,
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
+  faceUp(geometry);
   // Los bordes (al ras del suelo) miran hacia arriba, como el prado: así reciben la misma luz.
   const normals = geometry.getAttribute('normal');
-  for (let i = 0; i < path.length; i++) for (const j of [0, width - 1]) normals.setXYZ(i * width + j, 0, 1, 0);
+  // (Y el pasto que baja un poquito hacia el agua, también: que se vea como el prado.)
+  const grassy = (j: number) => j === 0 || j === width - 1 || (width > 4 && (j === 1 || j === width - 2));
+  for (let i = 0; i < path.length; i++) for (let j = 0; j < width; j++) if (grassy(j)) normals.setXYZ(i * width + j, 0, 1, 0);
   return geometry;
 }
 
@@ -106,12 +129,14 @@ function buildRiver(doc: WorldDoc) {
   const bed = new Mesh(
     ribbon(path, (p) => [
       [-(p.half + BANK), 0.01, GRASS],
+      [-(p.half + BANK * 0.72), -0.015, GRASS],
       [-(p.half + BANK * 0.45), WATER_LEVEL * 0.35, MUD],
       [-p.half, WATER_LEVEL - 0.05, MUD],
       [-p.half * 0.4, RIVER_BED, DEEP_MUD],
       [p.half * 0.4, RIVER_BED, DEEP_MUD],
       [p.half, WATER_LEVEL - 0.05, MUD],
       [p.half + BANK * 0.45, WATER_LEVEL * 0.35, MUD],
+      [p.half + BANK * 0.72, -0.015, GRASS],
       [p.half + BANK, 0.01, GRASS],
     ]),
     bedMaterial,
@@ -184,6 +209,7 @@ function buildPond(pond: Pond) {
   // Anillos: [radio relativo al borde del agua (+ orilla), altura, color].
   const rings: [number, number, Color][] = [
     [pond.radius + BANK + 0.3, 0.01, GRASS],
+    [pond.radius + BANK * 0.75, -0.015, GRASS],
     [pond.radius + BANK * 0.4, WATER_LEVEL * 0.35, MUD],
     [pond.radius, WATER_LEVEL - 0.05, MUD],
     [pond.radius * 0.55, RIVER_BED - 0.2, DEEP_MUD],
@@ -216,10 +242,10 @@ function buildPond(pond: Pond) {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
+  faceUp(geometry);
   // El anillo de arriba mira hacia arriba, como el prado.
   const normals = geometry.getAttribute('normal');
-  for (let i = 0; i < segments; i++) normals.setXYZ(i, 0, 1, 0);
+  for (let i = 0; i < segments * 2; i++) normals.setXYZ(i, 0, 1, 0);
   const bowl = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
   bowl.renderOrder = BED_ORDER;
   const cap = new Mesh(new CircleGeometry((pond.radius + BANK + 0.2) * 0.9, segments).rotateX(-Math.PI / 2).translate(pond.x, 0, pond.z), capMaterial);

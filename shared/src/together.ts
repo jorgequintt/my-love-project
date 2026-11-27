@@ -9,7 +9,7 @@ import type { BodyInput, BodyState, Vec2 } from './simulation.ts';
  * cargue y que ella lo tumbe. Mientras dura una, el servidor fija dónde está cada cuerpo (alrededor de un ancla) y el
  * teléfono pone las poses (client/src/couple/together.ts). Cargarla es la única en la que se camina.
  */
-export type TogetherKind = 'beso' | 'manos' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos';
+export type TogetherKind = 'beso' | 'manos' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos' | 'regazo';
 
 // x, z, yaw: el ancla (el punto entre los dos y hacia dónde mira él). startedAt: hora del servidor (ms) en que empieza.
 // variant: la posición, en las que tienen varias (la cama).
@@ -21,13 +21,20 @@ export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
 export const BED_REACH = 3.5;
 
 // Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
-export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos'] as const;
+export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos', 'regazo'] as const;
 export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
 export const isTogetherEnabled = (kind: TogetherKind) => kind !== 'farolitos' || FEATURES.farolitos;
 export const isProposedTogether = (kind: string): kind is ProposedTogether => (PROPOSED_TOGETHER as readonly string[]).includes(kind);
 
+// De pie, de frente (Jorge, 27 nov): del beso quedan tomados de las dos manos, y de las manos (o del abrazo) se pasa al
+// beso o al abrazo sin soltarse, en el mismo lugar y con la misma cámara.
+export const STANDING_TOGETHER = ['manos', 'beso', 'abrazo'] as const;
+export const isStandingTogether = (kind: string | undefined) => (STANDING_TOGETHER as readonly string[]).includes(kind ?? '');
+export const canChainTogether = (current: Together | null | undefined, next: TogetherKind) =>
+  !!current && current.kind !== next && current.kind !== 'beso' && isStandingTogether(current.kind) && isStandingTogether(next);
+
 // A qué distancia (m, entre los dos) se puede empezar cada una. *borrador*
-export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3 };
+export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3, regazo: 4 };
 // A qué distancia de la fogata (m, cada uno) se puede proponer.
 export const FIRE_REACH = 4.5;
 // Sentados en el tronco: a cada lado del medio (m).
@@ -45,6 +52,15 @@ export const TUMBAR_LOCK_S = 3;
 
 // Distancia entre los dos de pie, de frente (m, entre los pies). *borrador*: se ajusta mirando las poses.
 export const FACE_GAP: Partial<Record<TogetherKind, number>> = { beso: 0.34, abrazo: 0.28 };
+// En sus piernas (Jorge, 27 nov): cuánto más adelante que la cadera de él queda la de ella (m), y al levantarse, dónde
+// queda cada uno de pie delante del sofá.
+export const LAP_AHEAD = 0.3;
+export function lapExit(t: Pick<Together, 'x' | 'z' | 'yaw'>, seat: 0 | 1): { pos: Vec2; yaw: number } {
+  const f = forward(t.yaw);
+  const l = left(t.yaw);
+  const side = seat === 0 ? 0.35 : -0.35;
+  return { pos: { x: t.x + f.x * 0.85 + l.x * side, z: t.z + f.z * 0.85 + l.z * side }, yaw: t.yaw };
+}
 // Picnic: cada uno a este lado del centro de la manta (m).
 export const PICNIC_SIDE = 0.24;
 
@@ -74,6 +90,9 @@ export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number 
     case 'fogata':
       // Sentados en el tronco, lado a lado (él a la izquierda), mirando al fuego.
       return { pos: { x: t.x + l.x * FIRE_SEAT_SIDE * -sign, z: t.z + l.z * FIRE_SEAT_SIDE * -sign }, yaw: t.yaw };
+    case 'regazo':
+      // En el sofá del fuego (el ancla: la cadera de él): él sentado, ella en sus piernas.
+      return { pos: seat === 0 ? { x: t.x, z: t.z } : { x: t.x + f.x * LAP_AHEAD, z: t.z + f.z * LAP_AHEAD }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI / 2 };
     case 'cama':
       // En la cama (el ancla es la cama): cada uno en su mitad.
       return { pos: { x: t.x - l.x * 0.3 * sign, z: t.z - l.z * 0.3 * sign }, yaw: t.yaw };
@@ -116,6 +135,16 @@ export function carried(el: BodyState, ella: BodyState) {
   ella.yaw = el.yaw;
   ella.vel = { ...el.vel };
   ella.speed = 0;
+}
+
+/**
+ * Al bajarla (Jorge, 27 nov: «debería caer en el lugar, pero caer parada»): queda de pie justo delante de él, mirándolo,
+ * y ahí se queda aunque él siga caminando.
+ */
+export const CARRY_DROP_AHEAD = 0.55;
+export function carryDrop(el: BodyState): { pos: Vec2; yaw: number } {
+  const f = forward(el.yaw);
+  return { pos: { x: el.pos.x + f.x * CARRY_DROP_AHEAD, z: el.pos.z + f.z * CARRY_DROP_AHEAD }, yaw: el.yaw + Math.PI };
 }
 
 /** El ancla al empezar: entre los dos, mirando él hacia ella (o, de picnic y cargándola, hacia donde ya mira él). */

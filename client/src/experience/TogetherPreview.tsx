@@ -1,3 +1,5 @@
+import { lapSofaModel } from '../garden/cottage';
+import { createRandom } from '@shared/random.ts';
 import { makeBlanket } from '../couple/PicnicBlanket';
 import { OPEN_WORLD } from '@shared/simulation.ts';
 import { Joystick } from '../ui/TouchControls';
@@ -21,7 +23,7 @@ import { BaseScene, CANVAS_COLOR } from './BaseScene';
  * Taller de las interacciones (?modelos=juntos, JU-14): los dos haciendo cada una, con su línea de tiempo, para mirarlas
  * desde varios ángulos y ajustar las poses. En desarrollo, `window.__juntos` deja elegir desde la consola.
  */
-const KINDS: TogetherKind[] = ['manos', 'abrazo', 'beso', 'picnic', 'cargar', 'tumbar', 'cama', 'fogata'];
+const KINDS: TogetherKind[] = ['manos', 'abrazo', 'beso', 'picnic', 'cargar', 'tumbar', 'cama', 'fogata', 'regazo'];
 const VIEWS = {
   juego: { pos: [0.85, 1.45, -2.35], look: [0, 1.2, 0] },
   frente: { pos: [2.6, 1.3, 0.2], look: [0, 0.9, 0] },
@@ -55,6 +57,11 @@ function Scene({ control }: { control: Control }) {
     return mesh;
   }, []);
 
+  const sofa = useMemo(() => {
+    const mesh = new Mesh(lapSofaModel(createRandom('taller')), new MeshLambertMaterial({ vertexColors: true }));
+    mesh.rotation.y = Math.PI / 2;
+    return mesh;
+  }, []);
   const blanket = useMemo(() => { const group = makeBlanket(); group.rotation.y = Math.PI / 2; group.position.y = .01; group.scale.setScalar(1); return group; }, []);
 
   useEffect(() => {
@@ -90,6 +97,7 @@ function Scene({ control }: { control: Control }) {
     }
     bed.visible = control.kind === 'cama';
     blanket.visible = control.kind === 'picnic';
+    sofa.visible = control.kind === 'regazo';
     animator.apply(rigs, together, clock.t, 0, dt);
     if (!['cama', 'picnic', 'beso', 'manos'].includes(control.kind ?? '')) rigs.forEach((rig, i) => rig.animate({ mode: 'walk', speed: control.walking && i === 0 ? 0.8 : 0 }, dt));
     animator.arms(rigs);
@@ -106,6 +114,7 @@ function Scene({ control }: { control: Control }) {
       <primitive object={rigs[1].root} />
       <primitive object={bed} />
       <primitive object={blanket} />
+      <primitive object={sofa} />
     </>
   );
 }

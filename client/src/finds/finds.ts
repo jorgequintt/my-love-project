@@ -18,6 +18,9 @@ import type { KeepStore } from '../keep/store';
 // 27 nov: «quiero desactivar lo de la recolección de recursos»). Los regalitos de muebles siguen; los adornos se hacen
 // sin gastar nada, y plantar flores es gratis.
 export const GATHERING = false;
+// Los regalitos de muebles (las cajitas con moño en los rincones): también apagados (Jorge, 27 nov: «remover cajitas
+// del mapa»). Los muebles que ya tienen siguen en la casa.
+export const GIFTS = false;
 
 export const MATERIALS = [
   { id: 'petalos', label: 'pétalos' },
@@ -78,7 +81,9 @@ export type Find = { id: string; spot: Spot; item: string | null; material: Mate
 
 /** Lo que hay para encontrar hoy (con lo de los últimos días que nadie recogió). */
 export function availableFinds(spots: Spot[], keep: KeepStore, now = Date.now()): Find[] {
+  if (!GIFTS && !GATHERING) return [];
   const all = allFinds(spots, keep, now);
+  if (!GIFTS) return all.filter((find) => !find.item);
   return GATHERING ? all : all.filter((find) => find.item);
 }
 

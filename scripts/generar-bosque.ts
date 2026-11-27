@@ -168,9 +168,8 @@ const house = put('cottage', PLACES.casita.x, PLACES.casita.z, { s: 1, r: HOUSE_
   const post = toWorld(house, MAILBOX_AT.x, MAILBOX_AT.z);
   put('mailbox', post.x, post.z, { s: 1, r: HOUSE_R, block: 0 });
 }
-// El columpio en un árbol grande, y flores alrededor.
+// Un árbol grande, y flores alrededor. (Sin columpio: Jorge, 27 nov.)
 put('tree-round', -54, 9, { s: 1.3 });
-put('swing', -51.5, 7, { r: -0.6, s: 1 });
 for (let i = 0; i < 40; i++) {
   const a = random() * Math.PI * 2;
   const r = between(6, 12);

@@ -45,10 +45,10 @@ import {
   type Seat,
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
-import { BED_AT, bedExit, FIRE_AT, FIRE_BENCH, toWorld } from '../../shared/src/world/cottage.ts';
-import { BED_POSES, BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
+import { BED_AT, LAP_REACH, bedExit, FIRE_AT, FIRE_BENCH, lapSofa, toWorld } from '../../shared/src/world/cottage.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, canChainTogether, carryDrop, isProposedTogether, lapExit, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
-import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
+import { GOLDEN_BOOST, callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
@@ -676,6 +676,7 @@ export class Room {
       // Una invitación a bailar se retira sola si alguno sale del claro.
       if (this.proposal?.kind === 'dance' && !this.bothInGlade()) this.setProposal(null);
       this.updateTogether(1 / TICK_RATE);
+      this.state.boost = [0, 1].map((seat) => (this.critters.some((c) => c.golden && c.heldBy === seat) ? GOLDEN_BOOST : 1)) as [number, number];
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world);
       stepCritters(this.critters, this.state.bodies, 1 / TICK_RATE, this.world, performance.now() / 1000, this.critterRandom);
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
@@ -725,7 +726,8 @@ export class Room {
   // Las interacciones de los dos (docs/juntos.md): cerca, de pie, sin baile ni juego, y sin otra en curso.
   private canTogether(kind: TogetherKind) {
     if (!isTogetherEnabled(kind)) return false;
-    if (this.phase !== 'experience' || this.minigame || this.dance || this.state.together) return false;
+    if (this.phase !== 'experience' || this.minigame || this.dance) return false;
+    if (this.state.together) return canChainTogether(this.state.together, kind);
     if (!this.seats[0] || !this.seats[1]) return false;
     const [el, ella] = this.state.bodies;
     if (kind === 'fogata') {
@@ -733,6 +735,13 @@ export class Room {
       if (!house) return false;
       const fire = toWorld(house, FIRE_AT.x, FIRE_AT.z);
       return this.state.bodies.every((body) => Math.hypot(body.pos.x - fire.x, body.pos.z - fire.z) <= FIRE_REACH);
+    }
+    if (kind === 'regazo') {
+      // Los dos junto al sofá del fuego.
+      const house = this.doc.objects.cottage?.[0];
+      if (!house) return false;
+      const sofa = lapSofa(house);
+      return this.state.bodies.every((body) => Math.hypot(body.pos.x - sofa.x, body.pos.z - sofa.z) <= LAP_REACH);
     }
     if (kind === 'cama') {
       // Los dos junto a la cama de la cabaña.
@@ -749,8 +758,13 @@ export class Room {
     const bed = this.doc.objects.bed?.[0];
     const house = this.doc.objects.cottage?.[0];
     const bench = house ? toWorld(house, FIRE_BENCH.x, FIRE_BENCH.z) : null;
+    const current = this.state.together;
     const anchor =
-      kind === 'cama' && bed
+      current && canChainTogether(current, kind)
+        ? { x: current.x, z: current.z, yaw: current.yaw }
+        : kind === 'regazo' && house
+          ? lapSofa(house)
+        : kind === 'cama' && bed
         ? { x: bed.x, z: bed.z, yaw: bed.r }
         : kind === 'fogata' && house && bench
           ? { x: bench.x, z: bench.z, yaw: house.r + Math.PI }
@@ -760,6 +774,15 @@ export class Room {
     this.leaveHeld = [0, 0];
     this.broadcast({ type: 'together', together });
     console.log(`[sala ${this.id}] juntos: ${kind}`);
+  }
+
+  private chainTogether(kind: TogetherKind) {
+    const current = this.state.together;
+    if (!current) return;
+    const together: Together = { kind, x: current.x, z: current.z, yaw: current.yaw, startedAt: performance.now(), variant: 0 };
+    this.state.together = together;
+    this.leaveHeld = [0, 0];
+    this.broadcast({ type: 'together', together });
   }
 
   private endTogether() {
@@ -785,6 +808,26 @@ export class Room {
         body.speed = 0;
         body.seat = null;
       });
+    }
+    if (this.state.together.kind === 'regazo') {
+      // Se levantan del sofá: de pie delante de él, fuera de su caja.
+      const t = this.state.together;
+      this.state.bodies.forEach((body, i) => {
+        const exit = lapExit(t, i as 0 | 1);
+        body.pos = exit.pos;
+        body.yaw = exit.yaw;
+        body.vel = { x: 0, z: 0 };
+        body.speed = 0;
+        body.seat = null;
+      });
+    }
+    if (this.state.together.kind === 'cargar') {
+      const [el, ella] = this.state.bodies;
+      const drop = carryDrop(el);
+      ella.pos = drop.pos;
+      ella.yaw = drop.yaw;
+      ella.vel = { x: 0, z: 0 };
+      ella.speed = 0;
     }
     this.state.together = null;
     this.broadcast({ type: 'together', together: null });
@@ -813,7 +856,11 @@ export class Room {
     }
     const t = (performance.now() - together.startedAt) / 1000;
     const limit = TOGETHER_SECONDS[together.kind];
-    if (limit !== undefined && t > limit) return this.endTogether();
+    if (limit !== undefined && t > limit) {
+      // Del beso quedan tomados de las dos manos, en el mismo lugar (Jorge, 27 nov).
+      if (together.kind === 'beso') return this.chainTogether('manos');
+      return this.endTogether();
+    }
     if (together.kind === 'beso' || together.kind === 'cargar') return;
     ([0, 1] as const).forEach((seat) => {
       const move = this.inputs[seat].move;
@@ -833,7 +880,8 @@ export class Room {
 
   private propose(from: Seat, kind: Proposal['kind']) {
     if (this.phase !== 'experience' || this.minigame) return;
-    if (this.state.together || (isProposedTogether(kind) && !this.canTogether(kind))) return;
+    if (this.state.together && !(isProposedTogether(kind) && canChainTogether(this.state.together, kind))) return;
+    if (isProposedTogether(kind) && !this.canTogether(kind)) return;
     if (kind === 'dance' && (this.dance || !this.bothInGlade())) return;
     if (kind === 'kiss' && (!this.dance?.message.zoneId || this.dance.message.kissAt !== undefined || this.songTime() < kissReadyTime(FABLE))) return;
     // Si el otro ya había propuesto lo mismo, proponerlo también es aceptar.

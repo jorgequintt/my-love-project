@@ -62,7 +62,7 @@ function makeFire(group: Group, x: number, z: number, size: number, smoke: boole
 export function Fires() {
   const built = useMemo(() => {
     const group = new Group();
-    const hearthX = -COTTAGE.width / 2 + COTTAGE.wall + 0.42;
+    const hearthX = -COTTAGE.width / 2 + COTTAGE.wall + 0.47;
     const fires = [makeFire(group, FIRE_AT.x, FIRE_AT.z, 1, true), makeFire(group, hearthX, HEARTH.z, 0.75, false)];
     return { group, fires };
   }, []);

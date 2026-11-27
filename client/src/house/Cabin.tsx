@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { DoubleSide, Group, Mesh, MeshLambertMaterial, MeshPhongMaterial, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, DoubleSide, Group, Mesh, MeshLambertMaterial, MeshPhongMaterial, Vector3, type BufferGeometry } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '@shared/random.ts';
-import { BED_AT, COTTAGE, HEARTH, cottageRoom, insideRoom, roomLocal } from '@shared/world/cottage.ts';
+import { BED_AT, BEDROOM, COTTAGE, HEARTH, cottageRoom, insideRoom, roomLocal } from '@shared/world/cottage.ts';
 import type { Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
 import { cabinGlass, cabinRoof, cabinWalls, type CabinWall } from '../garden/cottage';
@@ -37,7 +38,10 @@ export function Cabin({ house }: { house: Item }) {
     const walls = cabinWalls(random).map((wall) => {
       const mesh = new Mesh(wall.geometry, solid());
       group.add(mesh);
-      return { wall, mesh, cut: 0 };
+      const stub = new Mesh(stubOf(wall), stubMaterial);
+      stub.visible = false;
+      group.add(stub);
+      return { wall, mesh, stub, cut: 0 };
     });
     const roof = { mesh: new Mesh(cabinRoof(random), solid()), cut: 0 };
     group.add(roof.mesh);
@@ -57,6 +61,7 @@ export function Cabin({ house }: { house: Item }) {
         (mesh.material as MeshLambertMaterial).dispose();
       }
       for (const { mesh } of built.glass) mesh.geometry.dispose();
+      for (const { stub } of built.walls) stub.geometry.dispose();
     },
     [built],
   );
@@ -73,6 +78,7 @@ export function Cabin({ house }: { house: Item }) {
       const goal = near && people.some((p) => blocks(entry.wall, unscaled(cam, house.s), unscaled(p, house.s))) ? 1 : 0;
       entry.cut += (goal - entry.cut) * (1 - Math.exp(-CUT_RATE * dt));
       seeThrough(entry.mesh, entry.cut);
+      entry.stub.visible = entry.cut > 0.3;
       wallCut.set(cutKey(house, entry.wall.id), entry.cut);
     }
     // El techo: transparente mientras alguno está adentro o en el porche.
@@ -92,6 +98,36 @@ export function Cabin({ house }: { house: Item }) {
       <pointLight position={[-COTTAGE.width / 2 + 1, 1.1, HEARTH.z]} color="#ffb477" intensity={2} distance={5} decay={2} />
     </primitive>
   );
+}
+
+/**
+ * Lo que queda de una pared escondida: un zócalo bajo con el borde claro encima, para saber dónde está y no chocar con
+ * algo que no se ve (Jorge, 27 nov: «es difícil saber dónde están… chocas con paredes invisibles»). Con los huecos de
+ * las puertas.
+ */
+const STUB_HEIGHT = 0.42;
+const stubMaterial = new MeshLambertMaterial({ vertexColors: true });
+function stubOf(wall: CabinWall): BufferGeometry {
+  const inner = wall.id === 'bedroom-x' || wall.id === 'bedroom-z';
+  const thickness = inner ? BEDROOM.wall + 0.04 : COTTAGE.wall + 0.04;
+  const doors: [number, number][] =
+    wall.id === 'front' ? [[-COTTAGE.door / 2, COTTAGE.door / 2]] : wall.id === 'bedroom-x' ? [[BEDROOM.doorX - BEDROOM.door / 2, BEDROOM.doorX + BEDROOM.door / 2]] : [];
+  let spans: [number, number][] = [[wall.from, wall.to]];
+  for (const [a, b] of doors) spans = spans.flatMap(([from, to]) => [[from, Math.min(a, to)], [Math.max(b, from), to]].filter(([x, y]) => y - x > 0.02) as [number, number][]);
+  const pieces = spans.flatMap(([from, to]) => {
+    const length = to - from;
+    const mid = (from + to) / 2;
+    const part = (height: number, y: number, extra: number, color: [number, number, number]) => {
+      const g = wall.axis === 'z' ? new BoxGeometry(length, height, thickness + extra) : new BoxGeometry(thickness + extra, height, length);
+      g.translate(wall.axis === 'z' ? mid : wall.at, y, wall.axis === 'z' ? wall.at : mid);
+      const colors = new Float32Array(g.getAttribute('position').count * 3).map((_, i) => color[i % 3]);
+      g.setAttribute('color', new BufferAttribute(colors, 3));
+      g.deleteAttribute('uv');
+      return g;
+    };
+    return [part(STUB_HEIGHT, STUB_HEIGHT / 2, 0, inner ? [0.3, 0.34, 0.31] : [0.36, 0.22, 0.14]), part(0.05, STUB_HEIGHT + 0.025, 0.04, [0.85, 0.74, 0.62])];
+  });
+  return mergeGeometries(pieces) ?? new BoxGeometry(0, 0, 0);
 }
 
 // Entera (0) o casi transparente (1). Transparente, no escribe profundidad: así se ve lo de adentro.

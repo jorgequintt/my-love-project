@@ -41,6 +41,8 @@ export type CoupleState = {
   holding: boolean;
   // Una interacción de los dos en curso (besarse, abrazarse… ver together.ts), o null.
   together?: Together | null;
+  // Cuánto más rápido va cada uno (con el conejito dorado en brazos, ver critters.ts); sin nada, 1.
+  boost?: [number, number];
 };
 
 export const LEADER = 0;
@@ -192,7 +194,7 @@ export function stepCouple(
     state.holding = false;
     const el = bodies[0];
     const from = { ...el.pos };
-    stepTogether(state.together, bodies, inputs, params[0].maxSpeed, dt);
+    stepTogether(state.together, bodies, inputs, params[0].maxSpeed * (state.boost?.[0] ?? 1), dt);
     if (state.together.kind === 'cargar') {
       // Cargándola, él camina (sin atravesar nada) y ella va en sus brazos.
       resolveWorld(el, world);
@@ -215,7 +217,7 @@ export function stepCouple(
     const { move, offerHand } = inputs[i];
     body.offering = offerHand;
     if (body.seat !== null) return;
-    const scale = movementScale(move, params[i].maxSpeed);
+    const scale = movementScale(move, params[i].maxSpeed * (state.boost?.[i] ?? 1));
     body.vel.x += (move.x * scale - body.vel.x) * blend;
     body.vel.z += (move.z * scale - body.vel.z) * blend;
     body.pos.x += body.vel.x * dt;

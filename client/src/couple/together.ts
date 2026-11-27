@@ -6,7 +6,7 @@ import { bedEntry, bedExitMotion, blendBedPose, picnicEntry, PICNIC_ENTRY_SECOND
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
-import { FACE_GAP, FIRE_SEAT_SIDE, PICNIC_SIDE } from '@shared/together.ts';
+import { FACE_GAP, FIRE_SEAT_SIDE, LAP_AHEAD, PICNIC_SIDE, isStandingTogether } from '@shared/together.ts';
 import { BED_VARIANT_SECONDS } from '@shared/bedMotion.ts';
 import { BED, bedExit, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
@@ -35,8 +35,10 @@ type Frame = {
 };
 
 // Cuánto tarda en acomodarse al empezar y al terminar (s).
-export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_ENTRY_SECONDS, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8 };
+export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_ENTRY_SECONDS, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8, regazo: 1.2 };
 const EXIT_S = 1.6;
+// Al bajarla: cae rápido y de pie (s).
+const DROP_S = 0.45;
 
 const UP = new Vector3(0, 1, 0);
 // El sentido de `grip` en setArmGoal: hacia dónde mira la palma (se prueba en el taller).
@@ -63,6 +65,7 @@ export class TogetherAnimator {
   private ground = 0;
   private outroCorrection: PairCorrection | undefined;
   private outroYaw = 0;
+  private outroKind: TogetherKind | null = null;
   private previousCorrection: PairCorrection | undefined;
   private previousPoses: Frame['poses'] | null = null;
   private picnicOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
@@ -116,14 +119,14 @@ export class TogetherAnimator {
     }
     if (together) { this.active = { ...together }; this.ground = ground; }
     if (!together && this.active) {
-      this.outroCorrection = authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw;
+      this.outroCorrection = authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw; this.outroKind = this.active.kind;
       if (this.active.kind === 'picnic' && this.frame && this.bedSupport.every(entry => entry === null)) {
         this.picnicOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
       }
       this.active = null;
       this.exiting = 0;
       rigs.forEach((rig, i) => {
-        rig.setBodyPose(null, 3.5);
+        rig.setBodyPose(null, this.outroKind === 'cargar' ? 16 : 3.5);
         rig.setEyesClosed(0);
         rig.setKiss(0, i === 0 ? dancePose.kiss.el : dancePose.kiss.ella);
       });
@@ -147,13 +150,25 @@ export class TogetherAnimator {
         if (this.exiting >= 2.1) { this.exiting = -1; this.picnicOutro = null; this.frame = null; this.bedSupport = [null, null]; rigs.forEach(rig => rig.setBodyPose(null, 18)); }
         return;
       }
-      const k = smooth(this.exiting / EXIT_S);
+      const drop = this.outroKind === 'cargar';
+      const exitS = drop ? DROP_S : EXIT_S;
+      const k = smooth(this.exiting / exitS);
       rigs.forEach((rig, i) => {
-        rig.root.position.lerpVectors(this.last[i].pos, rig.root.position, k);
-        rig.root.quaternion.slerpQuaternions(this.last[i].quat, rig.root.quaternion, k);
+        if (drop && i === 1) {
+          // Ella cae de pie donde la bajó: se endereza enseguida y baja como cae una (más rápido al final).
+          const fall = Math.min(this.exiting / DROP_S, 1);
+          const y = rig.root.position.y;
+          rig.root.position.lerpVectors(this.last[i].pos, rig.root.position, k);
+          rig.root.position.y = this.last[i].pos.y + (y - this.last[i].pos.y) * fall * fall;
+          rig.root.quaternion.slerpQuaternions(this.last[i].quat, rig.root.quaternion, smooth(this.exiting / (DROP_S * 0.6)));
+        } else if (!drop) {
+          // (Él, al bajarla, ya iba con su raíz de siempre: sigue caminando sin tirón.)
+          rig.root.position.lerpVectors(this.last[i].pos, rig.root.position, k);
+          rig.root.quaternion.slerpQuaternions(this.last[i].quat, rig.root.quaternion, k);
+        }
         rig.setPoseCorrection(this.outroCorrection?.[i], 1 - k, this.outroYaw);
       });
-      if (this.exiting >= EXIT_S) this.exiting = -1;
+      if (this.exiting >= exitS) this.exiting = -1;
       this.frame = null;
       return;
     }
@@ -305,6 +320,8 @@ function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame
       return byTheFire(t, ground);
     case 'farolitos':
       return withLanterns(t, ground);
+    case 'regazo':
+      return onTheLap(t, ground);
     default:
       return hug(t, rigs, time, ground);
   }
@@ -789,6 +806,46 @@ function byTheFire(t: Together, ground: number): Frame {
   };
 }
 
+// --- En sus piernas ------------------------------------------------------------------------------------------------
+
+// Jorge, 27 nov: «un sofá junto a la chimenea donde me pueda sentar a mi novia en mis piernas». Él sentado en el sofá
+// del fuego; ella de lado sobre sus piernas (mirando hacia la izquierda de él, las piernas hacia el brazo del sofá),
+// recostada en él, con un brazo por su cuello. Él la sostiene por la espalda y le apoya la otra mano en las rodillas.
+export const LAP = { lift: 0.13, headTurn: 18, lean: 6 };
+
+function onTheLap(t: Together, ground: number): Frame {
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const el = newRoot();
+  el.pos.set(t.x, ground, t.z);
+  yawQuat(t.yaw, el.quat);
+  const ella = newRoot();
+  ella.pos.set(t.x, ground + LAP.lift, t.z).addScaledVector(f, LAP_AHEAD);
+  yawQuat(t.yaw + Math.PI / 2, ella.quat);
+  return {
+    roots: [el, ella],
+    poses: [{ bones: { Spine: [-LAP.lean, 0, 0], Head: [6, 12, 0] } }, { bones: { Head: [4, LAP.headTurn, 0] } }],
+    closed: [0, 0.15],
+    kiss: 0,
+    sit: [true, true],
+    lean: [0, 1],
+    arms: (r) => {
+      const [him, her] = r;
+      const hf = scratch.c;
+      const hl = scratch.d;
+      him.basis(hf, hl);
+      const sf = scratch.f;
+      const sl = scratch.l;
+      her.basis(sf, sl);
+      // Él: una mano en la espalda de ella y la otra en sus rodillas.
+      him.setArmGoal('Right', her.boneWorld('Chest', scratch.a).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 35 });
+      him.setArmGoal('Left', her.boneWorld('LeftLowerLeg', scratch.b).addScaledVector(UP, 0.08), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
+      // Ella: un brazo por el cuello de él y la otra mano en su pecho.
+      her.setArmGoal('Left', him.boneWorld('Neck', new Vector3()).addScaledVector(hf, -0.07).addScaledVector(hl, 0.05), 1, 'embrace', hf.clone(), { curl: 35 });
+      her.setArmGoal('Right', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.12), 1, 'relaxed', hf.clone().negate(), { curl: 30 });
+    },
+  };
+}
+
 // --- Los farolitos ---------------------------------------------------------------------------------------------------
 
 // La sorpresa de Claude (JU-65): lado a lado, cada uno sostiene su farolito con las dos manos delante del pecho; al
@@ -845,7 +902,7 @@ export { PICNIC_SIDE };
  * sigue la cámara de siempre (cargándola, él camina).
  */
 export const SHOTS = {
-  standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0.012, start: 0.35 },
+  standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0, start: 0.35 },
   picnic: { side: 1.2, along: 2.4, height: 3.2, look: 0.1 },
   tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
   bed: { side: 1.2, along: 3.4, height: 3.5, look: 0.72 },
@@ -853,7 +910,9 @@ export const SHOTS = {
 // El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
 let shotFor = { startedAt: -1, turn: 0 };
 export function togetherShot(t: Together, time: number, ground: number, position: Vector3, look: Vector3, world: World) {
-  if (shotFor.startedAt !== t.startedAt) shotFor = { startedAt: t.startedAt, turn: clearTurn(t, world) };
+  // De pie (manos, beso, abrazo): una sola toma quieta mientras sigan en el mismo lugar, aunque pasen de una a otra.
+  const key = isStandingTogether(t.kind) ? t.x * 1e3 + t.z + t.yaw * 1e-3 : t.startedAt;
+  if (shotFor.startedAt !== key) shotFor = { startedAt: key, turn: clearTurn(t, world) };
   const yaw = t.yaw + shotFor.turn;
   const f = scratch.f.set(Math.sin(yaw), 0, Math.cos(yaw));
   const l = scratch.l.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -880,6 +939,14 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const sky = lanternHands.released[0] || lanternHands.released[1];
       position.set(t.x, ground + (sky ? 1.2 : 1.6), t.z).addScaledVector(fb, sky ? -2.2 : 2.8).addScaledVector(lb, 0.8);
       look.set(t.x, ground + (sky ? 14 : 1.2), t.z).addScaledVector(fb, sky ? 2.5 : 0);
+      return true;
+    }
+    case 'regazo': {
+      // De frente al sofá y un poco hacia donde mira ella: las dos caras, con el fuego detrás de la cámara.
+      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+      position.set(t.x, ground + 1.35, t.z).addScaledVector(fb, 2.2).addScaledVector(lb, 0.9);
+      look.set(t.x, ground + 0.85, t.z).addScaledVector(fb, 0.25);
       return true;
     }
     case 'fogata': {

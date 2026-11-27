@@ -36,6 +36,21 @@ export const KITCHEN = { x: -COTTAGE.width / 2 + COTTAGE.wall + 1.5, z: -COTTAGE
 export const FIRE_AT = { x: -3.4, z: COTTAGE.depth / 2 + COTTAGE.porch + 3.6 };
 export const FIRE_BENCH = { x: FIRE_AT.x, z: FIRE_AT.z + 1.35, half: 0.85 };
 
+// La sala (Jorge, 27 nov: «mueve los sofás y crea uno junto a la chimenea donde me pueda sentar a mi novia en mis
+// piernas»): el sofá del fuego, mirando a la chimenea, y otro en L contra la pared del frente, con una mesita entre los
+// dos. x, z: donde queda la cadera de quien se sienta (al medio del sofá); yaw: hacia dónde mira (local).
+export const LAP_SOFA = { x: -3.85, z: 0, yaw: -Math.PI / 2 };
+export const SIDE_SOFA = { x: -5.2, z: 4.12, yaw: Math.PI };
+export const TEA_TABLE = { x: -4.75, z: 2.7 };
+// Sofá: largo, y desde la cadera hasta la cara del respaldo (m).
+export const SOFA = { length: 2.0, back: 0.24, seat: 0.42 };
+// A qué distancia del sofá del fuego (m, cada uno) se puede proponer «En mis piernas».
+export const LAP_REACH = 3;
+/** El sofá del fuego, en el mundo: la cadera de él al sentarse y hacia dónde mira. */
+export function lapSofa(house: Item) {
+  return { ...toWorld(house, LAP_SOFA.x, LAP_SOFA.z), yaw: house.r + LAP_SOFA.yaw };
+}
+
 // Del espacio de la cosa (local) al mundo: como el resto del jardín, (lx, lz) girado por `r`.
 export function toWorld(item: Item, lx: number, lz: number) {
   const cos = Math.cos(item.r);
@@ -84,10 +99,10 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(-hw + wall + HEARTH.depth / 2, HEARTH.z, HEARTH.depth / 2, HEARTH.width / 2),
     box(-hw - 0.42, HEARTH.z, 0.45, 0.55),
     box(KITCHEN.x, KITCHEN.z, KITCHEN.width / 2, KITCHEN.depth / 2),
-    // Sofás y mesa de té de la sala. Sus asientos se añaden en worldCollision.
-    box(-4.15, 0.8, 0.35, 1.4),
-    box(-1.25, 0.8, 0.35, 1.4),
-    box(-2.7, 0.8, 0.55, 0.8),
+    // Los sofás de la sala y la mesita. Sus asientos se añaden en worldCollision.
+    box(LAP_SOFA.x + 0.12, LAP_SOFA.z, 0.48, SOFA.length / 2 + 0.12),
+    box(SIDE_SOFA.x, SIDE_SOFA.z - 0.12, SOFA.length / 2 + 0.12, 0.48),
+    box(TEA_TABLE.x, TEA_TABLE.z, 0.36, 0.36),
     box(4, 2.3, 0.8, 0.8),
     box(4, 1.18, 0.77, 0.2),
     box(4, 3.42, 0.77, 0.2),
@@ -148,10 +163,10 @@ export function bedExit(bed: Item, seat: 0 | 1) {
   return toWorld(bed, (seat === 0 ? -1 : 1) * (BED.width / 2 + 0.5), 0.45);
 }
 
-/** The two built-in sofas face one another across the tea table. */
+/** Los asientos de la casa: los dos sofás de la sala, los bancos del desayuno y el del porche. */
 export function cabinBenches(house: Item) {
   return [
-    ...[-1, 1].map(side => ({ ...toWorld(house, -2.7 + side * 1.45, 0.8), r: house.r - side * Math.PI / 2 })),
+    ...[LAP_SOFA, SIDE_SOFA].map(sofa => ({ ...toWorld(house, sofa.x, sofa.z), r: house.r + sofa.yaw })),
     ...[-1, 1].map(side => ({ ...toWorld(house, 4, 2.3 + side * 1.12), r: house.r + (side === 1 ? Math.PI : 0), exitSideways: true })),
     { ...toWorld(house, -4.4, COTTAGE.depth / 2 + COTTAGE.porch / 2), r: house.r },
   ];

@@ -41,6 +41,10 @@ export type Critter = {
 // …y al final, si es el conejito dorado (1) o no (0).
 export type CritterSnapshot = [number, number, number, number, number, number, number, number, number];
 
+// Con el conejito dorado en brazos se corre mucho más rápido (Jorge, 27 nov). *borrador*: cuánto.
+export const GOLDEN_BOOST = 2.5;
+export const goldenBoost = (list: readonly CritterSnapshot[], seat: number) => (list.some((c) => c[8] === 1 && c[7] === seat) ? GOLDEN_BOOST : 1);
+
 // Cuántos y dónde: *borrador*.
 // Uno cada tanto bosque: en el jardín de 61 m eran 9 y 3; en el bosque grande (BQ-51) crecen con el área.
 const RABBITS_PER_KM2 = 770;

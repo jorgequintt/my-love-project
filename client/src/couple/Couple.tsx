@@ -48,6 +48,8 @@ import type { WorldDoc } from '@shared/world/types.ts';
 import { floorHeightAt, floorsOf, spawnOf, worldCollision, type Floor } from '@shared/world/world.ts';
 import { nearestFreeSpot, neighborSpot, type BenchSpot } from '@shared/benches.ts';
 import { IDLE_INPUT } from '@shared/protocol.ts';
+import { carryDrop, lapExit } from '@shared/together.ts';
+import { goldenBoost } from '@shared/critters.ts';
 import type { Connection } from '../net/Connection';
 import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
 import { danceBody, updateDanceArmGoals } from './danceArms';
@@ -460,7 +462,28 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
           body.seat = null;
         });
       }
+      if (leavingBed?.kind === 'regazo' && !net?.together) {
+        // Se levantan del sofá del fuego, como hace el servidor.
+        state.bodies.forEach((body, i) => {
+          const exit = lapExit(leavingBed, i as 0 | 1);
+          body.pos = exit.pos;
+          body.yaw = exit.yaw;
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+        });
+      }
+      if (leavingBed?.kind === 'cargar' && !net?.together) {
+        // Al bajarla: de pie delante de él, como hace el servidor (y ahí se queda aunque él siga caminando).
+        const drop = carryDrop(state.bodies[0]);
+        const ella = state.bodies[1];
+        ella.pos = drop.pos;
+        ella.yaw = drop.yaw;
+        ella.vel = { x: 0, z: 0 };
+        ella.speed = 0;
+      }
       state.together = net?.together ?? null;
+      state.boost = [goldenBoost(critterView.list ?? [], 0), goldenBoost(critterView.list ?? [], 1)];
       stepCouple(state, params, inputs, dt, world);
       if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current && performance.now() > holdReconcileUntil.current) {
         appliedSnapshotAt.current = net.snapshotReceivedAt;
