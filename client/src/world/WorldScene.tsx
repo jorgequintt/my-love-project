@@ -5,7 +5,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
-  CircleGeometry,
   Color,
   DoubleSide,
   Float32BufferAttribute,
@@ -22,11 +21,10 @@ import {
   Vector3,
   type Material,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GARDEN_RADIUS } from '@shared/garden.ts';
 import { createRandom, type Random } from '@shared/random.ts';
 import { ASSET_ELEVATION, ASSET_TYPES, VARIANTS } from '@shared/world/catalog.ts';
-import type { AssetType, Item, Path, Pond, WorldDoc, Zone } from '@shared/world/types.ts';
+import type { AssetType, Item, Path, WorldDoc, Zone } from '@shared/world/types.ts';
 import type { Vec2 } from '@shared/simulation.ts';
 import { SkyAndLights } from '../experience/BaseScene';
 import { GARDEN_COLORS } from '../garden/assets';
@@ -37,7 +35,8 @@ import { FountainWater } from './FountainWater';
 import { lightLevel } from './gladeLights';
 import { Horizon } from './Horizon';
 import { Cabin } from '../house/Cabin';
-import { creekWaterMaterial, markRim, pondWater, updateWater } from './PondWater';
+import { updateWater } from './PondWater';
+import { GROUND_ORDER, Waters } from './River';
 import { radialGlow } from './radialGlow';
 import { reactiveGeometry, reactiveLayers, swayTime, type ReactiveLayer } from './reactive';
 
@@ -118,7 +117,6 @@ const solidAsset = fading(new MeshLambertMaterial({ vertexColors: true }));
 const thin = fading(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
 // El sendero y la orilla se dibujan apenas por encima del suelo sin pelear con él.
 const decal = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const mud = new MeshLambertMaterial({ color: GARDEN_COLORS.mud, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 // Las luces de los farolitos no reciben iluminación: brillan con el color de la vela, con un halo suave.
 const glow = new MeshBasicMaterial({ color: PALETTE.candle });
 // Los halos de una capa son un solo dibujo (SC-101: un sprite por farol eran cientos de dibujos): puntos con su propio
@@ -176,12 +174,8 @@ export function WorldScene({ doc, atmosphere, cull = false }: { doc: WorldDoc; a
       {doc.paths.map((path) => (
         <PathMesh key={path.id} path={path} />
       ))}
-      {doc.ponds
-        .filter((pond) => !pond.shallow)
-        .map((pond) => (
-          <PondMesh key={pond.id} pond={pond} />
-        ))}
-      <CreekMesh ponds={doc.ponds} />
+      {/* El agua con su cauce hundido (JU-88): el río y el laguito. */}
+      <Waters doc={doc} />
       <WaterClock atmosphere={atmosphere} />
       {ASSET_TYPES.map((type) => {
         const items = doc.objects[type];
@@ -232,7 +226,8 @@ function BenchLights({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmos
 function Ground() {
   const geometry = useMemo(() => groundGeometry(createRandom('suelo')), []);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={solid} />;
+  // Primero el suelo; después el agua lo «abre» (River.tsx).
+  return <mesh geometry={geometry} material={solid} renderOrder={GROUND_ORDER} />;
 }
 
 function PathMesh({ path }: { path: Path }) {
@@ -241,62 +236,10 @@ function PathMesh({ path }: { path: Path }) {
   return geometry ? <mesh geometry={geometry} material={decal} /> : null;
 }
 
-// Estanque: orilla de barro y agua quieta que devuelve un brillo rosado del cielo.
 // El agua se mueve: el tiempo y los colores del cielo, cada cuadro (PondWater.ts).
 function WaterClock({ atmosphere }: { atmosphere: LiveAtmosphere }) {
   useFrame(({ clock }) => updateWater(atmosphere, clock.elapsedTime));
   return null;
-}
-
-function PondMesh({ pond }: { pond: Pond }) {
-  const [shore, surface] = useMemo(() => {
-    const random = createRandom(`estanque:${pond.id}`);
-    return [irregularDisc(pond, pond.radius + 0.7, 0.015, random), markRim(irregularDisc(pond, pond.radius, 0.03, random))];
-  }, [pond]);
-  useEffect(
-    () => () => {
-      shore.dispose();
-      surface.dispose();
-    },
-    [shore, surface],
-  );
-  return (
-    <>
-      <mesh geometry={shore} material={mud} />
-      <mesh geometry={surface} material={pondWater} />
-    </>
-  );
-}
-
-// El arroyo (BQ-21): sus charcos poco hondos, juntos en un solo dibujo (eran dos por charco), con agua más clara.
-function CreekMesh({ ponds }: { ponds: Pond[] }) {
-  const merged = useMemo(() => {
-    const shallow = ponds.filter((pond) => pond.shallow);
-    if (shallow.length === 0) return null;
-    const shores: BufferGeometry[] = [];
-    const surfaces: BufferGeometry[] = [];
-    for (const pond of shallow) {
-      const random = createRandom(`estanque:${pond.id}`);
-      shores.push(irregularDisc(pond, pond.radius + 0.6, 0.015, random));
-      surfaces.push(markRim(irregularDisc(pond, pond.radius, 0.03, random)));
-    }
-    const result = [mergeGeometries(shores), mergeGeometries(surfaces)] as const;
-    for (const geometry of [...shores, ...surfaces]) geometry.dispose();
-    return result;
-  }, [ponds]);
-  useEffect(
-    () => () => {
-      merged?.forEach((geometry) => geometry.dispose());
-    },
-    [merged],
-  );
-  if (!merged) return null;
-  return (
-    <>
-      <mesh geometry={merged[0]} material={mud} />
-      <mesh geometry={merged[1]} material={creekWaterMaterial} />
-    </>
-  );
 }
 
 function AssetLayer({ type, items, glade, cullFar }: { type: AssetType; items: Item[]; glade: Zone | null; cullFar: LiveAtmosphere | null }) {
@@ -472,16 +415,6 @@ function hashUnit(text: string) {
   return ((hash >>> 0) % 1000) / 1000;
 }
 
-function irregularDisc(pond: Pond, radius: number, y: number, random: Random) {
-  const geometry = new CircleGeometry(radius, 18).rotateX(-Math.PI / 2);
-  const attribute = geometry.getAttribute('position');
-  for (let i = 1; i < attribute.count; i++) {
-    const wobble = 0.9 + random() * 0.18;
-    attribute.setXYZ(i, attribute.getX(i) * wobble, y, attribute.getZ(i) * wobble);
-  }
-  geometry.translate(pond.x, 0, pond.z);
-  return geometry;
-}
 
 // Prado facetado: triángulos de verdes apagados, con manchas amplias para que no se vea uniforme.
 // Llega hasta el pie de las montañas del horizonte (Horizon), que la niebla ya funde con el cielo.

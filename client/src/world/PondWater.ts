@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, ShaderMaterial, UniformsLib, UniformsUtils, type BufferGeometry } from 'three';
+import { BufferAttribute, Color, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, type BufferGeometry } from 'three';
 import type { LiveAtmosphere } from './atmosphere';
 import { dayClock } from './dayClock';
 
@@ -106,6 +106,86 @@ function waterMaterial(look: WaterLook) {
 export const pondWater = waterMaterial(POND);
 export const creekWaterMaterial = waterMaterial(CREEK);
 
+/**
+ * El río (JU-88): corre a lo largo de su cauce. `uv.x` va de orilla a orilla y `uv.y` es el largo (m): vetas claras que
+ * bajan con la corriente, ondas que se cruzan, más hondo (oscuro) al medio y espuma junto a las orillas.
+ */
+export const riverWater = new ShaderMaterial({
+  fog: true,
+  side: DoubleSide,
+  uniforms: UniformsUtils.merge([
+    UniformsLib.fog,
+    {
+      time: { value: 0 },
+      skyTop: { value: new Color() },
+      skyHorizon: { value: new Color() },
+      glow: { value: new Color() },
+      night: { value: 0 },
+      deep: { value: new Color('#2b5576') },
+      shallow: { value: new Color('#6fb0c8') },
+    },
+  ]),
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    varying vec3 vWorld;
+    #include <fog_pars_vertex>
+    void main() {
+      vUv = uv;
+      vec4 world = modelMatrix * vec4(position, 1.0);
+      vWorld = world.xyz;
+      vec4 mvPosition = viewMatrix * world;
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform float time;
+    uniform vec3 skyTop;
+    uniform vec3 skyHorizon;
+    uniform vec3 glow;
+    uniform float night;
+    uniform vec3 deep;
+    uniform vec3 shallow;
+    varying vec2 vUv;
+    varying vec3 vWorld;
+    #include <fog_pars_fragment>
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    void main() {
+      float across = abs(vUv.x - 0.5) * 2.0;
+      // La corriente: vetas que bajan (a lo largo) y se deforman un poco de lado a lado.
+      float flow = vUv.y * 0.9 - time * 0.9;
+      float streak = noise(vec2(vUv.x * 7.0 + sin(flow * 0.7) * 0.4, flow * 1.6));
+      float streak2 = noise(vec2(vUv.x * 13.0, flow * 3.1 + 7.0));
+      float lines = smoothstep(0.62, 0.9, streak) * 0.6 + smoothstep(0.7, 0.95, streak2) * 0.4;
+      // Ondas para el brillo.
+      vec2 slope = vec2(sin(vWorld.x * 2.3 + time * 1.7) + sin(vWorld.z * 1.9 - time * 2.1), cos(vWorld.z * 2.7 + time * 1.4) + cos(vWorld.x * 3.1 - time * 1.2)) * 0.05;
+      vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+      vec3 view = normalize(cameraPosition - vWorld);
+      float fresnel = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
+      vec3 reflected = reflect(-view, normal);
+      vec3 sky = mix(skyHorizon, skyTop, clamp(reflected.y * 1.4, 0.0, 1.0));
+      vec3 body = mix(deep, shallow, smoothstep(0.1, 1.0, across));
+      vec3 color = mix(body, sky, 0.15 + 0.45 * fresnel);
+      color += vec3(0.85, 0.92, 1.0) * lines * 0.22;
+      float crest = pow(max(dot(reflected, normalize(vec3(0.3, 0.6, -0.7))), 0.0), 50.0);
+      color += mix(glow, vec3(1.0), 0.5) * crest * 0.7;
+      // Espuma junto a las orillas, que también corre.
+      float foam = smoothstep(0.78, 0.97, across) * (0.5 + 0.5 * noise(vec2(vUv.x * 20.0, flow * 4.0)));
+      color = mix(color, vec3(0.93, 0.96, 1.0), foam * 0.55);
+      color = mix(color, color * vec3(0.55, 0.65, 1.0) + vec3(0.03, 0.05, 0.12), night * 0.6);
+      gl_FragColor = vec4(color, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }
+  `,
+});
+
 /** Marca el borde de un disco de agua (el centro 0, el borde 1), para la espuma y lo menos hondo. */
 export function markRim(geometry: BufferGeometry) {
   const count = geometry.getAttribute('position').count;
@@ -118,7 +198,7 @@ export function markRim(geometry: BufferGeometry) {
 
 /** Cada cuadro: el tiempo y los colores del cielo de ahora. */
 export function updateWater(atmosphere: LiveAtmosphere, time: number) {
-  for (const material of [pondWater, creekWaterMaterial]) {
+  for (const material of [pondWater, creekWaterMaterial, riverWater]) {
     const u = material.uniforms;
     u.time.value = time;
     u.skyTop.value.copy(atmosphere.current.skyTop);

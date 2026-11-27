@@ -89,4 +89,5 @@ export const CATALOG: Record<AssetType, CatalogEntry> = {
 export const ASSET_TYPES = Object.keys(CATALOG) as AssetType[];
 
 // Nenúfares flotan sobre el agua.
-export const ASSET_ELEVATION: Partial<Record<AssetType, number>> = { lily: 0.02, 'stepping-stone': 0.02 };
+// Lo que flota va a la altura del agua (que ahora está hundida, JU-88: ver river.ts WATER_LEVEL = −0.2).
+export const ASSET_ELEVATION: Partial<Record<AssetType, number>> = { lily: -0.18, rowboat: -0.22, 'stepping-stone': 0.02 };

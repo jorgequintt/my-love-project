@@ -302,7 +302,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   }, [camera, state]);
 
   useFrame((_, rawDt) => {
-    if (import.meta.env.DEV) (window as unknown as { __couple: unknown }).__couple = { state, rigs, input, camera, net, fade: occluderFade, look: cameraLook, emoteAt, emoteSeen };
+    if (import.meta.env.DEV) (window as unknown as { __couple: unknown }).__couple = { state, rigs, input, camera, scene, net, fade: occluderFade, look: cameraLook, emoteAt, emoteSeen };
     const dt = Math.min(rawDt, MAX_STEP);
     const presses = input.drainPresses();
     // En red, cada teléfono controla solo su puesto; sin servidor, este cliente controla a los dos.

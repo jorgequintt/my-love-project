@@ -1,4 +1,5 @@
 import { BED, bedSpots, cottageRoom, cottageWalls } from './cottage.ts';
+import { riverFloors, riverObstacles } from './river.ts';
 import { benchSpots } from '../benches.ts';
 import { PALETTE_DUSK } from './palette.ts';
 import { getGardenLayout } from '../garden.ts';
@@ -76,7 +77,7 @@ export function floorsOf(doc: WorldDoc): Floor[] {
   return (Object.entries(doc.objects) as [AssetType, Item[]][]).flatMap(([type, items]) => {
     const floor = CATALOG[type].floor;
     return floor ? items.map((item) => ({ x: item.x, z: item.z, radius: floor.radius * item.s, height: floor.height * item.s })) : [];
-  });
+  }).concat(riverFloors(doc));
 }
 export function floorHeightAt(floors: readonly Floor[], x: number, z: number) {
   let height = 0;
@@ -129,8 +130,10 @@ export function worldCollision(doc: WorldDoc): World {
       obstacles.push({ kind: 'circle', x: item.x, z: item.z, radius: radius * item.s });
     }
   }
-  // El agua no se cruza, salvo la poco honda (el arroyo).
+  // El agua no se cruza.
   for (const pond of doc.ponds) if (!pond.shallow) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
+  // El río ya no se cruza caminando (JU-88): solo por el puente.
+  obstacles.push(...riverObstacles(doc));
   const benches = doc.objects.bench ?? [];
   // Los lugares: los de los bancos y los de las camas (cada cama cuenta como un «banco» de dos).
   const seats = [...benchSpots(benches), ...(doc.objects.bed ?? []).flatMap((bed, i) => bedSpots(bed).map((spot) => ({ ...spot, bench: benches.length + i })))];
