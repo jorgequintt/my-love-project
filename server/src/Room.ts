@@ -44,8 +44,8 @@ import {
   type Seat,
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
-import { BED_AT, toWorld } from '../../shared/src/world/cottage.ts';
-import { BED_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
+import { BED_AT, FIRE_AT, FIRE_BENCH, toWorld } from '../../shared/src/world/cottage.ts';
+import { BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
@@ -318,6 +318,13 @@ export class Room {
       return;
     }
     if (message.type === 'togetherEnd') return this.endTogetherBy(client.seat);
+    if (message.type === 'marshmallow') {
+      // Solo se lo cuenta al otro (cada teléfono tuesta el suyo).
+      if (this.state.together?.kind !== 'fogata' || typeof message.doneness !== 'number' || !Number.isFinite(message.doneness)) return;
+      const other = this.seats[client.seat === 0 ? 1 : 0];
+      other?.send({ type: 'marshmallow', seat: client.seat, doneness: Math.max(0, Math.min(1.2, message.doneness)), ate: message.ate === true });
+      return;
+    }
     if (message.type === 'togetherVariant') {
       const together = this.state.together;
       if (together?.kind === 'cama' && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < 8) {
@@ -391,6 +398,18 @@ export class Room {
           body.yaw = spots[first + i].yaw + Math.PI;
         });
         console.log(`[sala ${this.id}] dev: los dos a un banco`);
+        break;
+      }
+      case 'devToFire': {
+        const house = this.doc.objects.cottage?.[0];
+        if (this.phase !== 'experience' || this.dance || this.minigame || !house) break;
+        this.state.together = null;
+        this.state.bodies.forEach((body, i) => {
+          body.pos = toWorld(house, FIRE_BENCH.x - 0.5 + i, FIRE_BENCH.z + 1.2);
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+        });
         break;
       }
       case 'devToCabin': {
@@ -707,6 +726,12 @@ export class Room {
     if (this.phase !== 'experience' || this.minigame || this.dance || this.state.together) return false;
     if (!this.seats[0] || !this.seats[1]) return false;
     const [el, ella] = this.state.bodies;
+    if (kind === 'fogata') {
+      const house = this.doc.objects.cottage?.[0];
+      if (!house) return false;
+      const fire = toWorld(house, FIRE_AT.x, FIRE_AT.z);
+      return this.state.bodies.every((body) => Math.hypot(body.pos.x - fire.x, body.pos.z - fire.z) <= FIRE_REACH);
+    }
     if (kind === 'cama') {
       // Los dos junto a la cama de la cabaña.
       const bed = this.doc.objects.bed?.[0];
@@ -720,7 +745,14 @@ export class Room {
     if (this.proposal) this.setProposal(null);
     const [el, ella] = this.state.bodies;
     const bed = this.doc.objects.bed?.[0];
-    const anchor = kind === 'cama' && bed ? { x: bed.x, z: bed.z, yaw: bed.r } : togetherAnchor(kind, el, ella);
+    const house = this.doc.objects.cottage?.[0];
+    const bench = house ? toWorld(house, FIRE_BENCH.x, FIRE_BENCH.z) : null;
+    const anchor =
+      kind === 'cama' && bed
+        ? { x: bed.x, z: bed.z, yaw: bed.r }
+        : kind === 'fogata' && house && bench
+          ? { x: bench.x, z: bench.z, yaw: house.r + Math.PI }
+          : togetherAnchor(kind, el, ella);
     const together: Together = { kind, ...anchor, startedAt: performance.now() + TOGETHER_LEAD_MS, variant: 0 };
     this.state.together = together;
     this.leaveHeld = [0, 0];

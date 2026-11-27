@@ -3,6 +3,7 @@ import { BED, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { TogetherAnimator, togetherShot } from './together';
 import { PicnicBlanket } from './PicnicBlanket';
+import { Campfire } from './Campfire';
 import { emitCall } from '../experience/calls';
 import { emitForest } from '../finds/events';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -677,6 +678,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   return (
     <>
       <PicnicBlanket net={net} groundAt={groundAt} />
+      <Campfire net={net} />
       <pointLight ref={spot} color="#ffd9bd" intensity={0} distance={9} decay={1.4} />
       {([0, 1] as const).map((seat) => (
         <primitive key={seat} object={rigs[seat].root}>

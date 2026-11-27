@@ -1,7 +1,7 @@
-import { BoxGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Random } from '@shared/random.ts';
-import { BED, BED_AT, BEDROOM, COTTAGE } from '@shared/world/cottage.ts';
+import { BED, BED_AT, BEDROOM, COTTAGE, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import { bake, piece, place, tilt } from './assets';
 
 /**
@@ -313,6 +313,16 @@ export function cottage(random: Random) {
     const r = door / 2 + 0.3;
     pieces.push(place(piece(new SphereGeometry(0.12 + random() * 0.05, 5, 3), i % 3 === 0 ? ROSE : LEAF, random), Math.cos(a) * r, DOOR_HEIGHT - 0.4 + Math.sin(a) * r * 0.8, hd + 0.1));
   }
+  // ——— La fogata (JU-62): anillo de piedras, leños cruzados y un tronco para sentarse ———
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    pieces.push(place(piece(new SphereGeometry(0.16 + random() * 0.05, 5, 3), i % 2 ? STONE : STONE_DARK, random, { jitter: 0.03 }), FIRE_AT.x + Math.cos(a) * 0.5, 0.08, FIRE_AT.z + Math.sin(a) * 0.5, undefined, new Vector3(1, 0.7, 1)));
+  }
+  for (const a of [0.3, 1.35, 2.4]) pieces.push(place(piece(new CylinderGeometry(0.05, 0.06, 0.62, 6), TIMBER, random), FIRE_AT.x, 0.13, FIRE_AT.z, tilt(Y, a).multiply(tilt(X, Math.PI / 2 - 0.35))));
+  pieces.push(place(piece(new CircleGeometry(0.42, 9), '#3a2a26', random), FIRE_AT.x, 0.02, FIRE_AT.z, tilt(X, -Math.PI / 2)));
+  // El tronco: acostado de lado a lado, con dos cuñas abajo.
+  pieces.push(place(piece(new CylinderGeometry(0.2, 0.22, FIRE_BENCH.half * 2, 8), LOG, random), FIRE_BENCH.x, 0.22, FIRE_BENCH.z, tilt(Z, Math.PI / 2)));
+  for (const side of [-1, 1]) pieces.push(place(piece(new CircleGeometry(0.2, 8), '#d8b48a', random), FIRE_BENCH.x + side * (FIRE_BENCH.half + 0.005), 0.22, FIRE_BENCH.z, tilt(Y, side * Math.PI / 2)));
   return bake(pieces);
 }
 
@@ -329,6 +339,13 @@ export function cottageGlow() {
     [0.2, 0.38],
   ]) flames.push(place(new ConeGeometry(0.1, h, 5), hx + 0.42, 0.26 + h / 2, HEARTH.z + dz));
   flames.push(place(new BoxGeometry(0.14, 0.2, 0.14), door / 2 + 0.55, 1.85, hd + 0.2));
+  // Las llamas de la fogata.
+  for (const [dx, dz, h] of [
+    [0, 0, 0.75],
+    [0.12, 0.08, 0.5],
+    [-0.12, 0.06, 0.55],
+    [0.02, -0.12, 0.45],
+  ]) flames.push(place(new ConeGeometry(0.13, h, 5), FIRE_AT.x + dx, 0.16 + h / 2, FIRE_AT.z + dz));
   return bakePlain(flames);
 }
 

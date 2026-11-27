@@ -68,12 +68,12 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
   return (
     <>
       {!sheet && (
-        <button style={noteButton} onPointerDown={(e) => e.stopPropagation()} onClick={() => setSheet({ kind: 'write-note' })}>
+        <button style={noteButton} data-juntos-hide onPointerDown={(e) => e.stopPropagation()} onClick={() => setSheet({ kind: 'write-note' })}>
           Notita
         </button>
       )}
       {!sheet && nearLabel && (
-        <button style={nearPill} onClick={openNear}>
+        <button style={nearPill} data-juntos-hide onClick={openNear}>
           {nearLabel}
         </button>
       )}

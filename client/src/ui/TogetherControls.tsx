@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
-import { BED_POSES, BED_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
+import { campfire, eatMarshmallow } from '../couple/campfire';
 import { coupleView } from '../couple/Couple';
 import type { Connection } from '../net/Connection';
 import { useConnection } from '../net/useConnection';
@@ -20,6 +21,7 @@ const OPTIONS: Option[] = [
   { kind: 'cargar', icon: '💞', label: 'Cargarla', only: 0 },
   { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
   { kind: 'cama', icon: '🛏️', label: 'A la cama' },
+  { kind: 'fogata', icon: '🔥', label: 'Fogata' },
 ];
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
 // Lo que dice la invitación, y el botón para aceptarla.
@@ -28,10 +30,11 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
   abrazo: ['quiere abrazarte', 'Abrazar 🤗'],
   picnic: ['quiere hacer un picnic contigo', 'Acostarnos 🧺'],
   cama: ['quiere acostarse contigo', 'Acostarnos 🛏️'],
+  fogata: ['quiere tostar malvaviscos contigo', 'Vamos 🔥'],
 };
-const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme' };
+const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos' };
 
-export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden: boolean; bed: Item | null }) {
+export function TogetherControls({ net, hidden, bed, fire }: { net: Connection; hidden: boolean; bed: Item | null; fire: { x: number; z: number } | null }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
   // La distancia entre los dos cambia sin avisar a la interfaz: se mira unas veces por segundo.
@@ -40,6 +43,12 @@ export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden
     const timer = window.setInterval(() => setTick((n) => n + 1), 400);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Mientras dura una, los botones de caminar se esconden (ver index.html).
+  const busy = !!net.together;
+  useEffect(() => {
+    document.body.dataset.juntos = busy ? '1' : '0';
+  }, [busy]);
 
   const me = net.seat;
   if (me === null || net.solo) return null;
@@ -80,6 +89,36 @@ export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden
     const t = (net.serverNow() - together.startedAt) / 1000;
     const label = LEAVE[together.kind];
     const mine = together.kind === 'cargar' ? me === 0 : together.kind === 'tumbar' ? me === 0 && t > TUMBAR_LOCK_S : together.kind !== 'beso';
+    if (together.kind === 'fogata') {
+      // Tostar (se mantiene), comer, y un aviso cortito de cómo salió.
+      const event = campfire.lastEvent && performance.now() - campfire.lastEvent.at < 2200 ? campfire.lastEvent : null;
+      const ready = campfire.doneness[me] > 0.2;
+      const hold = (on: boolean) => () => {
+        campfire.toasting = on;
+      };
+      return (
+        <>
+          {event && <div style={toast}>{event.kind === 'burnt' ? '¡Se quemó! 😂' : event.perfect ? '¡Perfecto! 😋' : 'Mmm 😊'}</div>}
+          <div style={leaveRow}>
+            <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
+              {label}
+            </button>
+            <button
+              style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle, touchAction: 'none' }}
+              onPointerDown={hold(true)}
+              onPointerUp={hold(false)}
+              onPointerCancel={hold(false)}
+              onPointerLeave={hold(false)}
+            >
+              Tostar 🔥
+            </button>
+            <button style={{ ...leaveInRow, opacity: ready ? 1 : 0.45 }} disabled={!ready} onClick={() => eatMarshmallow(net, me)}>
+              Comer 😋
+            </button>
+          </div>
+        </>
+      );
+    }
     if (together.kind === 'cama') {
       // En la cama: cambiar de posición (cualquiera de los dos) y levantarse.
       const next = (together.variant + 1) % BED_POSES.length;
@@ -107,6 +146,7 @@ export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden
   const here = net.connected[other];
   // La cama solo aparece en el menú junto a la cama (los dos cerca).
   const nearBed = !!bed && [0, 1].every((i) => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= BED_REACH);
+  const nearFire = !!fire && [0, 1].every((i) => Math.hypot(coupleView.x[i] - fire.x, coupleView.z[i] - fire.z) <= FIRE_REACH);
   const choose = (option: Option) => {
     setOpen(false);
     if (option.kind === 'cargar' || option.kind === 'tumbar') net.send({ type: 'together', kind: option.kind });
@@ -120,7 +160,7 @@ export function TogetherControls({ net, hidden, bed }: { net: Connection; hidden
       </button>
       {open && (
         <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
-          {OPTIONS.filter((option) => (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed)).map((option) => {
+          {OPTIONS.filter((option) => (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire)).map((option) => {
             const near = here && distance <= TOGETHER_REACH[option.kind];
             return (
               <button key={option.kind} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
@@ -199,8 +239,23 @@ const leave: CSSProperties = {
   touchAction: 'manipulation',
   zIndex: 3,
 };
-const leaveRow: CSSProperties = { position: 'fixed', left: '50%', bottom, transform: 'translateX(calc(-50% + 12px))', display: 'flex', gap: 8, zIndex: 3 };
-const leaveInRow: CSSProperties = { ...leave, position: 'static', transform: 'none', whiteSpace: 'nowrap' };
+const toast: CSSProperties = {
+  position: 'fixed',
+  left: '50%',
+  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 130px)',
+  transform: 'translateX(-50%)',
+  padding: '8px 16px',
+  borderRadius: 999,
+  background: alpha(PALETTE.dusk, 0.9),
+  border: `1px solid ${alpha(PALETTE.pink, 0.5)}`,
+  color: COLORS.text,
+  font: `600 15px ${SANS}`,
+  zIndex: 4,
+  pointerEvents: 'none',
+};
+// Varios botones en fila (la cama, la fogata): más compactos, y un poco más arriba para no tocar el joystick ni la mano.
+const leaveRow: CSSProperties = { position: 'fixed', left: '50%', bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 190px)', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 3 };
+const leaveInRow: CSSProperties = { ...leave, position: 'static', transform: 'none', whiteSpace: 'nowrap', padding: '10px 13px', font: `600 14px ${SANS}` };
 const card: CSSProperties = {
   position: 'fixed',
   left: '50%',

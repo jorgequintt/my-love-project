@@ -74,7 +74,7 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
   };
 
   return (
-    <div style={wrap} onPointerDown={(e) => e.stopPropagation()}>
+    <div style={wrap} data-juntos-hide onPointerDown={(e) => e.stopPropagation()}>
       {choosing ? (
         <div style={row}>
           {GARDEN_FLOWERS.map((f) => (

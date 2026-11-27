@@ -119,6 +119,7 @@ export type ClientMessage =
   | { type: 'devToGlade' }
   // Solo para probar: los dos adentro de la cabaña, junto a la cama.
   | { type: 'devToCabin' }
+  | { type: 'devToFire' }
   // Solo para probar: el baile del claro desde cerca del final (los pasos, el beso y la vuelta).
   | { type: 'devGladeEnd' }
   // Solo para probar las variantes: el baile del claro con esa variante (desde el principio, o desde cerca del final).
@@ -135,6 +136,8 @@ export type ClientMessage =
   // Terminar la interacción en curso (Él la baja, o cualquiera se levanta), o cambiar de posición (la cama).
   | { type: 'togetherEnd' }
   | { type: 'togetherVariant'; variant: number }
+  // En la fogata (JU-62): cuán tostado está el malvavisco de este teléfono (0–1, más es quemado) y si se lo comió.
+  | { type: 'marshmallow'; doneness: number; ate?: boolean }
   // Segundo de la canción, medido con el reloj de audio del propio teléfono.
   | { type: 'press'; songTime: number }
   | { type: 'netSim'; sim: NetSim }
@@ -251,6 +254,7 @@ export type ServerMessage =
   | { type: 'danceStop' }
   | { type: 'proposal'; proposal: Proposal | null }
   | { type: 'together'; together: Together | null }
+  | { type: 'marshmallow'; seat: Seat; doneness: number; ate?: boolean }
   // Terminó el baile del claro: el jardín se queda de noche.
   | { type: 'night' }
   | { type: 'kiss'; kissAt: number }

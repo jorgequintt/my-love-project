@@ -82,10 +82,10 @@ export function HandButton({ input, label, ringRef }: HandButtonProps) {
 export function EmoteButtons({ input }: { input: InputState }) {
   return (
     <>
-      <div role="button" style={emoteButton(EMOTE_RIGHT + EMOTE_SIZE + 10)} onPointerDown={() => input.doEmote('call')}>
+      <div role="button" data-juntos-hide style={emoteButton(EMOTE_RIGHT + EMOTE_SIZE + 10)} onPointerDown={() => input.doEmote('call')}>
         Llamar
       </div>
-      <div role="button" style={emoteButton(EMOTE_RIGHT)} onPointerDown={() => input.doEmote('jump')}>
+      <div role="button" data-juntos-hide style={emoteButton(EMOTE_RIGHT)} onPointerDown={() => input.doEmote('jump')}>
         Saltar
       </div>
     </>

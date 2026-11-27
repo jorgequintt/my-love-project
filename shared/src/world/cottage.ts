@@ -28,6 +28,10 @@ export const BED_AT = { x: 3.35, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.06 + 1
 // El cofre de las notitas (adentro, junto a la ventana del frente a la derecha) y el buzón (afuera, junto al porche).
 export const CHEST_AT = { x: 3.6, z: COTTAGE.depth / 2 - COTTAGE.wall - 0.45 };
 export const MAILBOX_AT = { x: 4.2, z: COTTAGE.depth / 2 + COTTAGE.porch + 1.2 };
+// La fogata (JU-62): delante del porche, a la izquierda; el tronco para sentarse, del otro lado del fuego, mirando hacia
+// el fuego y la cabaña.
+export const FIRE_AT = { x: -3.4, z: COTTAGE.depth / 2 + COTTAGE.porch + 3.6 };
+export const FIRE_BENCH = { x: FIRE_AT.x, z: FIRE_AT.z + 1.35, half: 0.85 };
 
 // Del espacio de la cosa (local) al mundo: como el resto del jardín, (lx, lz) girado por `r`.
 export function toWorld(item: Item, lx: number, lz: number) {
@@ -73,6 +77,12 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(-hw / 2 - 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
     box(hw / 2 + 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
     ...posts,
+    // La fogata (su anillo de piedras) y el tronco para sentarse.
+    (() => {
+      const at = toWorld(item, FIRE_AT.x, FIRE_AT.z);
+      return { kind: 'circle', x: at.x, z: at.z, radius: 0.6 * s } as Obstacle;
+    })(),
+    box(FIRE_BENCH.x, FIRE_BENCH.z + 0.05, FIRE_BENCH.half, 0.18),
   ];
 }
 

@@ -41,7 +41,7 @@ import { GoldenToast } from '../ui/GoldenToast';
 import { dayClock } from '../world/dayClock';
 import { Rain } from '../world/Rain';
 import { Ambience } from '../world/Ambience';
-import { cottageRoom } from '@shared/world/cottage.ts';
+import { FIRE_AT, cottageRoom, toWorld } from '@shared/world/cottage.ts';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
@@ -192,6 +192,11 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   const audioContext = useMemo(() => () => song.audioContext, [song]);
   // Los cuartos de la cabaña: bajo techo no llueve y los sonidos de afuera se oyen apagados.
   const rooms = useMemo(() => (world.objects.cottage ?? []).map(cottageRoom), [world]);
+  // La fogata junto a la cabaña (JU-62).
+  const fire = useMemo(() => {
+    const house = world.objects.cottage?.[0];
+    return house ? toWorld(house, FIRE_AT.x, FIRE_AT.z) : null;
+  }, [world]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
 
   const toggleDance = () => {
@@ -347,7 +352,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
-          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} />}
+          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} fire={fire} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (

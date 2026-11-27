@@ -1,7 +1,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
-import { FACE_GAP, PICNIC_SIDE } from '@shared/together.ts';
+import { FACE_GAP, FIRE_SEAT_SIDE, PICNIC_SIDE } from '@shared/together.ts';
+import { FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
 import { dancePose } from './dancePose';
 
@@ -19,12 +20,15 @@ type Frame = {
   poses: [BodyPose | null, BodyPose | null];
   closed: [number, number];
   kiss: number;
+  // Sentados (la fogata) y hacia dónde se recuesta cada uno (+1 su izquierda).
+  sit?: [boolean, boolean];
+  lean?: [number, number];
   // Las manos: se llama después de animar a los dos (para apoyarlas donde quedó el cuerpo del otro).
   arms: (rigs: Rigs) => void;
 };
 
 // Cuánto tarda en acomodarse al empezar y al terminar (s).
-export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4 };
+export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4, fogata: 1.1 };
 const EXIT_S = 0.9;
 
 const UP = new Vector3(0, 1, 0);
@@ -112,8 +116,8 @@ export class TogetherAnimator {
       this.last[i].quat.copy(rig.root.quaternion);
       rig.setBodyPose(frame.poses[i], 4);
       rig.setEyesClosed(frame.closed[i]);
-      rig.setSitting(false);
-      rig.setLean(0);
+      rig.setSitting(frame.sit?.[i] ?? false);
+      rig.setLean(frame.lean?.[i] ?? 0);
     });
     rigs[0].setKiss(frame.kiss, dancePose.kiss.el);
     rigs[1].setKiss(frame.kiss, dancePose.kiss.ella);
@@ -121,6 +125,7 @@ export class TogetherAnimator {
 
   /** Después de animar a los dos: las manos sobre el otro. Devuelve si las manos son de la interacción. */
   arms(rigs: Rigs) {
+    fireSticks.active = false;
     if (!this.frame) {
       if (this.exiting >= 0) rigs.forEach((rig) => (['Left', 'Right'] as const).forEach((side) => rig.setArmGoal(side, null, 0)));
       return this.exiting >= 0;
@@ -144,6 +149,8 @@ function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame
       return tackle(t, rigs, time, ground);
     case 'cama':
       return inBed(t, rigs, time, ground);
+    case 'fogata':
+      return byTheFire(t, ground);
     default:
       return hug(t, rigs, time, ground);
   }
@@ -588,6 +595,53 @@ function inBed(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
   };
 }
 
+// --- La fogata ------------------------------------------------------------------------------------------------------
+
+// JU-62: sentados en el tronco mirando el fuego; ella recostada en el hombro de él, él abrazándola, y cada uno con su
+// palito de malvavisco sobre el fuego (en la mano de afuera). Dónde quedan los palitos lo dibuja Campfire.tsx.
+export const FIRE_POSE = { lean: 6, stickHeight: 0.5, stickReach: 0.8 };
+export const fireSticks = { active: false, hand: [new Vector3(), new Vector3()], tip: [new Vector3(), new Vector3()] };
+
+function byTheFire(t: Together, ground: number): Frame {
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const seat = (side: number) => {
+    const root = newRoot();
+    root.pos.set(t.x, ground, t.z).addScaledVector(l, side * FIRE_SEAT_SIDE);
+    yawQuat(t.yaw, root.quat);
+    return root;
+  };
+  const fire = new Vector3(t.x, ground, t.z).addScaledVector(f, FIRE_BENCH.z - FIRE_AT.z);
+  return {
+    roots: [seat(1), seat(-1)],
+    poses: [{ bones: { Spine: [FIRE_POSE.lean, 0, 0], Head: [8, -6, 0] } }, { bones: { Spine: [FIRE_POSE.lean, 0, 0] } }],
+    closed: [0, 0.2],
+    kiss: 0,
+    sit: [true, true],
+    lean: [0, 1],
+    arms: (r) => {
+      const [him, her] = r;
+      fireSticks.active = true;
+      // Los palitos: de la mano de afuera hacia arriba del fuego (cada uno un poco hacia su lado).
+      ([
+        [him, 'Left', 0, 1],
+        [her, 'Right', 1, -1],
+      ] as const).forEach(([rig, side, i, sign]) => {
+        const tip = fireSticks.tip[i].copy(fire).addScaledVector(UP, FIRE_POSE.stickHeight).addScaledVector(l, sign * 0.12);
+        const shoulder = rig.boneWorld(`${side}UpperArm`, new Vector3());
+        const hand = fireSticks.hand[i].copy(shoulder).addScaledVector(tip.clone().sub(shoulder).normalize(), rig.reach * FIRE_POSE.stickReach);
+        rig.setArmGoal(side, hand, 1, 'relaxed', null, { curl: 70 });
+      });
+      // Él la abraza por la espalda; ella apoya la mano en su regazo.
+      const hf = new Vector3();
+      const hl = new Vector3();
+      her.basis(hf, hl);
+      him.setArmGoal('Right', her.boneWorld('Spine', new Vector3()).addScaledVector(hf, -0.1).addScaledVector(hl, -0.1), 1, 'embrace', hf.clone(), { curl: 30 });
+      her.setArmGoal('Left', him.boneWorld('Hips', new Vector3()).addScaledVector(f, 0.28).addScaledVector(UP, 0.08), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
+    },
+  };
+}
+
 export { PICNIC_SIDE };
 
 /**
@@ -621,6 +675,14 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const s = SHOTS.picnic;
       position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
       look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
+      return true;
+    }
+    case 'fogata': {
+      // De frente, del otro lado del fuego, un poco alta: el fuego delante y los dos sentados.
+      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+      position.set(t.x, ground + 1.7, t.z).addScaledVector(fb, 3.4).addScaledVector(lb, 0.9);
+      look.set(t.x, ground + 0.7, t.z).addScaledVector(fb, 0.4);
       return true;
     }
     case 'cama': {
