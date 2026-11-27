@@ -604,7 +604,7 @@ function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3,
 // PicnicFood.tsx) y de dónde salen (la canasta).
 export const picnicHands = { active: false, at: [new Vector3(), new Vector3()], basket: new Vector3() };
 // hips: la altura del hueso de la cadera sentados en el suelo (con la cola en la manta), él y ella.
-export const MEAL = { side: 0.28, back: 0.25, hips: [0.12, 0.08] };
+export const MEAL = { side: 0.28, back: 0.25, hips: [0.14, 0.08] };
 
 /** Dónde queda sentado cada uno en la manta: la raíz y la pose (sentado en el suelo). */
 export function mealSeat(t: Together, seat: number, ground: number, hipHeight: number): { root: Root; pose: BodyPose } {
@@ -619,8 +619,8 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   const pose: BodyPose =
     seat === 0
       ? // (Medido para que la cola y los pies toquen la manta sin las rodillas en el pecho: Jorge, 27 nov.) Él con la
-        // pierna de afuera doblada y abierta, la otra estirada.
-        { hips, bones: { LeftUpperLeg: [-90, -60, 40], LeftLowerLeg: [120, 0, 0], RightUpperLeg: [-92, 0, -12], RightLowerLeg: [8, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
+        // rodilla de afuera levantada (no tan recogida) y la otra pierna estirada.
+        { hips, bones: { LeftUpperLeg: [-142, 0, 10], LeftLowerLeg: [138, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-92, 0, -12], RightLowerLeg: [8, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
       : // Ella, derecha (no inclinada), con las piernas hacia adelante apenas dobladas y juntas en los tobillos, apenas
         // girada hacia él.
         { hips, bones: { LeftUpperLeg: [-112, 0, -5], LeftLowerLeg: [44, 0, 0], LeftFoot: [-20, 0, 0], RightUpperLeg: [-104, 0, 7], RightLowerLeg: [30, 0, 0], RightFoot: [-20, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };

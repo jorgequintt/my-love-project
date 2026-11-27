@@ -326,6 +326,11 @@ siguiente. Nada se publica sin Jorge.
   los tobillos, y las dos manos sobre los muslos. Medido para que la cola y los pies toquen la manta. Reemplaza las
   piernas de JU-139 y JU-140.
 
+## Decimoséptima vuelta (27 nov, `observations/juntos-19.md`)
+
+- **JU-142** *decidido* — Él vuelve a la rodilla de afuera levantada (no doblada y acostada), un poco más estirada que
+  en JU-140 (la cadera 2 cm más alta para que el pie no se hunda tanto). Ella sigue como en JU-141.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
