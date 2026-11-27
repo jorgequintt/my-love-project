@@ -263,26 +263,56 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   // Hacia dónde mira la cámara (0: al norte). Ella la gira deslizando un dedo por la escena (fuera del joystick y los
   // botones, que están encima y se quedan con sus toques). SV-13
   const cameraYaw = useRef(0);
+  // Cuánto se acercó la cámara con dos dedos o la rueda (1 = la distancia de la toma; solo en la cama).
+  const cameraZoom = useRef(1);
+  const bedOrbit = useRef({ startedAt: -1, yaw: 0 });
   useEffect(() => {
     let dragging: { id: number; x: number } | null = null;
+    // Los dedos que están sobre la escena, para pellizcar.
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const zoom = (factor: number) => {
+      cameraZoom.current = Math.min(Math.max(cameraZoom.current * factor, ZOOM_MIN), ZOOM_MAX);
+    };
+    const wheel = (e: WheelEvent) => zoom(Math.exp(e.deltaY * 0.0015));
     const down = (e: PointerEvent) => {
-      if (dragging) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        pinch = spread();
+        dragging = null;
+      }
+      if (dragging || touches.size > 1) return;
       dragging = { id: e.pointerId, x: e.clientX };
     };
     const move = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && pinch > 0) {
+        const now = spread();
+        if (now > 0) zoom(pinch / now);
+        pinch = now;
+        return;
+      }
       if (!dragging || e.pointerId !== dragging.id) return;
       // Deslizar hacia la derecha mira hacia la derecha.
       cameraYaw.current -= (e.clientX - dragging.x) * CAMERA_DRAG;
       dragging.x = e.clientX;
     };
     const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = 0;
       if (dragging && e.pointerId === dragging.id) dragging = null;
     };
+    canvas.addEventListener('wheel', wheel, { passive: true });
     canvas.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
     return () => {
+      canvas.removeEventListener('wheel', wheel);
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -658,6 +688,14 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     // Abrazados, de picnic, tumbados: una toma para verlos a los dos (JU-14).
     const together = net?.together ?? null;
     if (together && togetherShot(together, (net!.serverNow() - together.startedAt) / 1000, floorHeightAt(floors, together.x, together.z), togetherCam, togetherLook, world)) {
+      // En la cama (Jorge, 27 nov): la toma se gira deslizando el dedo y se acerca o aleja con dos dedos (o la rueda).
+      if (together.kind === 'cama') {
+        if (bedOrbit.current.startedAt !== together.startedAt) {
+          bedOrbit.current = { startedAt: together.startedAt, yaw: cameraYaw.current };
+          cameraZoom.current = 1;
+        }
+        togetherCam.sub(togetherLook).applyAxisAngle(CAMERA_UP, cameraYaw.current - bedOrbit.current.yaw).multiplyScalar(cameraZoom.current).add(togetherLook);
+      }
       const glide = 1 - Math.exp(-1.6 * dt);
       camera.position.lerp(togetherCam, glide);
       cameraLook.lerp(togetherLook, glide);
@@ -672,6 +710,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     // Tumbado: la cámara de siempre, pero mirando al medio de los dos (él queda acostado detrás de sus pies).
     const tackled = net?.together?.kind === 'tumbar' ? net.together : null;
     if (tackled) aim.set(tackled.x - Math.sin(tackled.yaw) * 0.85, 0, tackled.z - Math.cos(tackled.yaw) * 0.85);
+    // De picnic: igual, mirando al medio de la manta.
+    if (net?.together?.kind === 'picnic') aim.set(net.together.x, 0, net.together.z);
     // Acostado (SC-25): se mira el medio de la cama (el cuerpo va de los pies hacia la cabecera), desde los pies.
     const lyingNow = mine.seat !== null && world.seats?.[mine.seat]?.lie === true;
     lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
@@ -814,6 +854,9 @@ const bubbleStyle: CSSProperties = {
 const shotPosition = new Vector3();
 // Adentro de la casa, lo que queda a menos de esto (m) de la cámara no se dibuja.
 const INDOOR_CLEAR = 3.2;
+// Hasta dónde se acerca o se aleja la cámara de la cama (veces la distancia de la toma).
+const ZOOM_MIN = 0.35;
+const ZOOM_MAX = 1.6;
 const togetherCam = new Vector3();
 const togetherLook = new Vector3();
 const shotLook = new Vector3();

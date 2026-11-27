@@ -60,7 +60,7 @@ export const occluderFade = {
   near: { value: 0 },
 };
 // Qué tan ancho es el túnel que se desvanece alrededor de la línea (m), y cuánto antes del personaje termina.
-const FADE_RADIUS = 1.9;
+const FADE_RADIUS = 1.4;
 const FADE_BEFORE = 0.9;
 export function fading<T extends MeshLambertMaterial>(material: T) {
   material.onBeforeCompile = (shader) => {

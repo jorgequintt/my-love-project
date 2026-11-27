@@ -243,6 +243,15 @@ siguiente. Nada se publica sin Jorge.
   medio camino) y queda de pie a su lado, mirándolo (1,1 s); desde los 0,45 s él se sienta en el pasto y se para (el
   picnic al revés, 2 s). Él queda de pie donde tenía la cadera (`tackleExit`).
 
+## Sexta vuelta (27 nov, tarde, `observations/juntos-8.md`)
+
+- **JU-122** *decidido* — El túnel del desvanecimiento, de 1,4 m.
+- **JU-123** *decidido* — El picnic empieza extendiendo la manta juntos (`picnicSpread.ts`, 2,4 s): cada uno camina a su
+  lado, la toman del borde doblada, la abren, se infla con el aire y la bajan agachándose; después se sientan y se
+  recuestan. La canastita ya está al lado. Sin toma de cámara: la de siempre, mirando a la manta.
+- **JU-124** *decidido* — En «Un ratito juntos», la toma de la cama se gira deslizando el dedo y se acerca o aleja con
+  dos dedos (o la rueda), de 0,35 a 1,6 veces su distancia.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

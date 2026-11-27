@@ -1,6 +1,7 @@
 import { lapSofaModel } from '../garden/cottage';
 import { createRandom } from '@shared/random.ts';
 import { makeBlanket } from '../couple/PicnicBlanket';
+import { blanketState } from '../couple/picnicSpread';
 import { OPEN_WORLD } from '@shared/simulation.ts';
 import { Joystick } from '../ui/TouchControls';
 import { InputState } from '../couple/input';
@@ -27,6 +28,7 @@ const KINDS: TogetherKind[] = ['manos', 'abrazo', 'beso', 'picnic', 'cargar', 't
 const VIEWS = {
   juego: { pos: [0.85, 1.45, -2.35], look: [0, 1.2, 0] },
   frente: { pos: [2.6, 1.3, 0.2], look: [0, 0.9, 0] },
+  lejos: { pos: [4.6, 2.4, 1.2], look: [0, 0.6, 0] },
   lado: { pos: [0.2, 1.3, 2.8], look: [0, 0.9, 0] },
   atras: { pos: [-2.4, 1.6, -1.2], look: [0, 0.9, 0] },
   arriba: { pos: [0.6, 3.4, 0.9], look: [0, 0.2, 0] },
@@ -97,6 +99,15 @@ function Scene({ control }: { control: Control }) {
     }
     bed.visible = control.kind === 'cama';
     blanket.visible = control.kind === 'picnic';
+    if (control.kind === 'picnic') {
+      const state = blanketState(clock.t);
+      const mesh = blanket.userData.blanket as Mesh;
+      mesh.position.y = state.height;
+      mesh.scale.y = state.open;
+      const position = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < position.count; i++) position.setZ(i, state.bulge * Math.cos((Math.PI * position.getX(i)) / 1.7));
+      position.needsUpdate = true;
+    }
     sofa.visible = control.kind === 'regazo';
     animator.apply(rigs, together, clock.t, 0, dt);
     if (!['cama', 'picnic', 'beso', 'manos'].includes(control.kind ?? '')) rigs.forEach((rig, i) => rig.animate({ mode: 'walk', speed: control.walking && i === 0 ? 0.8 : 0 }, dt));

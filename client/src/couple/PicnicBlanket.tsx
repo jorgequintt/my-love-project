@@ -1,14 +1,16 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshLambertMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
+import { BoxGeometry, CanvasTexture, DoubleSide, CylinderGeometry, Group, Mesh, MeshLambertMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
 import type { Connection } from '../net/Connection';
+import { blanketState } from './picnicSpread';
 
 /**
- * El picnic (JU-12): una manta de cuadros rosa y crema bajo los dos, y una canastita al lado, que aparecen al
- * acostarse y se van al levantarse.
+ * El picnic (JU-12): una manta de cuadros rosa y crema bajo los dos, y una canastita al lado. Al empezar, la extienden
+ * juntos (picnicSpread.ts): la sostienen doblada, la abren, se infla con el aire y baja al pasto. Al levantarse, se
+ * recoge.
  */
 const SIZE = { width: 1.7, length: 2.3 };
-const GROW_RATE = 5;
+const FOLD_RATE = 2.5;
 
 export function PicnicBlanket({ net, groundAt }: { net: Connection | null; groundAt: (x: number, z: number) => number }) {
   const group = useMemo(() => makeBlanket(), []);
@@ -16,17 +18,34 @@ export function PicnicBlanket({ net, groundAt }: { net: Connection | null; groun
   useFrame((_, dt) => {
     const t = net?.together;
     const on = t?.kind === 'picnic';
-    if (on && t) {
-      group.position.set(t.x, groundAt(t.x, t.z) + 0.01, t.z);
+    const blanket = group.userData.blanket as Mesh;
+    if (on && t && net) {
+      group.position.set(t.x, groundAt(t.x, t.z), t.z);
       group.rotation.y = t.yaw;
+      group.scale.setScalar(1);
+      group.visible = true;
+      const state = blanketState(Math.max(0, (net.serverNow() - t.startedAt) / 1000));
+      blanket.position.y = state.height;
+      blanket.scale.y = state.open;
+      billow(blanket, state.bulge);
+      return;
     }
-    // Se abre de a poco al acostarse y se recoge al levantarse.
-    const goal = on ? 1 : 0;
-    const s = group.scale.x + (goal - group.scale.x) * (1 - Math.exp(-GROW_RATE * dt));
+    // Al levantarse: se recoge.
+    const s = group.scale.x + (0 - group.scale.x) * (1 - Math.exp(-FOLD_RATE * dt));
     group.scale.setScalar(Math.max(s, 0.0001));
     group.visible = s > 0.01;
   });
   return <primitive object={group} />;
+}
+
+// El medio de la manta sube (o cuelga) `bulge` m; los bordes largos quedan donde la sostienen.
+function billow(blanket: Mesh, bulge: number) {
+  if (blanket.userData.bulge === bulge) return;
+  blanket.userData.bulge = bulge;
+  const position = blanket.geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) position.setZ(i, bulge * Math.cos((Math.PI * position.getX(i)) / SIZE.width));
+  position.needsUpdate = true;
+  blanket.geometry.computeVertexNormals();
 }
 
 export function makeBlanket() {
@@ -44,10 +63,11 @@ export function makeBlanket() {
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.colorSpace = SRGBColorSpace;
-  const blanket = new Mesh(new PlaneGeometry(SIZE.width, SIZE.length), new MeshLambertMaterial({ map: texture }));
+  const blanket = new Mesh(new PlaneGeometry(SIZE.width, SIZE.length, 10, 1), new MeshLambertMaterial({ map: texture, side: DoubleSide }));
   blanket.rotation.x = -Math.PI / 2;
   // Un poco corrida hacia las cabezas (los pies quedan hacia el ancla + adelante).
-  blanket.position.z = -0.05;
+  blanket.position.set(0, 0.01, -0.05);
+  group.userData.blanket = blanket;
   group.add(blanket);
 
   // La canastita, junto a la manta, del lado de él.
