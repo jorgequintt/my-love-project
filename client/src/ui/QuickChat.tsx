@@ -5,10 +5,13 @@ import type { Connection } from '../net/Connection';
 import { useConnection } from '../net/useConnection';
 import { COLORS, PALETTE, SANS, alpha } from './theme';
 import { TypingDots } from './TypingDots';
+import { useVisualViewport } from './useVisualViewport';
 
 /**
- * Escribir sin abrir el chat: un botón entre el joystick y la mano abre una barra arriba con el teclado ya
- * abierto. Lo que se manda sale como burbuja sobre la cabeza; la conversación completa sigue en el botón de arriba.
+ * Escribir sin abrir el chat: un botón entre el joystick y la mano abre el teclado con el campo justo encima, como en
+ * las apps de mensajes (JU-20), y los últimos mensajes encima del campo. Mientras se escribe, lo demás (joystick y
+ * botones) queda tapado. Lo que se manda sale como burbuja sobre la cabeza; la conversación completa sigue en el botón
+ * de arriba.
  */
 export function QuickChat({ net }: { net: Connection }) {
   useConnection(net);
@@ -18,6 +21,7 @@ export function QuickChat({ net }: { net: Connection }) {
   const canSend = net.status === 'online';
   const recent = net.chat.slice(-RECENT);
   const otherTyping = net.seat !== null && net.typing[net.seat === 0 ? 1 : 0];
+  const view = useVisualViewport(open);
 
   // El foco tiene que darse dentro del mismo toque: si no, iOS no abre el teclado.
   const show = () => {
@@ -43,55 +47,64 @@ export function QuickChat({ net }: { net: Connection }) {
       </button>
 
       {open && (
-        // Tocar cualquier parte de la barra que no sea el campo (el borde, el espacio junto al botón), o justo al lado de
-        // ella, no le quita el foco: si no, la barra se cerraba sin mandar nada cuando el dedo caía apenas fuera del botón.
-        <div style={margin} onPointerDown={keepFocus} onMouseDown={keepFocus}>
-          <form style={bar} onSubmit={submit}>
-            <input
-              ref={field}
-              style={input}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                net.typed(e.target.value);
-              }}
-              // Al cerrar el teclado (o tocar fuera) se va la barra; el borrador queda para la próxima.
-              onBlur={() => {
-                setOpen(false);
-                net.stopTyping();
-              }}
-              maxLength={CHAT_MAX_LENGTH}
-              placeholder="Escribe algo bonito…"
-              enterKeyHint="send"
-              autoComplete="off"
-            />
-            {/* Manda al soltar el dedo (el clic normal): si mandara al apoyarlo, la barra se cerraría ahí y el toque
-                caería en el botón del historial, que queda justo debajo. Apoyar el dedo no le quita el foco al campo. */}
-            <button type="submit" style={send(canSend && draft.trim().length > 0)} onPointerDown={(e) => e.preventDefault()} aria-label="Enviar">
-              ➤
-            </button>
-          </form>
-          {/* Los últimos mensajes, para contestar sin abrir la conversación entera (SV-19). */}
-          {(recent.length > 0 || otherTyping) && (
-            <div style={recentList}>
-              {recent.map((message) => {
-                const mine = message.seat === net.seat;
-                return (
-                  <div key={message.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
-                    <span style={recentBubble(mine)}>{message.text}</span>
+        <>
+          {/* Mientras se escribe, lo demás queda tapado; tocar fuera cierra el teclado (el borrador queda). */}
+          <div
+            style={backdrop}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              field.current?.blur();
+            }}
+          />
+          {/* Pegado al teclado: arriba, los últimos mensajes; abajo, el campo. Tocar cualquier parte que no sea el campo
+              no le quita el foco: si no, la barra se cerraba sin mandar nada cuando el dedo caía apenas fuera del botón. */}
+          <div style={{ ...dock, top: view.top + view.height }} onPointerDown={keepFocus} onMouseDown={keepFocus}>
+            {/* Los últimos mensajes, para contestar sin abrir la conversación entera (SV-19). */}
+            {(recent.length > 0 || otherTyping) && (
+              <div style={recentList}>
+                {recent.map((message) => {
+                  const mine = message.seat === net.seat;
+                  return (
+                    <div key={message.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+                      <span style={recentBubble(mine)}>{message.text}</span>
+                    </div>
+                  );
+                })}
+                {otherTyping && (
+                  <div style={{ display: 'flex' }}>
+                    <span style={{ ...recentBubble(false), padding: '8px 12px' }}>
+                      <TypingDots color={COLORS.overlayText} />
+                    </span>
                   </div>
-                );
-              })}
-              {otherTyping && (
-                <div style={{ display: 'flex' }}>
-                  <span style={{ ...recentBubble(false), padding: '8px 12px' }}>
-                    <TypingDots color={COLORS.overlayText} />
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+              </div>
+            )}
+            <form style={bar} onSubmit={submit}>
+              <input
+                ref={field}
+                style={input}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  net.typed(e.target.value);
+                }}
+                // Al cerrar el teclado (o tocar fuera) se va la barra; el borrador queda para la próxima.
+                onBlur={() => {
+                  setOpen(false);
+                  net.stopTyping();
+                }}
+                maxLength={CHAT_MAX_LENGTH}
+                placeholder="Escribe algo bonito…"
+                enterKeyHint="send"
+                autoComplete="off"
+              />
+              {/* Manda al soltar el dedo (el clic normal). Apoyar el dedo no le quita el foco al campo. */}
+              <button type="submit" style={send(canSend && draft.trim().length > 0)} onPointerDown={(e) => e.preventDefault()} aria-label="Enviar">
+                ➤
+              </button>
+            </form>
+          </div>
+        </>
       )}
     </>
   );
@@ -105,12 +118,12 @@ const keepFocus = (e: { target: EventTarget; preventDefault: () => void }) => {
 const SIZE = 52;
 // Cuántos mensajes recientes se ven mientras se escribe.
 const RECENT = 3;
-const recentList: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, padding: '0 4px' };
+const recentList: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8, padding: '0 4px' };
 const recentBubble = (mine: boolean): CSSProperties => ({
   maxWidth: '80%',
   padding: '5px 10px',
   borderRadius: 12,
-  background: mine ? alpha(PALETTE.candle, 0.88) : alpha(PALETTE.dusk, 0.88),
+  background: mine ? alpha(PALETTE.candle, 0.95) : alpha(PALETTE.dusk, 0.95),
   border: mine ? 'none' : `1px solid ${COLORS.overlayLine}`,
   color: mine ? COLORS.onCandle : COLORS.overlayText,
   font: `13px ${SANS}`,
@@ -135,14 +148,17 @@ const quickButton: CSSProperties = {
   touchAction: 'manipulation',
 };
 
-// Un margen invisible alrededor de la barra, donde un toque errado tampoco la cierra.
-const margin: CSSProperties = {
+// Lo que tapa el juego mientras se escribe.
+const backdrop: CSSProperties = { position: 'fixed', inset: 0, zIndex: 5, background: alpha(PALETTE.dusk, 0.72) };
+
+// Pegado al borde de arriba del teclado (o abajo de la pantalla, si todavía no subió).
+const dock: CSSProperties = {
   position: 'fixed',
-  top: 0,
   left: 0,
   right: 0,
-  zIndex: 5,
-  padding: 'max(12px, env(safe-area-inset-top)) 12px 24px',
+  transform: 'translateY(-100%)',
+  zIndex: 6,
+  padding: '8px 10px 8px',
 };
 
 const bar: CSSProperties = {

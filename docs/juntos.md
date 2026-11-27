@@ -178,4 +178,8 @@ siguiente. Nada se publica sin Jorge.
   datos (`server/data-prueba`, copia de los de desarrollo; nunca los de producción) y su túnel:
   https://bucks-frequent-rogers-due.trycloudflare.com (pestañas «prueba juntos» y «túnel prueba»). Al compilar de nuevo
   se reinicia solo el servidor; el enlace no cambia mientras el túnel siga abierto.
+- **Paso 4 (hecho, 27 nov).** El chat: la barra rápida queda pegada encima del teclado (sigue a `visualViewport`, que en
+  iOS 15 dice cuánto tapa el teclado), con los últimos 3 mensajes (y los puntitos) encima del campo; el juego y sus
+  botones quedan tapados detrás mientras se escribe; tocar fuera cierra el teclado y guarda el borrador. El chat completo
+  ya se ajustaba al teclado; ahora también tapa el juego.
 

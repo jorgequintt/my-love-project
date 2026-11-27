@@ -41,7 +41,7 @@ export function ExperienceChat({ net, top }: { net: Connection; top: string }) {
       </button>
 
       {open && (
-        <Screen style={{ background: 'transparent', zIndex: 4 }}>
+        <Screen style={{ background: alpha(PALETTE.dusk, 0.55), zIndex: 5 }}>
           {/* Tocar la escena por encima cierra el chat. */}
           <div style={{ flex: 1 }} onClick={() => setOpen(false)} />
           <div style={sheet}>
