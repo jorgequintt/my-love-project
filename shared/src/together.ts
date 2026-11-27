@@ -63,6 +63,15 @@ export function lapExit(t: Pick<Together, 'x' | 'z' | 'yaw'>, seat: 0 | 1): { po
   const side = seat === 0 ? 0.35 : -0.35;
   return { pos: { x: t.x + f.x * 0.85 + l.x * side, z: t.z + f.z * 0.85 + l.z * side }, yaw: t.yaw };
 }
+// Al levantarse después de que ella lo tumba (Jorge, 27 nov: «solo nos deslizamos a nuestras posiciones»): él queda de
+// pie donde tenía la cadera (detrás de sus pies, mirando hacia ellos) y ella a su lado, mirándolo.
+export function tackleExit(t: Pick<Together, 'x' | 'z' | 'yaw'>, seat: 0 | 1): { pos: Vec2; yaw: number } {
+  const f = forward(t.yaw);
+  const l = left(t.yaw);
+  const pos = { x: t.x - f.x * 0.75, z: t.z - f.z * 0.75 };
+  if (seat === 0) return { pos, yaw: t.yaw };
+  return { pos: { x: pos.x + l.x * 0.75, z: pos.z + l.z * 0.75 }, yaw: t.yaw - Math.PI / 2 };
+}
 // Picnic: cada uno a este lado del centro de la manta (m).
 export const PICNIC_SIDE = 0.24;
 

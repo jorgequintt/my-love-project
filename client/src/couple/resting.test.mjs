@@ -33,7 +33,7 @@ function step(rigs, animator, together, time, ground = 0) {
   rigs.forEach((rig, i) => {
     rig.root.position.set(i ? 1.7 : -1.7, ground, .45);
     rig.root.rotation.set(0, i ? Math.PI / 2 : -Math.PI / 2, 0);
-    if (!together) rig.animate({ mode: 'walk', speed: 0 }, 1 / 60);
+    if (!together || !['cama', 'picnic', 'beso', 'manos'].includes(together.kind)) rig.animate({ mode: 'walk', speed: 0 }, 1 / 60);
   });
   animator.apply(rigs, together, time, ground, 1 / 60);
   animator.arms(rigs);
@@ -166,4 +166,26 @@ test('bed changes fade removed pins and interpolate quaternion corrections throu
   assert(Math.abs(middle.bones.Head[1]) > .99);
   assert.equal(middle.ik.LeftHand.weight, .5);
   assert.equal(finished.ik.LeftHand.weight, 0);
+});
+
+
+test('every game interaction is selectable and saveable in the editor, including sitting on his lap', async () => {
+  const { TOGETHER_REACH } = await server.ssrLoadModule('/@fs/' + new URL('../../../shared/src/together.ts', import.meta.url).pathname);
+  const { POSE_IDS, validatePoseLibrary } = await import('./poseSchema.mjs');
+  const { poseId } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+  for (const kind of Object.keys(TOGETHER_REACH)) {
+    const id = poseId({ kind, variant: 0 });
+    assert(POSE_IDS.includes(id), `${kind} missing from editor`);
+    validatePoseLibrary({ version: 1, poses: { [id]: [{}, {}] } });
+  }
+  const saved = structuredClone(authoredPoses);
+  try {
+    const { rigs, animator, together } = settle('regazo');
+    rigs[1].capturePoseBaseline = true;
+    const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .2);
+    replacePoseLibrary({ version: 1, poses: { regazo: [{}, { bones: { Head: rotation.toArray() } }] } });
+    step(rigs, animator, together, 5);
+    const expected = rigs[1].poseBaseline.bones.Head.rotation.clone().multiply(rotation);
+    assert(rigs[1].editableBone('Head').quaternion.angleTo(expected) < 1e-6);
+  } finally { replacePoseLibrary(saved); }
 });

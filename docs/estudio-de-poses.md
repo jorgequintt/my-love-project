@@ -4,7 +4,7 @@ Abrir `/?modelos=pose` en el servidor de desarrollo (en esta sesión, `http://lo
 
 ## Corregir una posición
 
-1. Elegir el momento y el personaje. Hay vals, manos, beso, abrazo, picnic, cargar, tumbar, las tres posiciones de cama, fogata y los farolitos desactivados.
+1. Elegir el momento y el personaje. Hay vals, manos, beso, abrazo, picnic, cargar, tumbar, las tres posiciones de cama, fogata, «En sus piernas (sofá del fuego)» y los farolitos desactivados. La posición del regazo incluye el sofá real como referencia.
 2. Pulsar directamente un punto del esqueleto, o elegir el hueso por su nombre. Los puntos celestes pertenecen a Él, los rosas a Ella y el seleccionado es dorado.
 3. **Rotar (R):** arrastrar los aros de colores. Funciona con todos los huesos y el cuerpo completo. **Mover (G):** arrastrar las flechas del cuerpo, manos, pies, codos o rodillas. El cuerpo gira alrededor de la pelvis; las manos y pies usan IK y conservan el largo de brazos y piernas. Los codos y rodillas eligen hacia dónde se dobla la extremidad.
 4. Usar las vistas frente, lado y arriba para revisar el contacto. Arrastrar el fondo orbita la cámara; rueda/pellizco acerca, y el botón Encuadrar (F) recupera la vista completa. Seleccionar otro hueso conserva el encuadre.

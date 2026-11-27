@@ -69,6 +69,7 @@ export class TogetherAnimator {
   private previousCorrection: PairCorrection | undefined;
   private previousPoses: Frame['poses'] | null = null;
   private picnicOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
+  private tackleOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
   private bedOutro: { at: number; roots: [Root, Root]; poses: Frame['poses']; ground: number } | null = null;
   private bedSupport: (ReturnType<typeof bedEntry> | ReturnType<typeof picnicEntry> | null)[] = [null, null];
 
@@ -101,6 +102,7 @@ export class TogetherAnimator {
       this.previousPoses = null;
       this.previousCorrection = undefined;
       this.picnicOutro = null;
+      this.tackleOutro = null;
       this.active = { ...together };
       this.exiting = -1;
     }
@@ -120,6 +122,9 @@ export class TogetherAnimator {
     if (together) { this.active = { ...together }; this.ground = ground; }
     if (!together && this.active) {
       this.outroCorrection = authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw; this.outroKind = this.active.kind;
+      if (this.active.kind === 'tumbar' && this.frame) {
+        this.tackleOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
+      }
       if (this.active.kind === 'picnic' && this.frame && this.bedSupport.every(entry => entry === null)) {
         this.picnicOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
       }
@@ -134,6 +139,10 @@ export class TogetherAnimator {
     if (this.exiting >= 0) {
       // Se sueltan: de la última pose a donde los pone la simulación (ya puesto en las raíces).
       this.exiting += dt;
+      if (this.tackleOutro) {
+        this.applyTackleOutro(rigs, dt);
+        return;
+      }
       if (this.picnicOutro) {
         const outro = this.picnicOutro;
         rigs.forEach((rig, i) => {
@@ -240,6 +249,54 @@ export class TogetherAnimator {
     rigs[1].setKiss(frame.kiss, dancePose.kiss.ella);
   }
 
+  /**
+   * Levantarse después de que ella lo tumba: ella se incorpora de encima de él (doblando las rodillas) y queda de pie a
+   * su lado; un momento después él se sienta en el pasto y se para (el picnic al revés). Hasta donde los dejó la
+   * simulación (shared/together.ts, `tackleExit`).
+   */
+  private applyTackleOutro(rigs: Rigs, dt: number) {
+    const outro = this.tackleOutro!;
+    const e = this.exiting;
+    // Él.
+    const him = rigs[0];
+    const u0 = Math.min(Math.max(e - TACKLE_EXIT.himDelay, 0) / TACKLE_EXIT.him, 1);
+    const entry = picnicEntry({ time: (1 - u0) * PICNIC_ENTRY_SECONDS, from: { pos: him.root.position, quat: him.root.quaternion }, goal: outro.roots[0], pose: outro.poses[0], hipHeight: him.hipHeight, surface: outro.ground + .015 });
+    him.root.position.copy(entry.root.pos);
+    him.root.quaternion.copy(entry.root.quat);
+    him.setBodyPose(entry.pose, 18);
+    him.animate({ mode: 'walk', speed: 0 }, dt);
+    him.supportOnSurface(outro.ground + .015, entry.support);
+    him.setPoseCorrection(this.outroCorrection?.[0], entry.cuddle, this.outroYaw);
+    this.bedSupport[0] = entry;
+    this.bedSupport[1] = null;
+    // Ella: de la cadera acostada a la de pie, con un arco hacia arriba, enderezándose y con las rodillas dobladas al medio.
+    const her = rigs[1];
+    const u1 = smooth(Math.min(e / TACKLE_EXIT.her, 1));
+    const hip = new Vector3(0, her.hipHeight, 0);
+    const lyingHip = hip.clone().applyQuaternion(outro.roots[1].quat).add(outro.roots[1].pos);
+    const standingHip = hip.clone().add(her.root.position);
+    const quat = outro.roots[1].quat.clone().slerp(her.root.quaternion, u1);
+    const at = lyingHip.lerp(standingHip, u1).addScaledVector(UP, Math.sin(Math.PI * u1) * 0.12);
+    her.root.quaternion.copy(quat);
+    her.root.position.copy(at).sub(hip.applyQuaternion(quat));
+    const k = Math.sin(Math.PI * u1);
+    her.setBodyPose(u1 < 1 ? { bones: { Spine: [14 * k, 0, 0], LeftUpperLeg: [-55 * k, 0, 0], RightUpperLeg: [-35 * k, 0, 0], LeftLowerLeg: [75 * k, 0, 0], RightLowerLeg: [55 * k, 0, 0] } } : null, 20);
+    her.setEyesClosed(0);
+    her.setPoseCorrection(this.outroCorrection?.[1], 1 - u1, this.outroYaw);
+    rigs.forEach((rig, i) => {
+      this.last[i].pos.copy(rig.root.position);
+      this.last[i].quat.copy(rig.root.quaternion);
+    });
+    this.frame = outro.frame;
+    if (e >= TACKLE_EXIT.himDelay + TACKLE_EXIT.him) {
+      this.exiting = -1;
+      this.tackleOutro = null;
+      this.frame = null;
+      this.bedSupport = [null, null];
+      rigs.forEach(rig => rig.setBodyPose(null, 18));
+    }
+  }
+
   private applyBedExit(rigs: Rigs, together: Together, t: number, ground: number, dt: number) {
     const final = framesFor(together, rigs, Math.max(t, 0), ground);
     if (!this.bedOutro || this.bedOutro.at !== together.gettingUpAt) {
@@ -283,7 +340,7 @@ export class TogetherAnimator {
       if (this.exiting >= 0) rigs.forEach((rig) => (['Left', 'Right'] as const).forEach((side) => rig.setArmGoal(side, null, 0)));
       return this.exiting >= 0;
     }
-    if ((['cama', 'picnic'].includes(this.active?.kind ?? '') || this.picnicOutro) && this.bedSupport.some(Boolean)) {
+    if ((['cama', 'picnic'].includes(this.active?.kind ?? '') || this.picnicOutro || this.tackleOutro) && this.bedSupport.some(Boolean)) {
       rigs.forEach((rig, i) => {
         const entry = this.bedSupport[i];
         for (const [j, side] of (['Left', 'Right'] as const).entries()) {
@@ -585,6 +642,9 @@ function carry(rigs: Rigs, time: number): Frame {
 
 // --- Ella lo tumba --------------------------------------------------------------------------------------------------
 
+// Cuánto tardan en levantarse (s): ella, y él (que empieza un poco después).
+const TACKLE_EXIT = { her: 1.1, himDelay: 0.45, him: 2.0 };
+
 // JU-16: ella corre, salta y lo tumba; él cae de espaldas sobre el pasto y ella queda encima, comiéndoselo a besos.
 export const TACKLE = {
   leap: [0, 0.45],
@@ -593,7 +653,8 @@ export const TACKLE = {
   // Ella encima: cuánto más arriba que él y corrida hacia la cabeza (m).
   onTop: 0.17,
   ellaUp: 0.08,
-  peckRate: 1.6,
+  // Besitos por segundo (más rápidos: Jorge, 27 nov).
+  peckRate: 2.8,
 };
 
 function tackle(t: Together, rigs: Rigs, time: number, ground: number): Frame {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './Room.ts';
-import { CARRY_DROP_AHEAD, lapExit } from '../../shared/src/together.ts';
+import { CARRY_DROP_AHEAD, lapExit, tackleExit } from '../../shared/src/together.ts';
 import { lapSofa } from '../../shared/src/world/cottage.ts';
 import { GOLDEN_BOOST } from '../../shared/src/critters.ts';
 import { stepCouple } from '../../shared/src/simulation.ts';
@@ -94,4 +94,15 @@ test('él le puede pedir que lo tumbe; empieza cuando ella acepta', () => {
   assert.equal(room.state.together, null);
   room.handle(clients[1], { type: 'respond', accept: true });
   assert.equal(room.state.together.kind, 'tumbar');
+});
+
+test('al levantarse de tumbado, él queda donde tenía la cadera y ella a su lado, mirándolo', () => {
+  const { room, clients } = fixture();
+  room.handle(clients[1], { type: 'together', kind: 'tumbar' });
+  const t = room.state.together;
+  assert.equal(t.kind, 'tumbar');
+  room.state.together.startedAt = performance.now() - 10_000;
+  room.handle(clients[0], { type: 'togetherEnd' });
+  assert.equal(room.state.together, null);
+  room.state.bodies.forEach((body, i) => assert.deepEqual(body.pos, tackleExit(t, i).pos));
 });

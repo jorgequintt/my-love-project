@@ -3,7 +3,9 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, TransformControls, useGLTF } from '@react-three/drei';
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import type { TransformControls as TransformImpl, OrbitControls as OrbitImpl } from 'three-stdlib';
-import { CharacterRig } from '../characters/CharacterRig';
+import { lapSofaModel } from '../garden/cottage';
+import { createRandom } from '@shared/random.ts';
+import { CharacterRig, HIS_SIT_SPREAD } from '../characters/CharacterRig';
 import { authoredPoses, savedAuthoredPoses, replacePoseLibrary, POSE_LABELS, BONE_LABELS, type PoseId, type EditableBone, type Effector, type PoseLibrary, type RigCorrection, type Rotation, type Triple } from '../couple/poseLibrary';
 import { EDITABLE_BONES, EFFECTORS, POSE_IDS, validatePoseLibrary } from '../couple/poseSchema.mjs';
 import { TogetherAnimator, togetherShot } from '../couple/together';
@@ -39,7 +41,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
   begin: () => void; edit: (mutate: (patch: RigCorrection) => void) => void; end: () => void; clockChanged: (time: number) => void;
 }) {
   const a = useGLTF('/models/placeholder-el.glb'), b = useGLTF('/models/placeholder-ella.glb');
-  const rigs = useMemo(() => [new CharacterRig(a), new CharacterRig(b)] as const, [a, b]);
+  const rigs = useMemo(() => [Object.assign(new CharacterRig(a), { sitSpread: HIS_SIT_SPREAD }), new CharacterRig(b)] as const, [a, b]);
   rigs.forEach(rig => { rig.capturePoseBaseline = true; });
   bridge.current.rigs = rigs;
   const { camera, size, controls } = useThree();
@@ -54,7 +56,8 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
   }), [rigs]);
   const bed = useMemo(() => new Mesh(assetGeometry('bed', 0), new MeshLambertMaterial({ vertexColors: true })), []);
   const blanket = useMemo(makeBlanket, []);
-  useEffect(() => () => { lines.forEach(g => g.dispose()); bed.geometry.dispose(); (bed.material as MeshLambertMaterial).dispose(); blanket.traverse(o => { if (o instanceof Mesh) { o.geometry.dispose(); const materials = Array.isArray(o.material) ? o.material : [o.material]; materials.forEach(m => { if ('map' in m) (m.map as { dispose(): void } | null)?.dispose(); m.dispose(); }); } }); }, [lines, bed, blanket]);
+  const sofa = useMemo(() => new Mesh(lapSofaModel(createRandom('pose-studio-sofa')), new MeshLambertMaterial({ vertexColors: true })), []);
+  useEffect(() => () => { lines.forEach(g => g.dispose()); sofa.geometry.dispose(); (sofa.material as MeshLambertMaterial).dispose(); bed.geometry.dispose(); (bed.material as MeshLambertMaterial).dispose(); blanket.traverse(o => { if (o instanceof Mesh) { o.geometry.dispose(); const materials = Array.isArray(o.material) ? o.material : [o.material]; materials.forEach(m => { if ('map' in m) (m.map as { dispose(): void } | null)?.dispose(); m.dispose(); }); } }); }, [lines, bed, blanket, sofa]);
 
   const selectedObject = () => control.selection.bone === 'Root' ? rigs[control.selection.who].root : rigs[control.selection.who].editableBone(control.selection.bone)!;
   const mouseDown = () => {
@@ -127,6 +130,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
       anim.tick += dt; if (anim.tick > .08) { anim.tick = 0; clockChanged(anim.t); }
     }
     sample(anim.t, control.playing ? dt : 0);
+    sofa.visible = control.pose === 'regazo';
     bed.visible = control.pose.startsWith('cama:'); blanket.visible = control.pose === 'picnic'; blanket.scale.setScalar(1); blanket.position.y = .01;
     rigs.forEach((rig, i) => {
       let count = 0;
@@ -170,7 +174,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
     <color attach="background" args={['#161e29']} /><hemisphereLight args={['#fff0dc', '#506078', 2.1]} /><directionalLight position={[3, 6, 5]} intensity={2.4} />
     <mesh rotation-x={-Math.PI / 2} position-y={-.025}><planeGeometry args={[100, 100]} /><meshLambertMaterial color="#242d3b" /></mesh>
     <gridHelper args={[20, 40, '#4d6074', '#323f50']} position-y={-.02} />
-    {rigs.map((rig, i) => <primitive object={rig.root} key={i} />)}<primitive object={bed} /><primitive object={blanket} />
+    {rigs.map((rig, i) => <primitive object={rig.root} key={i} />)}<primitive object={bed} /><primitive object={blanket} /><primitive object={sofa} />
     {control.bones && !control.phone && rigs.map((_, i) => <group key={i}>
       <lineSegments geometry={lines[i]} renderOrder={10} frustumCulled={false}><lineBasicMaterial color={i ? '#f7a5bd' : '#9edbd6'} depthTest={false} transparent opacity={.65} /></lineSegments>
       {Object.entries(markers[i]).map(([name, marker]) => {

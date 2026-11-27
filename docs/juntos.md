@@ -236,6 +236,13 @@ siguiente. Nada se publica sin Jorge.
   muslos un poco hacia la izquierda de él y girada hacia el frente, un brazo por detrás de su cuello y la otra mano en su
   regazo; la cámara más lejos. *borrador*: se afina en el estudio de poses (`regazo`).
 
+## Quinta vuelta (27 nov, tarde, `observations/juntos-7.md`)
+
+- **JU-120** *decidido* — Tumbado: los besitos más rápidos (2,8 por segundo).
+- **JU-121** *decidido* — Al levantarse de tumbado: ella se incorpora de encima de él (con las rodillas dobladas a
+  medio camino) y queda de pie a su lado, mirándolo (1,1 s); desde los 0,45 s él se sienta en el pasto y se para (el
+  picnic al revés, 2 s). Él queda de pie donde tenía la cadera (`tackleExit`).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

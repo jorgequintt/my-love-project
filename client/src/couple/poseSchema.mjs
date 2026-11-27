@@ -1,5 +1,5 @@
 // Shared by the browser and Vite's fixed-path save endpoint. No filesystem or Three dependency.
-export const POSE_IDS = ['vals', 'manos', 'beso', 'abrazo', 'picnic', 'cargar', 'tumbar', 'cama:0', 'cama:1', 'cama:2', 'fogata', 'farolitos'];
+export const POSE_IDS = ['vals', 'manos', 'beso', 'abrazo', 'picnic', 'cargar', 'tumbar', 'cama:0', 'cama:1', 'cama:2', 'fogata', 'farolitos', 'regazo'];
 export const EDITABLE_BONES = ['Hips', 'Spine', 'Chest', 'Neck', 'Head', 'Hair', 'LeftUpperArm', 'LeftLowerArm', 'LeftHand', 'RightUpperArm', 'RightLowerArm', 'RightHand', 'LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot', 'RightUpperLeg', 'RightLowerLeg', 'RightFoot'];
 export const EFFECTORS = ['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot'];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
