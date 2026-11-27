@@ -157,4 +157,12 @@ siguiente. Nada se publica sin Jorge.
 
 ## Cómo va
 
-(Se va llenando al terminar cada paso.)
+- **Paso 0 (hecho, 26 nov).** `casita` + `master` juntas en `juntos`: el conejito dorado, los animalitos que caminan, el
+  silbido suave, los puntitos, la descarga por archivo y el diagnóstico del teléfono, sobre el bosque y la casita. Probado
+  en la sala de prueba.
+- **Paso 1 (andando, 26 nov).** Las interacciones: el servidor decide cuál y desde cuándo (`shared/together.ts`), los
+  dos teléfonos ponen las poses (`client/src/couple/together.ts`), con su toma de cámara (que busca un ángulo sin
+  árboles en medio) y un botón ♡ encima de «Saltar» con el menú. Beso, abrazo y picnic se proponen y se aceptan; cargarla
+  (Él) y tumbarlo (Ella) salen directo; de cargarla solo la baja Él. El picnic trae su manta de cuadros y una canastita.
+  Taller: `?modelos=juntos` (cada interacción, su línea de tiempo y varias cámaras). Probado con la Ella bot en la sala
+  de prueba: abrazo, beso, picnic y cargarla.

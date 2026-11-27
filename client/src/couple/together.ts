@@ -338,14 +338,16 @@ function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
 // JU-13: él la lleva como a una princesa: su brazo izquierdo bajo la espalda de ella y el derecho bajo sus rodillas;
 // ella con un brazo al cuello de él, riéndose y pataleando.
 export const CARRY = {
-  ahead: 0.3,
-  height: 0.47,
-  headUp: 0.35,
-  faceTilt: 0.6,
+  ahead: 0.26,
+  height: 0.52,
+  headUp: 0.45,
+  faceTilt: 0.2,
   kick: 16,
   kickRate: 7,
   el: { Spine: [-7, 0, 0], Chest: [-3, 0, 0], Head: [14, 18, 0] } as Record<string, [number, number, number]>,
-  ella: { Spine: [12, 0, 0], Chest: [8, 0, 0], Head: [-6, -30, 0], LeftUpperLeg: [-78, 0, 0], RightUpperLeg: [-84, 0, 0] } as Record<string, [number, number, number]>,
+  // En V: la espalda hacia la izquierda de él, los muslos hacia su derecha y las piernas colgando.
+  ella: { Spine: [10, 0, 0], Chest: [6, 0, 0], Head: [-4, -35, 0], LeftUpperLeg: [-48, 0, 0], RightUpperLeg: [-54, 0, 0] } as Record<string, [number, number, number]>,
+  knees: 85,
 };
 
 function carry(rigs: Rigs, time: number): Frame {
@@ -368,7 +370,7 @@ function carry(rigs: Rigs, time: number): Frame {
   ella.pos.copy(hips).sub(hipsLocal);
   const kick = Math.sin(time * CARRY.kickRate) * CARRY.kick;
   const herPose: BodyPose = {
-    bones: { ...CARRY.ella, LeftLowerLeg: [70 + kick, 0, 0], RightLowerLeg: [70 - kick, 0, 0] },
+    bones: { ...CARRY.ella, LeftLowerLeg: [CARRY.knees + kick, 0, 0], RightLowerLeg: [CARRY.knees - kick, 0, 0] },
   };
   return {
     roots: [el, ella],
@@ -504,7 +506,7 @@ export { PICNIC_SIDE };
  */
 export const SHOTS = {
   standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0.012, start: 0.35 },
-  picnic: { side: 1.5, along: -0.4, height: 2.7, look: 0.15 },
+  picnic: { side: 1.7, along: -0.5, height: 2.75, look: 0.1 },
   tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
 };
 // El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
