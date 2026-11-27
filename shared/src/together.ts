@@ -72,8 +72,11 @@ export function tackleExit(t: Pick<Together, 'x' | 'z' | 'yaw'>, seat: 0 | 1): {
   if (seat === 0) return { pos, yaw: t.yaw };
   return { pos: { x: pos.x + l.x * 0.75, z: pos.z + l.z * 0.75 }, yaw: t.yaw - Math.PI / 2 };
 }
-// La variante del picnic en que están sentados comiendo sándwiches (Jorge, 27 nov); 0: acostados.
+// Las variantes del picnic (Jorge, 27 nov): sentados (al terminar de extender la manta), comiendo sándwiches sentados,
+// y acostados.
+export const PICNIC_SIT = 0;
 export const PICNIC_MEAL = 1;
+export const PICNIC_LIE = 2;
 // Picnic: cada uno a este lado del centro de la manta (m).
 export const PICNIC_SIDE = 0.24;
 

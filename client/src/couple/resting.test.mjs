@@ -54,7 +54,8 @@ test('picnic faces inward, uses the nearby arms and rests above the blanket', as
   replace({ version: 1, poses: {} });
   try {
   for (const yaw of [0, Math.PI / 2, 2.8]) {
-    const { rigs: [him, her] } = settle('picnic', 0, yaw, .3);
+    // (Acostados: la variante 2; la 0 es sentados.)
+    const { rigs: [him, her] } = settle('picnic', 2, yaw, .3);
     assert(face(her).dot(bone(him, 'Chest').sub(bone(her, 'Chest'))) > .15, 'she must face him');
     assert(bone(her, 'RightHand').distanceTo(bone(him, 'Chest')) < .14, 'her upper hand rests on his chest');
     assert(bone(him, 'RightHand').distanceTo(bone(her, 'Chest')) < .15, `his nearby arm embraces her (${bone(him, 'RightHand').distanceTo(bone(her, 'Chest')).toFixed(3)} at yaw ${yaw})`);
@@ -142,7 +143,7 @@ test('root edits pivot at the pelvis and follow the interaction heading in the a
   try {
     for (const yaw of [0, Math.PI / 2, 2.8]) {
       replacePoseLibrary({ version: 1, poses: { picnic: [{ root: { position: [.12, .06, -.1], rotation: [Math.sin(.1), 0, 0, Math.cos(.1)] } }, {}] } });
-      const { rigs, animator, together } = settle('picnic', 0, yaw);
+      const { rigs, animator, together } = settle('picnic', 2, yaw);
       // (Ya acostados: el picnic extiende la manta y se acuesta despacio, unos 6,3 s.)
       rigs[0].capturePoseBaseline = true; step(rigs, animator, together, 8.5);
       const expected = rigs[0].poseBaseline.hip.clone().add(new Vector3(.12, .06, -.1).applyAxisAngle(new Vector3(0, 1, 0), yaw));

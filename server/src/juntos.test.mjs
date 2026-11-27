@@ -119,3 +119,17 @@ test('de picnic, cada mordisco se le cuenta solo al otro; fuera del picnic, nada
   assert.deepEqual(sent[1], [{ type: 'picnicBite', seat: 0, bites: 2 }]);
   assert.equal(sent[0].length, 0);
 });
+
+test('de picnic quedan sentados; de ahí se acuestan, comen o vuelven a sentarse (cualquiera de los dos)', () => {
+  const { room, clients } = fixture();
+  start(room, clients, 'picnic');
+  assert.equal(room.state.together.variant, 0);
+  room.handle(clients[1], { type: 'togetherVariant', variant: 2 });
+  assert.equal(room.state.together.variant, 2);
+  room.handle(clients[0], { type: 'togetherVariant', variant: 0 });
+  assert.equal(room.state.together.variant, 0);
+  room.handle(clients[0], { type: 'togetherVariant', variant: 1 });
+  assert.equal(room.state.together.variant, 1);
+  room.handle(clients[0], { type: 'togetherVariant', variant: 7 });
+  assert.equal(room.state.together.variant, 1);
+});

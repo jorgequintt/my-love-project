@@ -284,6 +284,18 @@ siguiente. Nada se publica sin Jorge.
 - **JU-133** *decidido* — Comiendo, al morder el codo va hacia afuera y abajo; la mano libre sobre el propio muslo (no
   en la manta por detrás); él con los pies más separados.
 
+## Undécima vuelta (27 nov, tarde, `observations/juntos-13.md`)
+
+- **JU-134** *decidido* — El picnic tiene tres momentos (`together.variant`): sentados (al terminar de extender la
+  manta), comiendo sándwiches sentados y acostados. Sentados: «Sándwiches» y «Acostarnos»; comiendo: «Comer» y
+  «Acostarnos»; acostados: «Sentarnos». Cualquiera de los dos; pasar de sentados a acostados (o al revés) tarda 2,2 s.
+  Reemplaza el orden de JU-130 (ya no se sacan los sándwiches acostados).
+- **JU-135** *decidido* — Sentados en la manta, cada uno a su modo: él con la rodilla de afuera levantada (la mano
+  encima) y la otra pierna estirada, echado un poco hacia atrás con la otra mano atrás en la manta; ella con las piernas
+  dobladas a su lado, un poco girada y recostada hacia él, una mano en la manta y la otra en su regazo. *borrador*: se
+  afina en el estudio («Picnic · Sentados», «Picnic · Comiendo sándwiches»; «Picnic · Acostados» es el de antes).
+- **JU-136** *decidido* — Las piernas abiertas hacia afuera (estaban al revés: se cruzaban).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

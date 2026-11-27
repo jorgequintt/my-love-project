@@ -1,10 +1,10 @@
 import { BED_ENTRY_SECONDS } from '../couple/bedEntry';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { KeepStore } from '../keep/store';
-import { PICNIC_LIE_S, lanternHands } from '../couple/together';
+import { PICNIC_SIT_S, lanternHands } from '../couple/together';
 import { PICNIC_SPREAD_S } from '../couple/picnicSpread';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
-import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, PICNIC_MEAL, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, PICNIC_LIE, PICNIC_MEAL, PICNIC_SIT, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
 import { LAP_REACH } from '@shared/world/cottage.ts';
 import { campfire, eatMarshmallow } from '../couple/campfire';
@@ -197,24 +197,34 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
       );
     }
     if (together.kind === 'picnic') {
-      // Ya acostados: «Sacar sándwiches» los sienta a comer; sentados, «Comer» le da un mordisco al sándwich (cada
-      // toque, uno; Jorge, 27 nov).
-      const settled = t > PICNIC_SPREAD_S + PICNIC_LIE_S;
-      const eating = together.variant === PICNIC_MEAL;
-      const ready = hasSandwich(me);
+      // Después de extender la manta quedan sentados; de ahí, acostarse o sacar sándwiches (y comer: cada toque, un
+      // mordisco); acostados, volver a sentarse (Jorge, 27 nov).
+      const settled = t > PICNIC_SPREAD_S + PICNIC_SIT_S;
+      const variant = (next: number) => () => net.send({ type: 'togetherVariant', variant: next });
+      const warm = { ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle };
       return (
         <div style={leaveRow} onPointerDown={(e) => e.stopPropagation()}>
           <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
             {label}
           </button>
-          {settled && !eating && (
-            <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle }} onClick={() => net.send({ type: 'togetherVariant', variant: PICNIC_MEAL })}>
-              Sacar sándwiches 🥪
+          {settled && together.variant === PICNIC_MEAL && (
+            <button style={{ ...warm, opacity: hasSandwich(me) ? 1 : 0.6, touchAction: 'manipulation' }} onClick={() => biteSandwich(net, me)}>
+              Comer 🥪
             </button>
           )}
-          {eating && (
-            <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle, opacity: ready ? 1 : 0.6, touchAction: 'manipulation' }} onClick={() => biteSandwich(net, me)}>
-              Comer 🥪
+          {settled && together.variant === PICNIC_SIT && (
+            <button style={warm} onClick={variant(PICNIC_MEAL)}>
+              Sándwiches 🥪
+            </button>
+          )}
+          {settled && together.variant !== PICNIC_LIE && (
+            <button style={leaveInRow} onClick={variant(PICNIC_LIE)}>
+              Acostarnos
+            </button>
+          )}
+          {settled && together.variant === PICNIC_LIE && (
+            <button style={warm} onClick={variant(PICNIC_SIT)}>
+              Sentarnos
             </button>
           )}
         </div>

@@ -32,7 +32,7 @@ function initialLibrary(): PoseLibrary {
   return clone(savedAuthoredPoses);
 }
 function togetherFor(pose: PoseId): Together | null {
-  if (pose === 'picnic:comer') return { kind: 'picnic', variant: 1, x: 0, z: 0, yaw: 0, startedAt: 1 };
+  if (pose === 'picnic:sentados' || pose === 'picnic:comer' || pose === 'picnic') return { kind: 'picnic', variant: pose === 'picnic:sentados' ? 0 : pose === 'picnic:comer' ? 1 : 2, x: 0, z: 0, yaw: 0, startedAt: 1 };
   return pose === 'vals' ? null : { kind: pose.startsWith('cama:') ? 'cama' : pose as Together['kind'], variant: pose.startsWith('cama:') ? Number(pose.slice(-1)) : 0, x: 0, z: 0, yaw: 0, startedAt: 1 };
 }
 function patchFor(doc: PoseLibrary, pose: PoseId, who: 0 | 1, time: number): RigCorrection { return pose === 'tumbar' ? ensurePoseKeyframe(doc, time).pair[who] : (doc.poses[pose] ??= [{}, {}])[who]; }
