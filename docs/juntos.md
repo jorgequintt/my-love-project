@@ -146,6 +146,23 @@ siguiente. Nada se publica sin Jorge.
   servidor de prueba de la rama `juntos` (puerto 8790, con sus propios datos, nunca los de producción) detrás de su
   propio túnel rápido; el enlace queda escrito en «Cómo va». Producción no se toca.
 
+## Lo que dijo Jorge probando (27 nov, `observations/juntos-2.md`)
+
+- **JU-80** *decidido* — Sin recolección de recursos (materiales, secretos, recetas que gastan): apagada con un interruptor
+  (`GATHERING` en finds.ts). Plantar flores es gratis; los adornos se hacen sin gastar. *borrador*: los regalitos de
+  muebles siguen.
+- **JU-81** *decidido* — La cámara no entra a la cabaña: queda a su distancia de siempre, y las paredes que tapan y el
+  techo (con alguno adentro o en el porche) se vuelven transparentes. Reemplaza a «cortar las paredes».
+- **JU-82** *decidido* — La chimenea (y la cocinita) no se atraviesan.
+- **JU-83** *decidido* — Los fuegos tienen vida: llamas que tiemblan, chispas, resplandor que late, humo en la fogata.
+- **JU-84** *decidido* — Los colores del día, más vivos (no grises).
+- **JU-85** *decidido* — El agua bonita y con movimiento: ondas, cielo reflejado, destellos, espuma en la orilla.
+- **JU-86** *decidido* — Todas las acciones del lugar en un solo lugar (CV-12): un botón amarillo con ícono, al medio
+  encima del joystick y la mano; si hay varias, «⋯» para elegir. *borrador*: el lugar (CV-12 decía «al lado de
+  Saltar», pero ahí no cabe con «⋯»).
+- **JU-87** *decidido* — El mapa grande, como en `juntos-mapa.svg` (JU-50a).
+- *Pregunta*: las notitas (vinieron con la casita): ¿se quitan o se dejan? Y el parpadeo del mundo: ¿dónde y cómo?
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
