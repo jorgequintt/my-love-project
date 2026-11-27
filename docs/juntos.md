@@ -313,6 +313,12 @@ siguiente. Nada se publica sin Jorge.
 - **JU-139** *decidido* — En el picnic, ella sentada derecha (no inclinada) con las rodillas juntas levantadas y los
   pies en la manta, apenas girada hacia él; la mano de adentro sobre las rodillas. Reemplaza la de JU-137.
 
+## Decimoquinta vuelta (27 nov, `observations/juntos-17.md`)
+
+- **JU-140** *decidido* — Sentados en la manta, la cola toca la manta: la altura de la cadera la da la pose (antes el
+  juego levantaba el cuerpo hasta que los pies, o la falda de ella, no atravesaran el suelo, y quedaban flotando) y las
+  piernas están medidas para que los pies queden sobre la manta (los tacones de ella, apenas hundidos).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

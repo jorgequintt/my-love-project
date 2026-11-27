@@ -273,7 +273,10 @@ export class TogetherAnimator {
         rig.animate({ mode: 'dance', barU: 0, pulse: 0, stepping: false, stepIndex: 0, rest: 1, body: danceBody(frame.dance, i) }, dt);
       } else if (active.kind === 'cama' || active.kind === 'picnic') {
         rig.animate({ mode: 'walk', speed: walking }, dt);
-        rig.supportOnSurface(ground + (active.kind === 'cama' ? BED.mattress + .08 : .015), this.bedSupport[i]?.support ?? 1);
+        // Sentados en la manta, la altura de la cadera la da la pose (con los pies o la falda apoyándose, la cola quedaba
+        // en el aire: Jorge, 27 nov).
+        const seated = active.kind === 'picnic' && active.variant !== PICNIC_LIE && t > PICNIC_SPREAD_S + PICNIC_SIT_S * 0.5;
+        rig.supportOnSurface(ground + (active.kind === 'cama' ? BED.mattress + .08 : .015), seated ? 0 : this.bedSupport[i]?.support ?? 1);
       }
       this.last[i].pos.copy(rig.root.position);
       this.last[i].quat.copy(rig.root.quaternion);
@@ -600,7 +603,8 @@ function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3,
 // recostada hacia él. Comiendo, cada uno con su sándwich en la mano de afuera. Dónde está cada sándwich (lo dibuja
 // PicnicFood.tsx) y de dónde salen (la canasta).
 export const picnicHands = { active: false, at: [new Vector3(), new Vector3()], basket: new Vector3() };
-export const MEAL = { side: 0.28, back: 0.25, hips: 0.17 };
+// hips: la altura del hueso de la cadera sentados en el suelo (con la cola en la manta), él y ella.
+export const MEAL = { side: 0.28, back: 0.25, hips: [0.12, 0.08] };
 
 /** Dónde queda sentado cada uno en la manta: la raíz y la pose (sentado en el suelo). */
 export function mealSeat(t: Together, seat: number, ground: number, hipHeight: number): { root: Root; pose: BodyPose } {
@@ -610,14 +614,15 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   root.pos.set(t.x, ground, t.z).addScaledVector(l, (seat === 0 ? 1 : -1) * MEAL.side).addScaledVector(f, -MEAL.back);
   // Ella, un poco girada hacia él.
   yawQuat(t.yaw + (seat === 0 ? 0 : 0.15), root.quat);
-  const hips: [number, number, number] = [0, MEAL.hips + .015 - hipHeight, 0];
+  const hips: [number, number, number] = [0, MEAL.hips[seat] + .015 - hipHeight, 0];
   // (En las piernas, +z abre la izquierda hacia afuera y −z la derecha.)
   const pose: BodyPose =
     seat === 0
-      ? { hips, bones: { LeftUpperLeg: [-128, 0, 10], LeftLowerLeg: [118, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-84, 0, -12], RightLowerLeg: [16, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
+      ? // (Medido para que la cola y los pies toquen la manta: Jorge, 27 nov: «el trasero flotando».)
+        { hips, bones: { LeftUpperLeg: [-155, 0, 10], LeftLowerLeg: [155, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-92, 0, -12], RightLowerLeg: [8, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
       : // Ella, derecha (Jorge, 27 nov: «no me gusta que quede tan inclinada»), con las rodillas juntas levantadas y los
         // pies apoyados en la manta, apenas girada hacia él.
-        { hips, bones: { LeftUpperLeg: [-122, 0, 4], LeftLowerLeg: [118, 0, 0], LeftFoot: [-8, 0, 0], RightUpperLeg: [-118, 0, -2], RightLowerLeg: [114, 0, 0], RightFoot: [-8, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };
+        { hips, bones: { LeftUpperLeg: [-162, 0, 4], LeftLowerLeg: [165, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-159, 0, -2], RightLowerLeg: [162, 0, 0], RightFoot: [-10, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };
   return { root, pose };
 }
 
