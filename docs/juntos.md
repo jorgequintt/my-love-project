@@ -308,6 +308,11 @@ siguiente. Nada se publica sin Jorge.
   hacia dónde mira cada uno: ella con la mano de adentro en su rodilla; comiendo, el sándwich delante de la panza, con
   la mano natural (sin forzar la palma).
 
+## Decimocuarta vuelta (27 nov, `observations/juntos-16.md`)
+
+- **JU-139** *decidido* — En el picnic, ella sentada derecha (no inclinada) con las rodillas juntas levantadas y los
+  pies en la manta, apenas girada hacia él; la mano de adentro sobre las rodillas. Reemplaza la de JU-137.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

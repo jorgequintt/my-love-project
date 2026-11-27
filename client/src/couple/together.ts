@@ -609,15 +609,15 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   const root = newRoot();
   root.pos.set(t.x, ground, t.z).addScaledVector(l, (seat === 0 ? 1 : -1) * MEAL.side).addScaledVector(f, -MEAL.back);
   // Ella, un poco girada hacia él.
-  yawQuat(t.yaw + (seat === 0 ? 0 : 0.3), root.quat);
+  yawQuat(t.yaw + (seat === 0 ? 0 : 0.15), root.quat);
   const hips: [number, number, number] = [0, MEAL.hips + .015 - hipHeight, 0];
   // (En las piernas, +z abre la izquierda hacia afuera y −z la derecha.)
   const pose: BodyPose =
     seat === 0
       ? { hips, bones: { LeftUpperLeg: [-128, 0, 10], LeftLowerLeg: [118, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-84, 0, -12], RightLowerLeg: [16, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
-      : // Ella, sentada de lado («como sirena», no en cuclillas: Jorge, 27 nov): los muslos apoyados hacia él, girados para
-        // que las canillas queden acostadas en la manta, con los pies hacia su lado de afuera.
-        { hips, bones: { LeftUpperLeg: [-92, 70, 35], LeftLowerLeg: [140, 0, 0], RightUpperLeg: [-88, 70, 22], RightLowerLeg: [148, 0, 0], Spine: [6, 0, 8], Chest: [3, 0, 4], Head: [8, 14, 6] } };
+      : // Ella, derecha (Jorge, 27 nov: «no me gusta que quede tan inclinada»), con las rodillas juntas levantadas y los
+        // pies apoyados en la manta, apenas girada hacia él.
+        { hips, bones: { LeftUpperLeg: [-122, 0, 4], LeftLowerLeg: [118, 0, 0], LeftFoot: [-8, 0, 0], RightUpperLeg: [-118, 0, -2], RightLowerLeg: [114, 0, 0], RightFoot: [-8, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };
   return { root, pose };
 }
 
@@ -666,8 +666,8 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number, eating: boolean): F
           behind.y = ground + 0.04;
           restingHand(rig, inner, behind, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
         } else {
-          // Ella: la mano de adentro sobre su rodilla (las rodillas van hacia él).
-          const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.07);
+          // Ella: la mano de adentro sobre sus rodillas.
+          const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.07).addScaledVector(outward, 0.05);
           rig.setArmGoal(inner, knee, 1, 'relaxed', null, { curl: 22, pole: pole(inner, -0.1) });
         }
       });
