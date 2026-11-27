@@ -68,7 +68,9 @@ export function bedEntry({ time, anchor, ground, seat, from, goal, pose, hipHeig
     root.quat.copy(flat.quat).slerp(goal.quat, c);
     bodyPose = blendBedPose(null, pose, c);
   }
-  const hands = [-1, 1].map(dz => center.clone().addScaledVector(across, sign * (BED.width / 2 - 0.13))
+  // [izquierda, derecha]: la izquierda hacia el lado izquierdo de quien está sentado mirando hacia afuera (al revés,
+  // las manos se cruzaban detrás de la espalda: Jorge, 27 nov).
+  const hands = [-sign, sign].map(dz => center.clone().addScaledVector(across, sign * (BED.width / 2 - 0.13))
     .addScaledVector(forward, 0.3 + dz * 0.28).addScaledVector(UP, BED.mattress + 0.07));
   const walkSpeed = time >= 0 && time < approach ? from.pos.distanceTo(edge) * 30 * (time / approach) ** 2 * (1 - time / approach) ** 2 / approach : 0;
   return { root, pose: bodyPose, walkSpeed, hands, handWeight: s * (1 - r), cuddle: c, support: r };
@@ -103,7 +105,8 @@ export function picnicEntry({ time, from, goal, pose, hipHeight, surface }: {
     root.pos.copy(finalHip).sub(new Vector3(0, hipHeight, 0).applyQuaternion(root.quat));
   }
   const across = new Vector3(1, 0, 0).applyQuaternion(upright);
-  const hands = [-1, 1].map(sign => sitHip.clone().addScaledVector(headward, .2).addScaledVector(across, sign * .28).setY(surface + .05));
+  // [izquierda, derecha]: +x del cuerpo es su izquierda.
+  const hands = [1, -1].map(sign => sitHip.clone().addScaledVector(headward, .2).addScaledVector(across, sign * .28).setY(surface + .05));
   return { root, pose: bodyPose, support: 1, cuddle: c, hands, handWeight: s * (1 - r) };
 }
 

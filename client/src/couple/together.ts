@@ -352,6 +352,8 @@ export class TogetherAnimator {
     lanternHands.active = false;
     if (this.active?.kind === 'picnic' && this.frame && this.activeTime < PICNIC_SPREAD_S) {
       spreadArms(rigs, this.active, this.activeTime, this.ground);
+      // Las manos a la manta cuando ya llegaron a su lado.
+      rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - 0.4) / 0.35)));
       return true;
     }
     if (!this.frame) {
@@ -368,7 +370,15 @@ export class TogetherAnimator {
       // Cuddle hand targets begin only after both bodies are lying on the mattress.
       const cuddle = Math.min(...this.bedSupport.map(entry => entry?.cuddle ?? 0));
       if (cuddle > 0) this.frame.arms(rigs, cuddle);
-    } else this.frame.arms(rigs);
+    } else {
+      this.frame.arms(rigs);
+      // Primero se acomodan los cuerpos y después van las manos (Jorge, 27 nov: «las manos se colocan primero y luego se
+      // desplazan los personajes»): de la mitad de la entrada al final. (Cambiando de posición en la cama, no.)
+      if (this.active && this.variantAt === 0) {
+        const enter = ENTER_S[this.active.kind];
+        rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - enter * 0.5) / (enter * 0.5))));
+      }
+    }
     return true;
   }
 }

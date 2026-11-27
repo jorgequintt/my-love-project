@@ -338,6 +338,11 @@ export class CharacterRig {
     this.root.updateMatrixWorld(true);
   }
 
+  // Achica cuánto llegan las manos a su objetivo (0–1), por ejemplo hasta que el cuerpo esté en su lugar.
+  scaleArmGoals(amount: number) {
+    for (const side of ['Left', 'Right'] as const) this.arms[side].goal *= amount;
+  }
+
   // `grip`: la mano va tomada de otra, con la palma mirando hacia ahí (de palma a palma, dedos arriba y entrelazados).
   // `extra`: el codo, el giro de la mano y los dedos como los dejó el editor de poses (si no, los del estilo).
   /** Dónde están las manos ahora (el medio de las dos), en el mundo: para poner encima lo que se carga. */

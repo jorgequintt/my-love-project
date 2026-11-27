@@ -252,6 +252,13 @@ siguiente. Nada se publica sin Jorge.
 - **JU-124** *decidido* — En «Un ratito juntos», la toma de la cama se gira deslizando el dedo y se acerca o aleja con
   dos dedos (o la rueda), de 0,35 a 1,6 veces su distancia.
 
+## Séptima vuelta (27 nov, tarde, `observations/juntos-9.md`)
+
+- **JU-125** *decidido* — Al sentarse o levantarse apoyándose (picnic, cama, después de tumbarlo), cada mano va a su
+  propio lado (estaban cambiadas: se cruzaban detrás de la espalda).
+- **JU-126** *decidido* — Al empezar una interacción, primero se acomodan los cuerpos y las manos llegan después (de la
+  mitad de la entrada al final); extendiendo la manta, cuando ya llegaron a su lado.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
