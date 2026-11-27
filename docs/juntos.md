@@ -160,6 +160,11 @@ siguiente. Nada se publica sin Jorge.
 - **JU-86** *decidido* — Todas las acciones del lugar en un solo lugar (CV-12): un botón amarillo con ícono, al medio
   encima del joystick y la mano; si hay varias, «⋯» para elegir. *borrador*: el lugar (CV-12 decía «al lado de
   Saltar», pero ahí no cabe con «⋯»).
+- **JU-88** *decidido* — Donde hay agua, el suelo es cóncavo y el agua está encima, bonita; no se camina por el agua
+  (Jorge, 27 nov). *borrador*: el río es una cinta suave que sigue los charcos del arroyo, hundida 20 cm con orillas de
+  barro y piedritas, con el agua corriendo a lo largo; un puente de madera arqueado donde el sendero de la casita llega
+  al río; la islita del sauce queda como península; el laguito es un cuenco. Los nenúfares y el bote, a la altura del
+  agua.
 - **JU-87** *decidido* — El mapa grande, como en `juntos-mapa.svg` (JU-50a).
 - *Pregunta*: las notitas (vinieron con la casita): ¿se quitan o se dejan? Y el parpadeo del mundo: ¿dónde y cómo?
 
