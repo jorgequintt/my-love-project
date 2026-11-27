@@ -13,7 +13,8 @@ import { lanternHands } from './together';
  * guarda cada uno: 'farolito' { texto (secreto), por, x, z, at (cuándo, hora del teléfono), sesion }.
  */
 const MAX_SKY = 400;
-const RISE_S = 26;
+// Sube despacio al principio (para verlo irse) y se va alejando.
+const RISE_S = 45;
 const GLOW = radialGlow(64, [
   [0, 1],
   [0.25, 0.75],
@@ -31,7 +32,7 @@ function seeded(key: string) {
   };
   return { angle: next() * Math.PI * 2, height: 28 + next() * 30, drift: 3 + next() * 6, phase: next() * 10 };
 }
-const easeOut = (t: number) => 1 - (1 - t) * (1 - t) * (1 - t);
+const easeInOut = (t: number) => t * t * (3 - 2 * t);
 
 export function Lanterns({ keep, net }: { keep: KeepStore; net: Connection | null }) {
   const parts = useMemo(() => {
@@ -83,7 +84,7 @@ export function Lanterns({ keep, net }: { keep: KeepStore; net: Connection | nul
       const x0 = Number(thing.fields.x) || 0;
       const z0 = Number(thing.fields.z) || 0;
       const age = Math.max(0, (now - (Number(thing.fields.at) || 0)) / 1000);
-      const k = easeOut(Math.min(age / RISE_S, 1));
+      const k = easeInOut(Math.min(age / RISE_S, 1));
       const bob = Math.sin(clock.elapsedTime * 0.4 + phase) * 0.4;
       const x = x0 + Math.cos(angle) * drift * k;
       const z = z0 + Math.sin(angle) * drift * k;

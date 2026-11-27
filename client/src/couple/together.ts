@@ -734,7 +734,7 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
       const sky = lanternHands.released[0] || lanternHands.released[1];
       position.set(t.x, ground + (sky ? 1.2 : 1.6), t.z).addScaledVector(fb, sky ? -2.2 : 2.8).addScaledVector(lb, 0.8);
-      look.set(t.x, ground + (sky ? 9 : 1.2), t.z).addScaledVector(fb, sky ? 6 : 0);
+      look.set(t.x, ground + (sky ? 14 : 1.2), t.z).addScaledVector(fb, sky ? 2.5 : 0);
       return true;
     }
     case 'fogata': {
