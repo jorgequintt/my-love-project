@@ -1,9 +1,8 @@
 import { BED_ENTRY_SECONDS } from '../couple/bedEntry';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { KeepStore } from '../keep/store';
-import { lanternHands } from '../couple/together';
+import { PICNIC_LIE_S, lanternHands } from '../couple/together';
 import { PICNIC_SPREAD_S } from '../couple/picnicSpread';
-import { PICNIC_ENTRY_SECONDS } from '../couple/bedEntry';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
 import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, PICNIC_MEAL, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
@@ -200,7 +199,7 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
     if (together.kind === 'picnic') {
       // Ya acostados: «Sacar sándwiches» los sienta a comer; sentados, «Comer» le da un mordisco al sándwich (cada
       // toque, uno; Jorge, 27 nov).
-      const settled = t > PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS;
+      const settled = t > PICNIC_SPREAD_S + PICNIC_LIE_S;
       const eating = together.variant === PICNIC_MEAL;
       const ready = hasSandwich(me);
       return (
@@ -376,7 +375,9 @@ const toast: CSSProperties = {
   pointerEvents: 'none',
 };
 // Varios botones en fila (la cama, la fogata): más compactos, y un poco más arriba para no tocar el joystick ni la mano.
-const leaveRow: CSSProperties = { position: 'fixed', left: '50%', bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 190px)', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 3 };
+// (Justo encima del chat: más arriba tapaban a los personajes, Jorge 27 nov. Durante una interacción el joystick y la
+// mano no están.)
+const leaveRow: CSSProperties = { position: 'fixed', left: '50%', bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 64px)', transform: 'translateX(-50%)', display: 'flex', gap: 6, zIndex: 3 };
 const leaveInRow: CSSProperties = { ...leave, position: 'static', transform: 'none', whiteSpace: 'nowrap', padding: '10px 13px', font: `600 14px ${SANS}` };
 const card: CSSProperties = {
   position: 'fixed',

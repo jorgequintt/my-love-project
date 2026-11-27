@@ -118,7 +118,7 @@ test('game cameras fit both bodies in the iPhone 7 portrait viewport', () => {
   }
 });
 
-const { authoredPoses, replacePoseLibrary, blendCorrection } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+const { authoredPoses, replacePoseLibrary, blendCorrection, ensurePoseKeyframe, samplePoseTimeline } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
 
 test('authored bone corrections run after the normal animator, do not accumulate, and release cleanly', () => {
   const saved = structuredClone(authoredPoses);
@@ -143,7 +143,8 @@ test('root edits pivot at the pelvis and follow the interaction heading in the a
     for (const yaw of [0, Math.PI / 2, 2.8]) {
       replacePoseLibrary({ version: 1, poses: { picnic: [{ root: { position: [.12, .06, -.1], rotation: [Math.sin(.1), 0, 0, Math.cos(.1)] } }, {}] } });
       const { rigs, animator, together } = settle('picnic', 0, yaw);
-      rigs[0].capturePoseBaseline = true; step(rigs, animator, together, 5);
+      // (Ya acostados: el picnic extiende la manta y se acuesta despacio, unos 6,3 s.)
+      rigs[0].capturePoseBaseline = true; step(rigs, animator, together, 8.5);
       const expected = rigs[0].poseBaseline.hip.clone().add(new Vector3(.12, .06, -.1).applyAxisAngle(new Vector3(0, 1, 0), yaw));
       assert(bone(rigs[0], 'Hips').distanceTo(expected) < 1e-5);
     }
@@ -201,7 +202,6 @@ test('every game interaction is selectable and saveable in the editor, including
 });
 
 test('tackle keyframes preserve saved poses, interpolate smoothly, and serialize without changing other actions', async () => {
-  const { ensurePoseKeyframe, samplePoseTimeline } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
   const { validatePoseLibrary } = await import('./poseSchema.mjs');
   const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .6).toArray();
   const doc = { version: 1, poses: { tumbar: [{ bones: { Head: q }, ik: { LeftHand: { target: [.1, 0, 0] } } }, {}], picnic: [{ root: { position: [.1, 0, 0] } }, {}] } };
@@ -225,7 +225,6 @@ test('tackle keyframes preserve saved poses, interpolate smoothly, and serialize
 });
 
 test('tackle corrections apply fully at time zero and during the fall in the real rigs, without accumulation', async () => {
-  const { ensurePoseKeyframe, samplePoseTimeline } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
   const saved = structuredClone(authoredPoses);
   try {
     const doc = { version: 1, poses: {} };

@@ -276,6 +276,14 @@ siguiente. Nada se publica sin Jorge.
   su ritmo. Al levantarse, recogen las piernas y se paran. La pose se puede afinar en el estudio («Picnic · Comiendo
   sándwiches»).
 
+## Décima vuelta (27 nov, tarde, `observations/juntos-12.md`)
+
+- **JU-131** *decidido* — Los botones de una interacción en fila (picnic, fogata), justo encima del chat (no tapan a
+  los personajes).
+- **JU-132** *decidido* — De picnic, acostarse en la manta 1,6 veces más despacio (unos 3,8 s).
+- **JU-133** *decidido* — Comiendo, al morder el codo va hacia afuera y abajo; la mano libre sobre el propio muslo (no
+  en la manta por detrás); él con los pies más separados.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

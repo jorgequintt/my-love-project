@@ -37,7 +37,10 @@ type Frame = {
 };
 
 // Cuánto tarda en acomodarse al empezar y al terminar (s).
-export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8, regazo: 1.2 };
+// De picnic, cuánto tardan en acostarse en la manta (s): más despacio que la secuencia de bedEntry (Jorge, 27 nov).
+const PICNIC_LIE_SLOW = 1.6;
+export const PICNIC_LIE_S = PICNIC_ENTRY_SECONDS * PICNIC_LIE_SLOW;
+export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_SPREAD_S + PICNIC_LIE_S, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8, regazo: 1.2 };
 const EXIT_S = 1.6;
 // Al bajarla: cae rápido y de pie (s).
 const DROP_S = 0.45;
@@ -237,8 +240,8 @@ export class TogetherAnimator {
         frame.closed[i] = 0;
         walking = t < 0.6 ? 1.2 : 0;
         this.bedSupport[i] = null;
-      } else if (active.kind === 'picnic' && t < PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS) {
-        const entry = picnicEntry({ time: t - PICNIC_SPREAD_S, from: spreadRoot(active, i, ground), goal, pose: frame.poses[i], hipHeight: rig.hipHeight, surface: ground + .015 });
+      } else if (active.kind === 'picnic' && t < PICNIC_SPREAD_S + PICNIC_LIE_S) {
+        const entry = picnicEntry({ time: (t - PICNIC_SPREAD_S) / PICNIC_LIE_SLOW, from: spreadRoot(active, i, ground), goal, pose: frame.poses[i], hipHeight: rig.hipHeight, surface: ground + .015 });
         walking = t - PICNIC_SPREAD_S < 0.5 ? 1.2 : 0;
         rig.root.position.copy(entry.root.pos);
         rig.root.quaternion.copy(entry.root.quat);
@@ -590,7 +593,8 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   const root = newRoot();
   root.pos.set(t.x, ground, t.z).addScaledVector(l, (seat === 0 ? 1 : -1) * MEAL.side).addScaledVector(f, -MEAL.back);
   yawQuat(t.yaw, root.quat);
-  const spread = seat === 0 ? 6 : 2;
+  // Él, con los pies más separados (Jorge, 27 nov: «sus pies quedan muy juntos»).
+  const spread = seat === 0 ? 15 : 4;
   return {
     root,
     pose: { hips: [0, MEAL.hips + .015 - hipHeight, 0], bones: {
@@ -618,12 +622,15 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number): Frame {
         const rest = rig.boneWorld('Chest', new Vector3()).addScaledVector(f, 0.26).addScaledVector(UP, -0.16).addScaledVector(l, (i === 0 ? 1 : -1) * 0.1);
         const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(f, 0.12).addScaledVector(UP, -0.04);
         picnicHands.at[i].copy(rest).lerp(mouth, biteLift(i));
-        rig.setArmGoal(side, picnicHands.at[i], 1, 'relaxed', UP.clone().negate(), { curl: 55 });
-        // La otra mano, apoyada en la manta a su lado.
+        // El codo, hacia afuera y abajo (sin esto, al llevarlo a la boca se iba hacia adentro: Jorge, 27 nov).
+        const outward = l.clone().multiplyScalar(i === 0 ? 1 : -1);
+        const pole = rig.shoulderWorld(side, new Vector3()).addScaledVector(outward, 0.35).addScaledVector(UP, -0.3).addScaledVector(f, 0.05);
+        rig.setArmGoal(side, picnicHands.at[i], 1, 'relaxed', UP.clone().negate(), { curl: 55, pole });
+        // La otra mano, sobre el propio muslo (antes iba a la manta, por detrás y entre los dos).
         const other = side === 'Left' ? 'Right' : 'Left';
-        const beside = rig.boneWorld('Hips', new Vector3()).addScaledVector(l, (i === 0 ? -1 : 1) * 0.12).addScaledVector(f, -0.12);
-        beside.y = ground + 0.04;
-        restingHand(rig, other, beside, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
+        const thigh = rig.boneWorld('Hips', new Vector3()).addScaledVector(f, 0.24).addScaledVector(outward, -0.06).addScaledVector(UP, 0.07);
+        const otherPole = rig.shoulderWorld(other, new Vector3()).addScaledVector(outward, -0.3).addScaledVector(UP, -0.2);
+        rig.setArmGoal(other, thigh, 1, 'relaxed', UP.clone().negate(), { curl: 25, pole: otherPole });
       });
     },
   };
