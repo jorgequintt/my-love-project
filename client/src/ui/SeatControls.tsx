@@ -5,18 +5,19 @@ import { useContextAction } from './ContextActions';
 
 type Props = {
   input: InputState;
+  paired?: boolean;
   // Quién maneja este teléfono: él (0) se ofrece a abrazarla, ella (1) a recostarse en su hombro.
   seat: 0 | 1;
 };
 
 // Botones de los bancos, solo cuando hacen falta: sentarse cerca de un lugar libre, levantarse, y acurrucarse juntos.
-export function SeatControls({ input, seat }: Props) {
+export function SeatControls({ input, seat, paired = false }: Props) {
   const status = useSyncExternalStore(input.subscribeSeat, input.getSeatStatus);
   const cuddleLabel = seat === 0 ? (status.cuddling ? 'Soltarla' : 'Abrazarla') : status.cuddling ? 'Enderezarme' : 'Recostarme';
   // Sentarse, acostarse y acurrucarse salen en el lugar de las acciones (ContextActions).
   useContextAction(
-    !status.seated && status.canSit !== null
-      ? { id: 'sentarse', icon: status.lie ? '🛏️' : '🪑', label: status.lie ? 'Acostarse' : 'Sentarse', priority: 2, run: () => input.sit(status.canSit) }
+    !status.seated && status.canSit !== null && !(status.lie && paired)
+      ? { id: 'sentarse', icon: status.lie ? '🛏️' : '🪑', label: status.lie ? 'Descansar' : 'Sentarse', priority: 2, run: () => input.sit(status.canSit) }
       : null,
   );
   useContextAction(

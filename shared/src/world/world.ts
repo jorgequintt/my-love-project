@@ -1,4 +1,4 @@
-import { BED, bedSpots, cottageRoom, cottageWalls } from './cottage.ts';
+import { BED, cabinBenches, bedSpots, cottageRoom, cottageWalls } from './cottage.ts';
 import { riverFloors, riverObstacles } from './river.ts';
 import { benchSpots } from '../benches.ts';
 import { PALETTE_DUSK } from './palette.ts';
@@ -137,6 +137,8 @@ export function worldCollision(doc: WorldDoc): World {
   const benches = doc.objects.bench ?? [];
   // Los lugares: los de los bancos y los de las camas (cada cama cuenta como un «banco» de dos).
   const seats = [...benchSpots(benches), ...(doc.objects.bed ?? []).flatMap((bed, i) => bedSpots(bed).map((spot) => ({ ...spot, bench: benches.length + i })))];
+  const lounge = (doc.objects.cottage ?? []).flatMap(cabinBenches);
+  seats.push(...benchSpots(lounge).map(spot => ({ ...spot, bench: spot.bench + benches.length + (doc.objects.bed?.length ?? 0) })));
   return { obstacles, boundsRadius: doc.walkRadius, seats, rooms: (doc.objects.cottage ?? []).map(cottageRoom) };
 }
 

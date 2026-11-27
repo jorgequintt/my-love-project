@@ -9,22 +9,22 @@ import type { Item } from './types.ts';
  */
 export const COTTAGE = {
   // Por fuera (m, con escala 1).
-  width: 11,
-  depth: 8,
+  width: 14,
+  depth: 10.5,
   wall: 0.3,
-  height: 2.8,
+  height: 3.2,
   // El hueco de la puerta de entrada.
-  door: 1.5,
+  door: 1.9,
   // El porche: cuánto sale hacia adelante, y su altura (el piso de tablas).
-  porch: 2.4,
+  porch: 3.0,
   porchFloor: 0.08,
 };
 
 // El dormitorio: el rincón de atrás a la derecha, desde x = `fromX` y hasta z = `toZ` (locales); los tabiques tienen una
 // puerta de `door` m centrada en `doorX` (en el que va de lado a lado).
-export const BEDROOM = { fromX: 1.0, toZ: -0.3, door: 1.1, doorX: 1.95, wall: 0.14 };
+export const BEDROOM = { fromX: 1.1, toZ: -0.25, door: 2.4, doorX: 3.85, wall: 0.14 };
 // La cama de los dos (SC-25, JU-32): en el dormitorio, con la cabecera contra la pared de atrás.
-export const BED_AT = { x: 3.35, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.06 + 1.05 };
+export const BED_AT = { x: 4.05, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.12 + 1.35 };
 // El cofre de las notitas (adentro, junto a la ventana del frente a la derecha) y el buzón (afuera, junto al porche).
 export const CHEST_AT = { x: 3.6, z: COTTAGE.depth / 2 - COTTAGE.wall - 0.45 };
 export const MAILBOX_AT = { x: 4.2, z: COTTAGE.depth / 2 + COTTAGE.porch + 1.2 };
@@ -84,6 +84,14 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(-hw + wall + HEARTH.depth / 2, HEARTH.z, HEARTH.depth / 2, HEARTH.width / 2),
     box(-hw - 0.42, HEARTH.z, 0.45, 0.55),
     box(KITCHEN.x, KITCHEN.z, KITCHEN.width / 2, KITCHEN.depth / 2),
+    // Sofás y mesa de té de la sala. Sus asientos se añaden en worldCollision.
+    box(-4.15, 0.8, 0.35, 1.4),
+    box(-1.25, 0.8, 0.35, 1.4),
+    box(-2.7, 0.8, 0.55, 0.8),
+    box(4, 2.3, 0.8, 0.8),
+    box(4, 1.18, 0.77, 0.2),
+    box(4, 3.42, 0.77, 0.2),
+    box(-4.4, hd + porch / 2, 1.13, 0.34),
     // La fogata (su anillo de piedras) y el tronco para sentarse.
     (() => {
       const at = toWorld(item, FIRE_AT.x, FIRE_AT.z);
@@ -127,10 +135,24 @@ export function clampToRoom(room: Room, x: number, z: number, margin: number) {
  * La cama de los dos (SC-25): 1,7 × 2,1 m, la cabecera atrás (−z local). Dos lugares para acostarse, lado a lado; el
  * cuerpo se ubica en los pies y se acuesta hacia la cabecera.
  */
-export const BED = { width: 1.7, length: 2.1, mattress: 0.55 };
+export const BED = { width: 2.35, length: 2.7, mattress: 0.55 };
 export function bedSpots(item: Item) {
   return [-1, 1].map((side) => {
     const at = toWorld(item, side * 0.38, BED.length / 2 - 0.25);
     return { x: at.x, z: at.z, yaw: item.r, lie: true };
   });
+}
+
+/** Safe places to stand after resting: beside the bed, never inside its collision box. */
+export function bedExit(bed: Item, seat: 0 | 1) {
+  return toWorld(bed, (seat === 0 ? -1 : 1) * (BED.width / 2 + 0.5), 0.45);
+}
+
+/** The two built-in sofas face one another across the tea table. */
+export function cabinBenches(house: Item) {
+  return [
+    ...[-1, 1].map(side => ({ ...toWorld(house, -2.7 + side * 1.45, 0.8), r: house.r - side * Math.PI / 2 })),
+    ...[-1, 1].map(side => ({ ...toWorld(house, 4, 2.3 + side * 1.12), r: house.r + (side === 1 ? Math.PI : 0), exitSideways: true })),
+    { ...toWorld(house, -4.4, COTTAGE.depth / 2 + COTTAGE.porch / 2), r: house.r },
+  ];
 }

@@ -1,5 +1,7 @@
+import { authoredPoses, blendCorrection } from './poseLibrary';
+import { danceKissNear } from '@shared/danceEnding.ts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import { BED, insideRoom, type Room } from '@shared/world/cottage.ts';
+import { BED, bedExit, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { TogetherAnimator, togetherShot } from './together';
 import { PicnicBlanket } from './PicnicBlanket';
@@ -45,7 +47,7 @@ import type { SongPlayer } from './SongPlayer';
 import type { WorldDoc } from '@shared/world/types.ts';
 import { floorHeightAt, floorsOf, spawnOf, worldCollision, type Floor } from '@shared/world/world.ts';
 import { nearestFreeSpot, neighborSpot, type BenchSpot } from '@shared/benches.ts';
-import { IDLE_INPUT, KISS_SECONDS } from '@shared/protocol.ts';
+import { IDLE_INPUT } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { applyPulse, isPartnerStale, mergeInputs, reconcile } from '../net/netCouple';
 import { danceBody, updateDanceArmGoals } from './danceArms';
@@ -99,9 +101,6 @@ const MAX_STEP = 1 / 20;
 // Al terminar el baile del claro, cuánto tardan la cámara, los cuerpos y los brazos en volver a lo de siempre.
 const SETTLE_MS = 5000;
 // El beso (ms): empieza a acercarse un poco antes de la hora del beso y tarda esto en llegar; al final, esto en separarse.
-const KISS_APPROACH_LEAD = 300;
-const KISS_APPROACH = 1800;
-const KISS_RELEASE = 1500;
 // Cuánto se queda a la vista una burbuja de chat sobre la cabeza (aparece, se lee y se desvanece sola).
 const BUBBLE_MS = 9000;
 // Cuántas se apilan por persona; la más nueva queda pegada a la cabeza y las viejas suben y se achican.
@@ -397,8 +396,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       const near =
         kissAt === null
           ? 0
-          : ease(Math.min(Math.max((clock - kissAt + KISS_APPROACH_LEAD) / KISS_APPROACH, 0), 1)) *
-            (1 - ease(Math.min(Math.max((clock - kissAt - KISS_SECONDS * 1000) / KISS_RELEASE, 0), 1)));
+          : danceKissNear((clock - kissAt) / 1000);
       const figure = figureAt(current.style, current.start, phase);
       lastFigure.current = figure;
       const gap = figure.gap + (HOLD_GAP - figure.gap) * rest + (dancePose.kiss.gap - HOLD_GAP) * near;
@@ -425,6 +423,12 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       updateDanceArmGoals(rigs, rest, figure);
       rigs[0].setKiss(near, dancePose.kiss.el);
       rigs[1].setKiss(near, dancePose.kiss.ella);
+      rigs.forEach((rig, i) => {
+        if (authoredPoses.poses.vals || authoredPoses.poses.manos || authoredPoses.poses.beso) {
+          const held = blendCorrection(authoredPoses.poses.vals?.[i], authoredPoses.poses.manos?.[i], rest);
+          rig.setPoseCorrection(blendCorrection(held, authoredPoses.poses.beso?.[i], near), 1, figure.formation.heading);
+        }
+      });
 
       if (phase.finished && !current.finishedNotified) {
         current.finishedNotified = true;
@@ -444,6 +448,18 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         inputs = own === 0 ? [mine, theirs] : [theirs, mine];
       }
       // Lo que dice el servidor de la interacción en curso: la simulación local hace lo mismo (sin predecir pasos).
+      const leavingBed = state.together;
+      if (leavingBed?.kind === 'cama' && leavingBed.gettingUpAt !== undefined && !net?.together) {
+        // Match the room immediately; its next periodic snapshot can arrive a few frames later.
+        const bed = { id: 'bed-exit', x: leavingBed.x, z: leavingBed.z, r: leavingBed.yaw, s: 1, v: 0 };
+        state.bodies.forEach((body, i) => {
+          body.pos = bedExit(bed, i as 0 | 1);
+          body.yaw = bed.r + (i === 0 ? -1 : 1) * Math.PI / 2;
+          body.vel = { x: 0, z: 0 };
+          body.speed = 0;
+          body.seat = null;
+        });
+      }
       state.together = net?.together ?? null;
       stepCouple(state, params, inputs, dt, world);
       if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current && performance.now() > holdReconcileUntil.current) {
@@ -462,7 +478,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       // nadie se mueva. Moverse es que alguno use el joystick (o se siente, o den la mano para caminar): entonces todo
       // vuelve a la normalidad, despacio.
       const moving = inputs.some((one) => Math.hypot(one.move.x, one.move.z) > AFTERGLOW_MOVE);
-      if (afterglow.current && (moving || state.holding || state.bodies.some((body) => body.seat !== null))) {
+      if (afterglow.current && (moving || state.holding || !!state.together || state.bodies.some((body) => body.seat !== null))) {
         afterglow.current = null;
         settleUntil.current = performance.now() + SETTLE_MS;
         settleFrom.position.copy(camera.position);
@@ -499,7 +515,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         if (state.holding && !wasHolding.current) rig.smile(1.4);
         // Quietos después del baile: la pose del final (ella mirándolo hacia arriba, el pelo como en el baile).
         if (still) rig.animate({ mode: 'dance', barU: 0, pulse: 0, stepping: false, stepIndex: 0, rest: 1, body: danceBody(still, i) }, dt);
-        else rig.animate({ mode: 'walk', speed: body.speed }, dt);
+        else if (!['cama', 'picnic', 'beso', 'manos'].includes(net?.together?.kind ?? '')) rig.animate({ mode: 'walk', speed: body.speed }, dt);
       });
       wasHolding.current = state.holding;
       // Las interacciones: las raíces y las poses encima de donde los puso la simulación.
@@ -529,9 +545,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         else emoteAt.current[i] = null;
       });
       // El beso termina de soltarse (el baile se corta un poco antes de que lo haga del todo).
-      rigs[0].setKiss(0, dancePose.kiss.el);
-      rigs[1].setKiss(0, dancePose.kiss.ella);
-      if (still) updateDanceArmGoals(rigs, 1, still);
+      if (still) { updateDanceArmGoals(rigs, 1, still); rigs.forEach((rig, i) => rig.setPoseCorrection(authoredPoses.poses.manos?.[i], 1, still.formation.heading)); }
       else {
         updateWalkArmGoals(rigs, state);
         updateSeatArmGoals(rigs, state);
@@ -793,7 +807,7 @@ function showAt(shown: Display, body: BodyState, follow: number) {
 
 function placeRig(rig: CharacterRig, shown: Display, floors: readonly Floor[]) {
   rig.root.position.set(shown.x, floorHeightAt(floors, shown.x, shown.z), shown.z);
-  rig.root.rotation.y = shown.yaw;
+  rig.root.rotation.set(0, shown.yaw, 0, 'YXZ');
 }
 
 // The couple dances from where they stand, with him facing her. En red, la formación inicial la fija el servidor.

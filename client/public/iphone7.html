@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Revisión · iPhone 7</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#18131f;color:#f2dbe8;font:14px system-ui;min-height:100vh;display:flex;gap:28px;align-items:center;justify-content:center;padding:24px}aside{max-width:260px}h1{font:normal 27px Georgia}p{color:#ab97b3;line-height:1.6}nav{display:flex;gap:8px;flex-wrap:wrap}button{padding:10px 12px;color:#f2dbe8;border:1px solid #ab97b355;border-radius:12px;background:#45345c;cursor:pointer;min-height:44px}iframe{width:375px;height:667px;border:0;border-radius:6px;background:#241a30;display:block;box-shadow:0 0 0 8px #0f0c13,0 20px 60px #0007;flex-shrink:0}@media(max-width:720px){body{flex-direction:column;align-items:center}aside{max-width:375px}}
+</style>
+<aside><h1>iPhone 7</h1><p>375 × 667 CSS px. Esta vista comprueba encuadre y controles; el rendimiento y Safari se prueban en el teléfono real.</p><nav><button data-view="/?modelos=juntos">Acciones</button><button data-view="/?modelos=casa">Cabaña</button><button data-view="/">Juego</button><button data-view="/?modelos=pose">Estudio</button></nav></aside>
+<iframe id="phone" title="Juego en iPhone 7, 375 por 667" src="/?modelos=juntos"></iframe>
+<script>document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{document.getElementById('phone').src=button.dataset.view})</script>
+</html>

@@ -1,3 +1,4 @@
+import { BED_EXIT_SECONDS } from '../../shared/src/bedMotion.ts';
 import { standingSpot } from '../../shared/src/benches.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
@@ -44,8 +45,8 @@ import {
   type Seat,
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
-import { BED_AT, FIRE_AT, FIRE_BENCH, toWorld } from '../../shared/src/world/cottage.ts';
-import { BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
+import { BED_AT, bedExit, FIRE_AT, FIRE_BENCH, toWorld } from '../../shared/src/world/cottage.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
@@ -327,7 +328,7 @@ export class Room {
     }
     if (message.type === 'togetherVariant') {
       const together = this.state.together;
-      if (together?.kind === 'cama' && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < 8) {
+      if (together?.kind === 'cama' && together.gettingUpAt === undefined && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < BED_POSES.length) {
         together.variant = message.variant;
         this.broadcast({ type: 'together', together });
       }
@@ -723,6 +724,7 @@ export class Room {
 
   // Las interacciones de los dos (docs/juntos.md): cerca, de pie, sin baile ni juego, y sin otra en curso.
   private canTogether(kind: TogetherKind) {
+    if (!isTogetherEnabled(kind)) return false;
     if (this.phase !== 'experience' || this.minigame || this.dance || this.state.together) return false;
     if (!this.seats[0] || !this.seats[1]) return false;
     const [el, ella] = this.state.bodies;
@@ -761,7 +763,29 @@ export class Room {
   }
 
   private endTogether() {
+    const together = this.state.together;
+    if (!together) return;
+    if (together.kind === 'cama') {
+      if (together.gettingUpAt !== undefined) return;
+      together.gettingUpAt = performance.now() + TOGETHER_LEAD_MS;
+      this.broadcast({ type: 'together', together });
+      return;
+    }
+    this.finishTogether();
+  }
+
+  private finishTogether() {
     if (!this.state.together) return;
+    if (this.state.together.kind === 'cama') {
+      const bed = this.doc.objects.bed?.[0];
+      if (bed) this.state.bodies.forEach((body, i) => {
+        body.pos = bedExit(bed, i as 0 | 1);
+        body.yaw = bed.r + (i === 0 ? -1 : 1) * Math.PI / 2;
+        body.vel = { x: 0, z: 0 };
+        body.speed = 0;
+        body.seat = null;
+      });
+    }
     this.state.together = null;
     this.broadcast({ type: 'together', together: null });
   }
@@ -783,6 +807,10 @@ export class Room {
   private updateTogether(dt: number) {
     const together = this.state.together;
     if (!together) return;
+    if (together.kind === 'cama' && together.gettingUpAt !== undefined) {
+      if (performance.now() >= together.gettingUpAt + BED_EXIT_SECONDS * 1000) this.finishTogether();
+      return;
+    }
     const t = (performance.now() - together.startedAt) / 1000;
     const limit = TOGETHER_SECONDS[together.kind];
     if (limit !== undefined && t > limit) return this.endTogether();

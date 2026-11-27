@@ -1,8 +1,14 @@
+import { authoredPoses, poseId, blendCorrection, type PairCorrection } from './poseLibrary';
+import { DANCE_KISS, danceKissNear } from '@shared/danceEnding.ts';
+import { HOLD_GAP, partnerPoses, type Figure } from '@shared/dance.ts';
+import { danceBody, updateDanceArmGoals } from './danceArms';
+import { bedEntry, bedExitMotion, blendBedPose, picnicEntry, PICNIC_ENTRY_SECONDS, BED_ENTRY_SECONDS } from './bedEntry';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
 import { FACE_GAP, FIRE_SEAT_SIDE, PICNIC_SIDE } from '@shared/together.ts';
-import { FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
+import { BED_VARIANT_SECONDS } from '@shared/bedMotion.ts';
+import { BED, bedExit, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
 import { dancePose } from './dancePose';
 
@@ -20,16 +26,17 @@ type Frame = {
   poses: [BodyPose | null, BodyPose | null];
   closed: [number, number];
   kiss: number;
+  dance?: Figure;
   // Sentados (la fogata) y hacia dónde se recuesta cada uno (+1 su izquierda).
   sit?: [boolean, boolean];
   lean?: [number, number];
   // Las manos: se llama después de animar a los dos (para apoyarlas donde quedó el cuerpo del otro).
-  arms: (rigs: Rigs) => void;
+  arms: (rigs: Rigs, weight?: number) => void;
 };
 
 // Cuánto tarda en acomodarse al empezar y al terminar (s).
-export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4, fogata: 1.1, farolitos: 0.8 };
-const EXIT_S = 0.9;
+export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_ENTRY_SECONDS, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8 };
+const EXIT_S = 1.6;
 
 const UP = new Vector3(0, 1, 0);
 // El sentido de `grip` en setArmGoal: hacia dónde mira la palma (se prueba en el taller).
@@ -52,6 +59,15 @@ export class TogetherAnimator {
   private frame: Frame | null = null;
   // Cuándo (s desde el inicio) cambiaron de posición por última vez.
   private variantAt = 0;
+  private resting = false;
+  private ground = 0;
+  private outroCorrection: PairCorrection | undefined;
+  private outroYaw = 0;
+  private previousCorrection: PairCorrection | undefined;
+  private previousPoses: Frame['poses'] | null = null;
+  private picnicOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
+  private bedOutro: { at: number; roots: [Root, Root]; poses: Frame['poses']; ground: number } | null = null;
+  private bedSupport: (ReturnType<typeof bedEntry> | ReturnType<typeof picnicEntry> | null)[] = [null, null];
 
   get busy() {
     return this.active !== null || this.exiting >= 0;
@@ -68,59 +84,180 @@ export class TogetherAnimator {
         this.from[i].pos.copy(this.last[i].pos);
         this.from[i].quat.copy(this.last[i].quat);
       }
+      this.previousCorrection = structuredClone(authoredPoses.poses[poseId(this.active)]);
+      this.previousPoses = this.frame?.poses ?? null;
       this.variantAt = t;
     }
     if (together && (!this.active || together.kind !== this.active.kind || together.startedAt !== this.active.startedAt)) {
       this.variantAt = 0;
       // Empieza: desde donde está cada uno.
       rigs.forEach((rig, i) => {
-        this.from[i].pos.copy(rig.root.position);
-        this.from[i].quat.copy(rig.root.quaternion);
+        this.from[i].pos.copy(this.resting ? this.last[i].pos : rig.root.position);
+        this.from[i].quat.copy(this.resting ? this.last[i].quat : rig.root.quaternion);
       });
+      this.previousPoses = null;
+      this.previousCorrection = undefined;
+      this.picnicOutro = null;
       this.active = { ...together };
       this.exiting = -1;
     }
-    if (together) this.active = { ...together };
+    if (together?.kind === 'cama' && together.gettingUpAt !== undefined) {
+      this.applyBedExit(rigs, together, t, ground, dt);
+      return;
+    }
+    if (!together && this.active?.gettingUpAt !== undefined) {
+      // The server releases movement only after the supported exit has finished.
+      this.active = null;
+      this.bedOutro = null;
+      this.bedSupport = [null, null];
+      this.frame = null;
+      this.exiting = -1;
+      rigs.forEach(rig => { rig.setBodyPose(null, 14); rig.setEyesClosed(0); });
+    }
+    if (together) { this.active = { ...together }; this.ground = ground; }
     if (!together && this.active) {
+      this.outroCorrection = authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw;
+      if (this.active.kind === 'picnic' && this.frame && this.bedSupport.every(entry => entry === null)) {
+        this.picnicOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
+      }
       this.active = null;
       this.exiting = 0;
-      rigs.forEach((rig) => {
+      rigs.forEach((rig, i) => {
         rig.setBodyPose(null, 3.5);
         rig.setEyesClosed(0);
-        rig.setKiss(0, dancePose.kiss.el);
+        rig.setKiss(0, i === 0 ? dancePose.kiss.el : dancePose.kiss.ella);
       });
     }
     if (this.exiting >= 0) {
       // Se sueltan: de la última pose a donde los pone la simulación (ya puesto en las raíces).
       this.exiting += dt;
+      if (this.picnicOutro) {
+        const outro = this.picnicOutro;
+        rigs.forEach((rig, i) => {
+          const entry = picnicEntry({ time: Math.max(0, 1 - this.exiting / 2.1) * PICNIC_ENTRY_SECONDS, from: { pos: rig.root.position, quat: rig.root.quaternion }, goal: outro.roots[i], pose: outro.poses[i], hipHeight: rig.hipHeight, surface: outro.ground + .015 });
+          rig.root.position.copy(entry.root.pos); rig.root.quaternion.copy(entry.root.quat);
+          rig.setBodyPose(entry.pose, 18); rig.animate({ mode: 'walk', speed: 0 }, dt);
+          rig.supportOnSurface(outro.ground + .015, entry.support);
+          this.last[i].pos.copy(rig.root.position);
+          this.last[i].quat.copy(rig.root.quaternion);
+          this.bedSupport[i] = entry;
+          rig.setPoseCorrection(this.outroCorrection?.[i], entry.cuddle, this.outroYaw);
+        });
+        this.frame = outro.frame;
+        if (this.exiting >= 2.1) { this.exiting = -1; this.picnicOutro = null; this.frame = null; this.bedSupport = [null, null]; rigs.forEach(rig => rig.setBodyPose(null, 18)); }
+        return;
+      }
       const k = smooth(this.exiting / EXIT_S);
       rigs.forEach((rig, i) => {
         rig.root.position.lerpVectors(this.last[i].pos, rig.root.position, k);
         rig.root.quaternion.slerpQuaternions(this.last[i].quat, rig.root.quaternion, k);
+        rig.setPoseCorrection(this.outroCorrection?.[i], 1 - k, this.outroYaw);
       });
       if (this.exiting >= EXIT_S) this.exiting = -1;
       this.frame = null;
       return;
     }
     const active = this.active;
-    if (!active) return;
+    if (!active) {
+      rigs.forEach((rig, i) => {
+        this.last[i].pos.copy(rig.root.position);
+        this.last[i].quat.copy(rig.root.quaternion);
+      });
+      rigs[0].setKiss(0, dancePose.kiss.el);
+      rigs[1].setKiss(0, dancePose.kiss.ella);
+      this.resting = true;
+      return;
+    }
     // Cargándola, él camina: su raíz es la de la simulación.
     const frame = framesFor(active, rigs, Math.max(t, 0), ground);
     this.frame = frame;
-    const enter = smooth((t - this.variantAt) / ENTER_S[active.kind]);
+    const enter = smooth((t - this.variantAt) / (this.previousPoses ? BED_VARIANT_SECONDS : ENTER_S[active.kind]));
+    if (this.previousPoses && enter < 1) {
+      frame.poses = frame.poses.map((pose, i) => blendPose(this.previousPoses![i], pose, enter)) as Frame['poses'];
+    }
     rigs.forEach((rig, i) => {
       const goal = frame.roots[i];
       rig.root.position.lerpVectors(this.from[i].pos, goal.pos, enter);
       rig.root.quaternion.slerpQuaternions(this.from[i].quat, goal.quat, enter);
-      this.last[i].pos.copy(rig.root.position);
-      this.last[i].quat.copy(rig.root.quaternion);
-      rig.setBodyPose(frame.poses[i], 4);
+      if (this.previousPoses) {
+        const hips = new Vector3(0, rig.hipHeight, 0);
+        const fromHip = hips.clone().applyQuaternion(this.from[i].quat).add(this.from[i].pos);
+        const toHip = hips.clone().applyQuaternion(goal.quat).add(goal.pos);
+        rig.root.position.copy(fromHip).lerp(toHip, enter).sub(hips.applyQuaternion(rig.root.quaternion));
+      }
+      let walking = 0;
+      if (active.kind === 'cama' && !this.previousPoses && t < BED_ENTRY_SECONDS) {
+        const entry = bedEntry({ time: t, anchor: active, ground, seat: i, from: this.from[i], goal, pose: frame.poses[i], hipHeight: rig.hipHeight });
+        rig.root.position.copy(entry.root.pos);
+        rig.root.quaternion.copy(entry.root.quat);
+        frame.poses[i] = entry.pose;
+        frame.closed[i] *= entry.cuddle;
+        walking = entry.walkSpeed;
+        this.bedSupport[i] = entry;
+      } else if (active.kind === 'picnic' && t < PICNIC_ENTRY_SECONDS) {
+        const entry = picnicEntry({ time: t, from: this.from[i], goal, pose: frame.poses[i], hipHeight: rig.hipHeight, surface: ground + .015 });
+        rig.root.position.copy(entry.root.pos);
+        rig.root.quaternion.copy(entry.root.quat);
+        frame.poses[i] = entry.pose;
+        frame.closed[i] *= entry.cuddle;
+        this.bedSupport[i] = entry;
+      } else this.bedSupport[i] = null;
+      rig.setBodyPose(frame.poses[i], ['cama', 'picnic'].includes(active.kind) ? 18 : 4);
       rig.setEyesClosed(frame.closed[i]);
       rig.setSitting(frame.sit?.[i] ?? false);
       rig.setLean(frame.lean?.[i] ?? 0);
+      if (frame.dance) {
+        rig.setKiss(frame.kiss, i === 0 ? dancePose.kiss.el : dancePose.kiss.ella);
+        rig.animate({ mode: 'dance', barU: 0, pulse: 0, stepping: false, stepIndex: 0, rest: 1, body: danceBody(frame.dance, i) }, dt);
+      } else if (active.kind === 'cama' || active.kind === 'picnic') {
+        rig.animate({ mode: 'walk', speed: walking }, dt);
+        rig.supportOnSurface(ground + (active.kind === 'cama' ? BED.mattress + .08 : .015), this.bedSupport[i]?.support ?? 1);
+      }
+      this.last[i].pos.copy(rig.root.position);
+      this.last[i].quat.copy(rig.root.quaternion);
+      const patch = authoredPoses.poses[poseId(active)]?.[i];
+      const blended = this.previousPoses && enter < 1 ? blendCorrection(this.previousCorrection?.[i], patch, enter) : patch;
+      const weight = this.bedSupport[i]?.cuddle ?? (active.kind === 'beso' ? frame.kiss : this.previousPoses ? 1 : enter);
+      const yaw = active.kind === 'cargar' ? Math.atan2(rigs[0].root.matrixWorld.elements[8], rigs[0].root.matrixWorld.elements[10]) : active.yaw;
+      rig.setPoseCorrection(blended, weight, yaw);
     });
     rigs[0].setKiss(frame.kiss, dancePose.kiss.el);
     rigs[1].setKiss(frame.kiss, dancePose.kiss.ella);
+  }
+
+  private applyBedExit(rigs: Rigs, together: Together, t: number, ground: number, dt: number) {
+    const final = framesFor(together, rigs, Math.max(t, 0), ground);
+    if (!this.bedOutro || this.bedOutro.at !== together.gettingUpAt) {
+      const previous = this.frame;
+      this.bedOutro = {
+        at: together.gettingUpAt!, ground,
+        roots: [0, 1].map(i => ({ pos: (previous ? this.last[i].pos : final.roots[i].pos).clone(), quat: (previous ? this.last[i].quat : final.roots[i].quat).clone() })) as [Root, Root],
+        poses: previous?.poses ?? final.poses,
+      };
+    }
+    this.active = { ...together };
+    const outro = this.bedOutro;
+    const elapsed = t - (outro.at - together.startedAt) / 1000;
+    const bed = { id: 'bed-exit', x: together.x, z: together.z, r: together.yaw, s: 1, v: 0 };
+    rigs.forEach((rig, i) => {
+      const exit = bedExit(bed, i as 0 | 1);
+      const standing: Root = { pos: new Vector3(exit.x, outro.ground, exit.z), quat: yawQuat(together.yaw + (i === 0 ? -1 : 1) * Math.PI / 2) };
+      const entry = bedExitMotion({ time: elapsed, anchor: together, ground: outro.ground, seat: i, from: outro.roots[i], pose: outro.poses[i], standing, hipHeight: rig.hipHeight });
+      rig.root.position.copy(entry.root.pos);
+      rig.root.quaternion.copy(entry.root.quat);
+      rig.setSitting(false);
+      rig.setLean(0);
+      rig.setBodyPose(entry.pose, 14);
+      rig.setEyesClosed(entry.cuddle * final.closed[i]);
+      rig.animate({ mode: 'walk', speed: entry.walkSpeed }, dt);
+      rig.supportOnSurface(outro.ground + BED.mattress + .08, entry.support);
+      this.last[i].pos.copy(entry.root.pos);
+      this.last[i].quat.copy(entry.root.quat);
+      this.bedSupport[i] = entry;
+      final.poses[i] = entry.pose;
+      rig.setPoseCorrection(authoredPoses.poses[poseId(together)]?.[i], entry.cuddle, together.yaw);
+    });
+    this.frame = final;
   }
 
   /** Después de animar a los dos: las manos sobre el otro. Devuelve si las manos son de la interacción. */
@@ -131,15 +268,29 @@ export class TogetherAnimator {
       if (this.exiting >= 0) rigs.forEach((rig) => (['Left', 'Right'] as const).forEach((side) => rig.setArmGoal(side, null, 0)));
       return this.exiting >= 0;
     }
-    this.frame.arms(rigs);
+    if ((['cama', 'picnic'].includes(this.active?.kind ?? '') || this.picnicOutro) && this.bedSupport.some(Boolean)) {
+      rigs.forEach((rig, i) => {
+        const entry = this.bedSupport[i];
+        for (const [j, side] of (['Left', 'Right'] as const).entries()) {
+          restingHand(rig, side, entry?.hands[j] ?? new Vector3(), entry?.handWeight ?? 0);
+        }
+      });
+      // Cuddle hand targets begin only after both bodies are lying on the mattress.
+      const cuddle = Math.min(...this.bedSupport.map(entry => entry?.cuddle ?? 0));
+      if (cuddle > 0) this.frame.arms(rigs, cuddle);
+    } else this.frame.arms(rigs);
     return true;
   }
 }
+
+const blendPose = blendBedPose;
 
 function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame {
   switch (t.kind) {
     case 'abrazo':
       return hug(t, rigs, time, ground);
+    case 'manos':
+      return danceEndingFrame(t, ground, 0);
     case 'beso':
       return kiss(t, rigs, time, ground);
     case 'picnic':
@@ -232,47 +383,24 @@ function aroundBack(who: CharacterRig, other: CharacterRig, high: readonly numbe
 
 // JU-10: el beso (el del final del baile): se acercan, ella en puntitas, las manos de él en su cintura y las de ella en
 // su pecho; cierran los ojos.
-export const KISS = {
-  approach: [0.3, 1.3],
-  release: [4.2, 5.1],
-  elHands: [0.55, 0.13, 0.0],
-  ellaHands: [0.76, 0.09, -0.1],
-};
+export const KISS = DANCE_KISS;
 
 function kiss(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
-  const near = smooth((time - KISS.approach[0]) / (KISS.approach[1] - KISS.approach[0])) * (1 - smooth((time - KISS.release[0]) / (KISS.release[1] - KISS.release[0])));
-  const gap = (FACE_GAP.beso ?? 0.34) + (dancePose.kiss.gap - (FACE_GAP.beso ?? 0.34)) * near;
-  return {
-    roots: facing(t, gap, dancePose.kiss.side * near, ground),
-    poses: [{ bones: { Spine: [3, 0, 0] } }, { bones: { LeftFoot: [28 * near, 0, 0], RightFoot: [28 * near, 0, 0] }, hips: [0, 0.035 * near, 0] }],
-    closed: [0, 0],
-    kiss: near,
-    arms: (r) => {
-      // Él, de la cintura de ella; ella, del pecho de él.
-      onSides(r[0], r[1], KISS.elHands, 'frame');
-      onSides(r[1], r[0], KISS.ellaHands, 'frame');
-    },
-  };
+  return danceEndingFrame(t, ground, danceKissNear(time));
 }
 
-// Las dos manos de `who` a los costados de `other`: [alto (alturas de `other`), afuera, adelante] (m).
-function onSides(who: CharacterRig, other: CharacterRig, at: readonly number[], style: 'frame' | 'embrace') {
-  const f = scratch.f;
-  const l = scratch.l;
-  other.basis(f, l);
-  for (const [side, sign] of [
-    ['Left', -1],
-    ['Right', 1],
-  ] as const) {
-    const target = scratch.a
-      .copy(other.root.position)
-      .addScaledVector(UP, at[0] * other.height)
-      .addScaledVector(l, sign * at[1])
-      .addScaledVector(f, at[2]);
-    // La palma hacia el cuerpo del otro.
-    const palm = scratch.c.copy(l).multiplyScalar(-sign);
-    who.setArmGoal(side, target, 1, style, palm, { curl: 25 });
-  }
+// The actual ending of the dance: the same formation, gaze, kiss pose, and two-hand IK.
+function danceEndingFrame(t: Together, ground: number, near: number): Frame {
+  const figure: Figure = { formation: { center: { x: t.x, z: t.z }, heading: t.yaw }, gap: HOLD_GAP, spin: 0, turn: 0, lift: 0, tilt: 0, arch: 0 };
+  const gap = HOLD_GAP + (dancePose.kiss.gap - HOLD_GAP) * near;
+  const poses = partnerPoses(figure.formation, gap);
+  poses[1].pos.x += Math.cos(t.yaw) * dancePose.kiss.side * near;
+  poses[1].pos.z -= Math.sin(t.yaw) * dancePose.kiss.side * near;
+  return {
+    roots: poses.map(pose => ({ pos: new Vector3(pose.pos.x, ground, pose.pos.z), quat: yawQuat(pose.yaw) })) as [Root, Root],
+    poses: [null, null], closed: [0, 0], kiss: near, dance: figure,
+    arms: rigs => updateDanceArmGoals(rigs, 1, figure),
+  };
 }
 
 // --- Acostados ---------------------------------------------------------------------------------------------------
@@ -295,20 +423,37 @@ function lying(out: Root, feet: Vector3, headward: Vector3, roll: number, lift: 
   return out;
 }
 
+const REST_BONES: NonNullable<BodyPose['bones']> = {
+  Hips: [0, 0, 0], Spine: [0, 0, 0], Chest: [0, 0, 0], Neck: [0, 0, 0], Head: [0, 0, 0],
+  LeftUpperLeg: [0, 0, 0], RightUpperLeg: [0, 0, 0], LeftLowerLeg: [0, 0, 0], RightLowerLeg: [0, 0, 0], LeftFoot: [0, 0, 0], RightFoot: [0, 0, 0],
+};
+const restPose = (bones: BodyPose['bones']): BodyPose => ({ bones: { ...REST_BONES, ...bones } });
+
+// A world-space pole is needed here: 'down' for a standing elbow points through a mattress when lying down.
+function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3, weight = 1, style: 'relaxed' | 'embrace' = 'relaxed', grip: Vector3 | null = null, extra: { curl?: number } = {}) {
+  const shoulder = rig.shoulderWorld(side, new Vector3());
+  const feetward = new Vector3(0, -1, 0).applyQuaternion(rig.root.quaternion);
+  const outside = new Vector3(side === 'Left' ? 1 : -1, 0, 0).applyQuaternion(rig.root.quaternion);
+  const towardHead = target.clone().sub(shoulder).dot(feetward) < -.05;
+  const pole = shoulder.clone().addScaledVector(feetward, towardHead ? -.23 : .23).addScaledVector(outside, .15);
+  pole.y = outside.y < -.25 ? rig.supportedSurface + .06 : Math.max(rig.supportedSurface + .08, shoulder.y - .015);
+  rig.setArmGoal(side, target, weight, style, grip, { ...extra, pole });
+}
+
 // JU-12: de picnic, en la manta, mirando al cielo: él boca arriba con un brazo bajo ella, ella de costado hacia él con
 // la cabeza en su hombro y el brazo sobre su pecho; las rodillas un poco dobladas.
 export const PICNIC = {
   lift: 0.1,
   // Ella, corrida hacia la cabeza de él (m), y girada hacia él.
-  ellaUp: 0.16,
+  ellaUp: 0.02,
   ellaRoll: 0.95,
-  apart: 0.22,
+  apart: 0.36,
   el: { LeftUpperLeg: [-18, 0, -4], LeftLowerLeg: [30, 0, 0], RightUpperLeg: [-4, 0, 4], RightLowerLeg: [6, 0, 0], Head: [-6, 14, 0] } as Record<string, [number, number, number]>,
   ella: {
-    LeftUpperLeg: [-30, 0, 0],
-    LeftLowerLeg: [48, 0, 0],
-    RightUpperLeg: [-14, 0, -6],
-    RightLowerLeg: [26, 0, 0],
+    LeftUpperLeg: [-28, 0, 0],
+    LeftLowerLeg: [44, 0, 0],
+    RightUpperLeg: [-26, 0, 0],
+    RightLowerLeg: [42, 0, 0],
     Spine: [6, 0, 0],
     Head: [8, 0, -14],
   } as Record<string, [number, number, number]>,
@@ -328,15 +473,14 @@ function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
     .addScaledVector(l, -PICNIC.apart * 0.5);
   const breathe = Math.sin(time * 1.3) * 0.004;
   const el = lying(newRoot(), elFeet, headward, 0, PICNIC.lift + breathe);
-  // Ella gira hacia él (hacia su derecha si él queda a su izquierda... él está a la izquierda de la manta: a la derecha
-  // de ella acostada boca arriba con la cabeza hacia atrás). Se prueba en el taller.
-  const ella = lying(newRoot(), ellaFeet, headward, -PICNIC.ellaRoll, PICNIC.lift + 0.02);
+  // Her face turns toward him; the bottom arm supports her head and the top arm rests on his chest.
+  const ella = lying(newRoot(), ellaFeet, headward, PICNIC.ellaRoll, PICNIC.lift + 0.02);
   return {
     roots: [el, ella],
-    poses: [{ bones: PICNIC.el }, { bones: PICNIC.ella }],
+    poses: [restPose(PICNIC.el), restPose(PICNIC.ella)],
     closed: [0.35, 0.6],
     kiss: 0,
-    arms: (r) => {
+    arms: (r, weight = 1) => {
       const [him, her] = r;
       // Él: el brazo de su lado de ella pasa por debajo y la abraza por la espalda; el otro, sobre su panza.
       const back = her.boneWorld('Chest', scratch.a);
@@ -344,14 +488,14 @@ function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
       const herLeft = scratch.l;
       her.basis(herFront, herLeft);
       back.addScaledVector(herFront, -0.1);
-      him.setArmGoal('Left', back, 1, 'embrace', herFront.clone(), { curl: 30 });
+      restingHand(him, 'Right', back, weight, 'embrace', herFront.clone(), { curl: 30 });
       const belly = him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
-      him.setArmGoal('Right', belly, 1, 'relaxed', null, { curl: 20 });
+      restingHand(him, 'Left', belly, weight, 'relaxed', null, { curl: 20 });
       // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido junto a su cara.
       const chest = him.boneWorld('Chest', scratch.c).addScaledVector(UP, 0.1);
-      her.setArmGoal('Left', chest, 1, 'relaxed', UP.clone().negate(), { curl: 30 });
+      restingHand(her, 'Right', chest, weight, 'relaxed', UP.clone().negate(), { curl: 30 });
       const near = her.boneWorld('Head', scratch.d).addScaledVector(UP, -0.05).addScaledVector(herFront, 0.12);
-      her.setArmGoal('Right', near, 1, 'relaxed', null, { curl: 40 });
+      restingHand(her, 'Left', near, weight, 'relaxed', null, { curl: 40 });
     },
   };
 }
@@ -528,7 +672,7 @@ function tackle(t: Together, rigs: Rigs, time: number, ground: number): Frame {
 type BedBody = { head: [number, number]; feet: [number, number]; roll: number; lift: number; bones: Record<string, [number, number, number]> };
 const KNEES_SIDE: Record<string, [number, number, number]> = { LeftUpperLeg: [-38, 0, 0], LeftLowerLeg: [55, 0, 0], RightUpperLeg: [-30, 0, 0], RightLowerLeg: [45, 0, 0] };
 export const BED_POSE = {
-  mattress: 0.6,
+  mattress: BED.mattress + 0.05,
   // 0: ella en su pecho. Él boca arriba; ella de costado hacia él, la cabeza sobre su pecho y el brazo encima.
   pecho: {
     el: { head: [-0.12, -0.8], feet: [-0.12, 0.95], roll: 0, lift: 0.1, bones: { Head: [-8, 10, 0], LeftUpperLeg: [-6, 0, 4], RightUpperLeg: [-4, 0, -4] } },
@@ -541,8 +685,8 @@ export const BED_POSE = {
   } as Record<'el' | 'ella', BedBody>,
   // 2: abrazados de frente, de costado, mirándose, con las frentes cerca.
   frente: {
-    el: { head: [-0.22, -0.76], feet: [-0.22, 0.98], roll: 1.5, lift: 0.18, bones: { LeftUpperLeg: [-24, 0, 0], LeftLowerLeg: [30, 0, 0], RightUpperLeg: [-34, 0, 0], RightLowerLeg: [44, 0, 0], Head: [8, 0, 0] } },
-    ella: { head: [0.2, -0.7], feet: [0.22, 0.92], roll: -1.5, lift: 0.17, bones: { LeftUpperLeg: [-30, 0, 0], LeftLowerLeg: [40, 0, 0], RightUpperLeg: [-22, 0, 0], RightLowerLeg: [28, 0, 0], Head: [10, 0, 0] } },
+    el: { head: [-0.12, -0.76], feet: [-0.2, 0.98], roll: 1.5, lift: 0.18, bones: { LeftUpperLeg: [-24, 0, 0], LeftLowerLeg: [30, 0, 0], RightUpperLeg: [-34, 0, 0], RightLowerLeg: [44, 0, 0], Head: [8, 0, 0] } },
+    ella: { head: [0.12, -0.7], feet: [0.2, 0.92], roll: -1.5, lift: 0.17, bones: { LeftUpperLeg: [-30, 0, 0], LeftLowerLeg: [40, 0, 0], RightUpperLeg: [-22, 0, 0], RightLowerLeg: [28, 0, 0], Head: [10, 0, 0] } },
   } as Record<'el' | 'ella', BedBody>,
 };
 const BED_VARIANTS = ['pecho', 'cucharita', 'frente'] as const;
@@ -563,10 +707,10 @@ function inBed(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
   }) as [Root, Root];
   return {
     roots,
-    poses: [{ bones: pose.el.bones }, { bones: pose.ella.bones }],
+    poses: [restPose(pose.el.bones), restPose(pose.ella.bones)],
     closed: [0.75, 0.85],
     kiss: 0,
-    arms: (r) => {
+    arms: (r, weight = 1) => {
       const [him, her] = r;
       const hf = new Vector3();
       const hl = new Vector3();
@@ -576,23 +720,23 @@ function inBed(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
       her.basis(sf, sl);
       if (name === 'pecho') {
         // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido. Él: un brazo por la espalda de ella.
-        her.setArmGoal('Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.1), 1, 'relaxed', hf.clone().negate(), { curl: 30 });
-        her.setArmGoal('Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.15).addScaledVector(UP, -0.1), 1, 'relaxed', null, { curl: 40 });
-        him.setArmGoal('Left', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 30 });
-        him.setArmGoal('Right', him.boneWorld('Spine', new Vector3()).addScaledVector(hf, 0.12), 1, 'relaxed', null, { curl: 20 });
+        restingHand(her, 'Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.1), weight, 'relaxed', hf.clone().negate(), { curl: 30 });
+        restingHand(her, 'Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.15).addScaledVector(UP, -0.1), weight, 'relaxed', null, { curl: 40 });
+        restingHand(him, 'Left', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), weight, 'embrace', sf.clone(), { curl: 30 });
+        restingHand(him, 'Right', him.boneWorld('Spine', new Vector3()).addScaledVector(hf, 0.12), weight, 'relaxed', null, { curl: 20 });
       } else if (name === 'cucharita') {
         // Él la abraza por la cintura desde atrás; ella apoya la mano sobre la de él.
         const waist = her.boneWorld('Spine', new Vector3()).addScaledVector(sf, 0.14);
-        him.setArmGoal('Right', waist, 1, 'embrace', sf.clone().negate(), { curl: 30 });
-        him.setArmGoal('Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.2), 1, 'relaxed', null, { curl: 40 });
-        her.setArmGoal('Right', waist.clone().addScaledVector(sf, 0.04), 1, 'relaxed', null, { curl: 30 });
-        her.setArmGoal('Left', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), 1, 'relaxed', null, { curl: 40 });
+        restingHand(him, 'Right', waist, weight, 'embrace', sf.clone().negate(), { curl: 30 });
+        restingHand(him, 'Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.2), weight, 'relaxed', null, { curl: 40 });
+        restingHand(her, 'Right', waist.clone().addScaledVector(sf, 0.04), weight, 'relaxed', null, { curl: 30 });
+        restingHand(her, 'Left', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), weight, 'relaxed', null, { curl: 40 });
       } else {
         // De frente: cada uno con el brazo de arriba por la espalda del otro.
-        him.setArmGoal('Right', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 30 });
-        her.setArmGoal('Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, -0.12), 1, 'embrace', hf.clone(), { curl: 30 });
-        him.setArmGoal('Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.18), 1, 'relaxed', null, { curl: 40 });
-        her.setArmGoal('Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), 1, 'relaxed', null, { curl: 40 });
+        restingHand(him, 'Right', her.boneWorld('Chest', new Vector3()).addScaledVector(sf, -0.12), weight, 'embrace', sf.clone(), { curl: 30 });
+        restingHand(her, 'Left', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, -0.12), weight, 'embrace', hf.clone(), { curl: 30 });
+        restingHand(him, 'Left', him.boneWorld('Head', new Vector3()).addScaledVector(hf, 0.18), weight, 'relaxed', null, { curl: 40 });
+        restingHand(her, 'Right', her.boneWorld('Head', new Vector3()).addScaledVector(sf, 0.18), weight, 'relaxed', null, { curl: 40 });
       }
     },
   };
@@ -702,9 +846,9 @@ export { PICNIC_SIDE };
  */
 export const SHOTS = {
   standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0.012, start: 0.35 },
-  picnic: { side: 1.7, along: -0.5, height: 2.75, look: 0.1 },
+  picnic: { side: 1.2, along: 2.4, height: 3.2, look: 0.1 },
   tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
-  bed: { side: 0.9, along: 1.65, height: 2.2, look: 0.7 },
+  bed: { side: 1.2, along: 3.4, height: 3.5, look: 0.72 },
 };
 // El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
 let shotFor = { startedAt: -1, turn: 0 };
@@ -715,6 +859,7 @@ export function togetherShot(t: Together, time: number, ground: number, position
   const l = scratch.l.set(Math.cos(yaw), 0, -Math.sin(yaw));
   switch (t.kind) {
     case 'beso':
+    case 'manos':
     case 'abrazo': {
       const s = SHOTS.standing;
       const angle = s.start + time * s.orbit;
@@ -751,7 +896,7 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
       const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
       position.set(t.x, ground + s.height, t.z).addScaledVector(lb, s.side).addScaledVector(fb, s.along);
-      look.set(t.x, ground + s.look, t.z).addScaledVector(fb, -0.45);
+      look.set(t.x, ground + s.look, t.z).addScaledVector(fb, -0.1);
       return true;
     }
     case 'tumbar': {

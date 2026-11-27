@@ -1,3 +1,5 @@
+import { movementScale } from './locomotion.ts';
+export { RUN_THRESHOLD, RUN_FACTOR } from './locomotion.ts';
 import { neighborSpot, SIT_REACH, standingSpot, type BenchSpot } from './benches.ts';
 import type { Room } from './world/cottage.ts';
 import { carried, stepTogether, type Together } from './together.ts';
@@ -46,8 +48,6 @@ export const FOLLOWER = 1;
 
 const ACCELERATION = 8;
 // Correr: desde qué inclinación del joystick (0–1) y cuánto más rápido que caminar.
-export const RUN_THRESHOLD = 0.92;
-export const RUN_FACTOR = 1.9;
 const TURN_RATE = 7;
 const SPEED_SMOOTHING = 10;
 const BODY_RADIUS = 0.22;
@@ -215,9 +215,7 @@ export function stepCouple(
     const { move, offerHand } = inputs[i];
     body.offering = offerHand;
     if (body.seat !== null) return;
-    const length = Math.hypot(move.x, move.z);
-    // Con el joystick a fondo se corre; a medias, se camina (SV-16).
-    const scale = (length > 1 ? 1 / length : 1) * params[i].maxSpeed * (length >= RUN_THRESHOLD ? RUN_FACTOR : 1);
+    const scale = movementScale(move, params[i].maxSpeed);
     body.vel.x += (move.x * scale - body.vel.x) * blend;
     body.vel.z += (move.z * scale - body.vel.z) * blend;
     body.pos.x += body.vel.x * dt;

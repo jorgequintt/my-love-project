@@ -1,3 +1,4 @@
+import { DANCE_KISS } from './danceEnding.ts';
 import type { KeepChange } from './keep.ts';
 import type { DanceStyle, Formation } from './dance.ts';
 import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from './minigames/catalog.ts';
@@ -177,7 +178,7 @@ export type DanceStartMessage = {
 export type ProposalKind = 'dance' | 'kiss' | ProposedTogether;
 export type Proposal = { kind: ProposalKind; from: Seat };
 // Cuánto dura el beso, y cuánto antes de que todo vuelva a la normalidad.
-export const KISS_SECONDS = 4.5;
+export const KISS_SECONDS = DANCE_KISS.hold;
 
 export type PulseMessage = {
   type: 'pulse';

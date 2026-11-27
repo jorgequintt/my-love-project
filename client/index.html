@@ -16,6 +16,7 @@
       html, body, #root { margin: 0; height: 100%; background: #241a30; overflow: hidden; }
       /* Durante una interacción de los dos (abrazados, en la fogata…), los botones de caminar quedan escondidos. */
       body[data-juntos="1"] [data-juntos-hide] { visibility: hidden; pointer-events: none; }
+      body[data-cargando="1"] [data-carry-move] { visibility: visible; pointer-events: auto; }
       /* Que el navegador no se meta mientras juegan: nada de seleccionar texto, menús al mantener apretado, zoom con
          doble toque, rebote ni «tirar para recargar», ni el sombreado gris al tocar. El zoom con dos dedos del iPhone
          se frena en src/noBrowserGestures.ts. */

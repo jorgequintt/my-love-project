@@ -29,6 +29,10 @@ export function Joystick({ input }: { input: InputState }) {
   return (
     <div
       ref={base}
+      role="button"
+      aria-label="Moverse"
+      data-juntos-hide
+      data-carry-move
       style={joystickBase}
       onPointerDown={(e) => {
         pointerId.current = e.pointerId;
@@ -63,6 +67,7 @@ export function HandButton({ input, label, ringRef }: HandButtonProps) {
     <div
       role="button"
       aria-pressed={pressed}
+      data-juntos-hide
       style={handButton(pressed)}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);

@@ -1,3 +1,4 @@
+import type { RigCorrection, EditableBone, Effector } from '../couple/poseLibrary';
 import {
   AnimationMixer,
   Box3,
@@ -13,6 +14,7 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  type SkinnedMesh,
 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { BodyParams, Side } from '@shared/simulation.ts';
@@ -81,9 +83,10 @@ type ArmState = {
   // Hacia dónde apuntan los dedos (en el mundo), si se pide: con la palma hacia arriba (cargando un animalito) ni
   // «arriba» ni «abajo» sirven.
   fingers: Vector3 | null;
+  pole: Vector3 | null;
 };
 // Lo que el editor de poses del baile puede fijar de cada brazo, además del estilo (y, al caminar, los dedos abajo).
-export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number; fingersDown?: boolean; fingers?: Vector3 };
+export type ArmExtra = { bend?: readonly number[]; hand?: readonly number[]; curl?: number; fingersDown?: boolean; fingers?: Vector3; pole?: Vector3 };
 const newArm = (): ArmState => ({
   target: new Vector3(),
   goal: 0,
@@ -99,6 +102,7 @@ const newArm = (): ArmState => ({
   curl: GRIP_CURL,
   fingersDown: false,
   fingers: null,
+  pole: null,
 });
 // Un beso: grados hacia adelante de espalda, pecho y cabeza; la cabeza además gira (`turn`) y se ladea (`tilt`).
 // `hair` (si el modelo tiene pelo largo en su propio hueso): cómo se acomoda la melena, en grados [x, y, z].
@@ -198,12 +202,43 @@ export class CharacterRig {
   private holdingHands = false;
   private glanceAt = 4 + Math.random() * 4;
 
+  readonly hipHeight: number;
+  // Eight rest-space corners per supporting bone, built once. No vertex skinning in the phone's frame loop.
+  private readonly supportProbes: { bone: Bone; points: Vector3[] }[] = [];
+  private readonly supportPoint = new Vector3();
+  supportedSurface = 0;
+
   constructor(source: { scene: Object3D; animations: AnimationClip[] }) {
     const model = cloneSkinned(source.scene);
     this.root.add(model);
     this.root.updateMatrixWorld(true);
 
     this.bones = resolveHumanoidBones(model);
+    this.hipHeight = this.bones.Hips.getWorldPosition(new Vector3()).y;
+    const supportBones = new Set<Bone>(['Hips', 'Spine', 'Chest', 'Head', 'LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot', 'RightUpperLeg', 'RightLowerLeg', 'RightFoot'].map(name => this.bones[name as HumanoidBoneName]));
+    const inverseBones = new Map([...supportBones].map(bone => [bone, bone.matrixWorld.clone().invert()]));
+    const boxes = new Map<Bone, Box3>();
+    model.traverse(object => {
+      const mesh = object as SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const positions = mesh.geometry.getAttribute('position'), indices = mesh.geometry.getAttribute('skinIndex'), weights = mesh.geometry.getAttribute('skinWeight');
+      const point = new Vector3();
+      for (let i = 0; i < positions.count; i++) {
+        let dominant = 0;
+        for (let j = 1; j < 4; j++) if (weights.getComponent(i, j) > weights.getComponent(i, dominant)) dominant = j;
+        const bone = mesh.skeleton.bones[indices.getComponent(i, dominant)];
+        if (!supportBones.has(bone)) continue;
+        mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+        point.applyMatrix4(inverseBones.get(bone)!);
+        if (!boxes.has(bone)) boxes.set(bone, new Box3());
+        boxes.get(bone)!.expandByPoint(point);
+      }
+    });
+    for (const [bone, box] of boxes) {
+      const points: Vector3[] = [];
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) points.push(new Vector3(x, y, z));
+      this.supportProbes.push({ bone, points });
+    }
     for (const side of ['Left', 'Right'] as const) {
       const bone = model.getObjectByName(`${side}Fingers`) as Bone | undefined;
       if (bone?.isBone) this.fingers[side] = bone;
@@ -289,6 +324,18 @@ export class CharacterRig {
     outLeft.set(1, 0, 0).applyQuaternion(this.root.quaternion);
   }
 
+  /** Keep the posed torso, head and legs resting on a mattress/blanket, including when rolled onto a side. */
+  supportOnSurface(surface: number, weight = 1) {
+    this.supportedSurface = surface;
+    if (weight <= 0 || this.supportProbes.length === 0) return;
+    this.root.updateMatrixWorld(true);
+    let lowest = Infinity;
+    for (const { bone, points } of this.supportProbes) for (const point of points) lowest = Math.min(lowest, this.supportPoint.copy(point).applyMatrix4(bone.matrixWorld).y);
+    for (const side of ['Left', 'Right'] as const) lowest = Math.min(lowest, this.shoulderWorld(side, this.supportPoint).y - this.height * .055);
+    this.root.position.y += (surface - lowest) * weight;
+    this.root.updateMatrixWorld(true);
+  }
+
   // `grip`: la mano va tomada de otra, con la palma mirando hacia ahí (de palma a palma, dedos arriba y entrelazados).
   // `extra`: el codo, el giro de la mano y los dedos como los dejó el editor de poses (si no, los del estilo).
   /** Dónde están las manos ahora (el medio de las dos), en el mundo: para poner encima lo que se carga. */
@@ -313,9 +360,12 @@ export class CharacterRig {
     arm.fingersDown = extra?.fingersDown === true;
     if (extra?.fingers) (arm.fingers ??= new Vector3()).copy(extra.fingers).normalize();
     else arm.fingers = null;
+    if (extra?.pole) (arm.pole ??= new Vector3()).copy(extra.pole);
+    else arm.pole = null;
   }
 
   animate(motion: Motion, dt: number) {
+    this.correction = null;
     const dancing = motion.mode === 'dance';
     const danceGoal = dancing ? 1 - (motion.rest ?? 0) : 0;
     this.danceWeight += (danceGoal - this.danceWeight) * (1 - Math.exp(-MODE_BLEND_RATE * this.blendScale * dt));
@@ -336,7 +386,8 @@ export class CharacterRig {
     this.step.setEffectiveWeight(this.danceWeight * this.stepWeight);
 
     this.restoreClipPose();
-    this.mixer.update(dt);
+    if (this.previewTime !== null && !dancing) this.mixer.setTime(this.previewTime);
+    else this.mixer.update(dt);
     if (dancing && motion.body) this.applyDanceBody(motion.body);
     this.applyGaze(dancing ? motion.body?.gaze : undefined, dt);
     this.danceHair = dancing ? motion.body?.hair : undefined;
@@ -430,6 +481,59 @@ export class CharacterRig {
   private bodyPoseRate = 5;
   private closedGoal = 0;
   private closed = 0;
+
+  private correctionYaw = 0;
+  private correction: { patch: RigCorrection; weight: number; yaw: number } | null = null;
+  /** Editor-only capture. The game does not allocate these per-frame snapshots. */
+  capturePoseBaseline = false;
+  previewTime: number | null = null;
+  poseBaseline: { rootPosition: Vector3; rootQuaternion: Quaternion; hip: Vector3; heading: number; bones: Partial<Record<EditableBone, { rotation: Quaternion; position: Vector3 }>> } | null = null;
+
+  editableBone(name: EditableBone): Bone | null { return name === 'Hair' ? this.hair : this.bones[name]; }
+  setPoseCorrection(patch: RigCorrection | undefined, weight = 1, yaw = 0) { this.correctionYaw = yaw; this.correction = patch && weight > 0 ? { patch, weight: Math.min(weight, 1), yaw } : null; }
+
+  private applyCorrection() {
+    if (!this.capturePoseBaseline && !this.correction) return;
+    this.root.updateMatrixWorld(true);
+    const baseline = this.capturePoseBaseline ? {
+      rootPosition: this.root.position.clone(), rootQuaternion: this.root.quaternion.clone(), hip: this.boneWorld('Hips', new Vector3()), heading: this.correctionYaw,
+      bones: Object.fromEntries((Object.keys(this.bones).concat(this.hair ? ['Hair'] : []) as EditableBone[]).map(name => {
+        const bone = this.editableBone(name)!;
+        return [name, { rotation: bone.quaternion.clone(), position: this.root.worldToLocal(bone.getWorldPosition(new Vector3())) }];
+      })),
+    } : null;
+    if (baseline) this.poseBaseline = baseline;
+    if (!this.correction) return;
+    const { patch, weight: w, yaw } = this.correction;
+    const effectorPositions: Partial<Record<Effector, Vector3>> = {};
+    for (const name of Object.keys(patch.ik ?? {}) as Effector[]) effectorPositions[name] = this.root.worldToLocal(this.boneWorld(name, new Vector3()));
+    if (patch.root) {
+      const hip = this.boneWorld('Hips', new Vector3());
+      const localHip = this.root.worldToLocal(hip.clone());
+      if (patch.root.rotation) this.root.quaternion.multiply(new Quaternion().slerp(new Quaternion(...patch.root.rotation), w));
+      this.root.position.copy(hip).sub(localHip.applyQuaternion(this.root.quaternion));
+      if (patch.root.position) this.root.position.add(new Vector3(...patch.root.position).multiplyScalar(w).applyAxisAngle(up, yaw));
+      this.root.updateMatrixWorld(true);
+    }
+    for (const name of Object.keys(patch.bones ?? {}) as EditableBone[]) {
+      const bone = this.editableBone(name);
+      if (bone) this.touch(bone).quaternion.multiply(new Quaternion().slerp(new Quaternion(...patch.bones![name]!), w));
+    }
+    this.root.updateMatrixWorld(true);
+    for (const name of Object.keys(patch.ik ?? {}) as Effector[]) {
+      const goal = patch.ik![name]!;
+      const side = name.startsWith('Left') ? 'Left' : 'Right';
+      const hand = name.endsWith('Hand');
+      const upper = this.bones[`${side}${hand ? 'UpperArm' : 'UpperLeg'}`];
+      const lower = this.bones[`${side}${hand ? 'LowerArm' : 'LowerLeg'}`];
+      const target = effectorPositions[name]!.clone().add(new Vector3(...(goal.target ?? [0, 0, 0])).multiplyScalar(w));
+      this.root.localToWorld(target);
+      const pole = goal.pole ? this.root.localToWorld(new Vector3(...goal.pole)) : lower.getWorldPosition(new Vector3());
+      this.touch(upper); this.touch(lower);
+      solveTwoBoneIK(upper, lower, this.bones[name], target, pole, w * (goal.weight ?? 1));
+    }
+    this.root.updateMatrixWorld(true);
+  }
 
   // La pose de una interacción (o null para volver a la animación). `rate`: qué tan rápido entra o sale.
   setBodyPose(pose: BodyPose | null, rate = 5) {
@@ -617,6 +721,7 @@ export class CharacterRig {
         .addScaledVector(up, arm.bend.x * h)
         .addScaledVector(forward, arm.bend.y * h)
         .addScaledVector(left, arm.bend.z * h * outward);
+      if (arm.pole) pole.copy(arm.pole);
 
       const b = this.bones;
       // Tomadas, cada mano se corre medio dedo hacia un costado (la otra, hacia el otro): los dedos se intercalan.
@@ -632,6 +737,7 @@ export class CharacterRig {
       handBase.multiply(handTwist.setFromEuler(handEuler.set(arm.hand.x * d, arm.hand.y * d, arm.hand.z * d)));
       b[`${side}Hand`].quaternion.identity().slerp(handBase, arm.weight);
     }
+    this.applyCorrection();
   }
 
   /**

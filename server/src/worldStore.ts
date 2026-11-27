@@ -1,3 +1,4 @@
+import { cabinLayout } from '../../shared/src/world/cabinLayout.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { WORLD_FORMAT, type MediaRef, type WorldDoc } from '../../shared/src/world/types.ts';
@@ -35,6 +36,7 @@ export function getWorld(): WorldDoc {
     // Sin mundo guardado todavía: el jardín generado es el punto de partida.
     current = worldFromGarden();
   }
+  current = cabinLayout(current);
   return current;
 }
 

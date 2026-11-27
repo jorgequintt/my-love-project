@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { DoubleSide, Group, Mesh, MeshLambertMaterial, MeshPhongMaterial, Vector3 } from 'three';
 import { createRandom } from '@shared/random.ts';
-import { cottageRoom, insideRoom, roomLocal } from '@shared/world/cottage.ts';
+import { BED_AT, COTTAGE, HEARTH, cottageRoom, insideRoom, roomLocal } from '@shared/world/cottage.ts';
 import type { Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
 import { cabinGlass, cabinRoof, cabinWalls, type CabinWall } from '../garden/cottage';
@@ -19,7 +19,7 @@ type WallId = CabinWall['id'];
 export const wallCut = new Map<string, number>();
 export const cutKey = (house: Item, wall: WallId) => `${house.x.toFixed(2)},${house.z.toFixed(2)}:${wall}`;
 // Cuánto se ve una pared (o el techo) que tapa.
-const SEE_THROUGH = 0.16;
+const SEE_THROUGH = 0;
 const CUT_RATE = 6;
 // Más allá de esto (m) las paredes no se miran (lejos, no hay nadie adentro).
 const NEAR = 40;
@@ -88,6 +88,8 @@ export function Cabin({ house }: { house: Item }) {
   return (
     <primitive object={built.group}>
       <Fires />
+      <pointLight position={[BED_AT.x, 1.7, BED_AT.z - 0.5]} color="#ffd2a1" intensity={2.2} distance={6} decay={2} />
+      <pointLight position={[-COTTAGE.width / 2 + 1, 1.1, HEARTH.z]} color="#ffb477" intensity={2} distance={5} decay={2} />
     </primitive>
   );
 }
@@ -103,6 +105,7 @@ function seeThrough(mesh: Mesh, amount: number) {
     material.needsUpdate = true;
   }
   material.opacity = opacity;
+  mesh.visible = amount < 0.995;
 }
 
 const scratch = new Vector3();

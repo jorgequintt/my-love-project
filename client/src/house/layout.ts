@@ -1,5 +1,6 @@
+import { FEATURES } from '@shared/features.ts';
 import type { KeepThing } from '@shared/keep.ts';
-import { COTTAGE } from '@shared/world/cottage.ts';
+import { BED_AT, BED as BED_SIZE, COTTAGE } from '@shared/world/cottage.ts';
 import { furnitureEntry } from './furniture';
 
 /**
@@ -11,7 +12,7 @@ export type Placed = { key: string; item: string; x: number; z: number; r: numbe
 
 const MARGIN = 0.35;
 // La cama (fija, de la casita) ocupa su rincón: nada se dibuja encima.
-const BED = { x: -2.1, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.08 + 1.05, halfX: 0.95, halfZ: 1.15 };
+const BED = { ...BED_AT, halfX: BED_SIZE.width / 2 + 0.15, halfZ: BED_SIZE.length / 2 + 0.15 };
 
 export function decorLayout(things: Record<string, KeepThing>): Placed[] {
   const halfW = COTTAGE.width / 2 - COTTAGE.wall - MARGIN;
@@ -19,6 +20,7 @@ export function decorLayout(things: Record<string, KeepThing>): Placed[] {
   const list = Object.entries(things)
     .map(([key, thing]) => {
       const item = String(thing.fields.item ?? '');
+      if (!FEATURES.decoration && item === 'sillon') return null;
       const entry = furnitureEntry(item);
       return entry
         ? { key, item, x: Number(thing.fields.x) || 0, z: Number(thing.fields.z) || 0, r: Number(thing.fields.r) || 0, footprint: entry.footprint, createdAt: thing.createdAt }
@@ -43,7 +45,7 @@ export function decorLayout(things: Record<string, KeepThing>): Placed[] {
         z = other.z + uz * need;
       }
       // Fuera de la cama.
-      if (Math.abs(x - BED.x) < BED.halfX + p.footprint && Math.abs(z - BED.z) < BED.halfZ + p.footprint) x = BED.x + BED.halfX + p.footprint;
+      if (Math.abs(x - BED.x) < BED.halfX + p.footprint && Math.abs(z - BED.z) < BED.halfZ + p.footprint) z = BED.z + BED.halfZ + p.footprint;
       x = Math.max(-halfW, Math.min(halfW, x));
       z = Math.max(-halfD, Math.min(halfD, z));
     }

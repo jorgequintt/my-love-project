@@ -1,3 +1,4 @@
+import { FEATURES } from '@shared/features.ts';
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { FABLE, PLACEHOLDER_SONG } from '@shared/dance.ts';
@@ -343,7 +344,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             {keep && house && <HouseDecor house={house} keep={keep} />}
             {keep && <Finds3D keep={keep} spots={spots} />}
             {keep && <GardenPlants keep={keep} />}
-            {keep && <Lanterns keep={keep} net={net} />}
+            {FEATURES.farolitos && keep && <Lanterns keep={keep} net={net} />}
             {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
@@ -355,7 +356,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             <PortalPanel portal={games.portal} stats={games.stats} seats={localSeats} onReady={games.setReady} onSelect={games.select} />
           )}
           {!danceActive && !seated && <Joystick input={input} />}
-          {!danceActive && <SeatControls input={input} seat={net?.seat ?? controlled} />}
+          {!danceActive && <SeatControls paired={!!net && !net.solo && net.connected[net.seat === 0 ? 1 : 0]} input={input} seat={net?.seat ?? controlled} />}
           {/* En el claro no hay nada que tocar: solo mirar y leer, hasta el beso. */}
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
@@ -429,7 +430,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
 
       {net && <ExperienceChat net={net} top={TOP_BAR} />}
       {net && <Presence net={net} />}
-      {keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
+      {FEATURES.decoration && keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
       {keep && net && net.seat !== null && !danceActive && <FindsUI keep={keep} seat={net.seat} spots={spots} world={world} />}
       {keep && house && net && net.seat !== null && !danceActive && !seated && <GardenUI keep={keep} seat={net.seat} house={house} />}
       {keep && net && net.seat !== null && <Summary keep={keep} net={net} seat={net.seat} room={net.options.room ?? MAIN_ROOM} />}

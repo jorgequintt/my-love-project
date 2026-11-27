@@ -1,3 +1,7 @@
+import { DANCE_KISS_SECONDS } from './danceEnding.ts';
+import { HOLD_GAP } from './dance.ts';
+import { FEATURES } from './features.ts';
+import { movementScale } from './locomotion.ts';
 import type { BodyInput, BodyState, Vec2 } from './simulation.ts';
 
 /**
@@ -5,11 +9,11 @@ import type { BodyInput, BodyState, Vec2 } from './simulation.ts';
  * cargue y que ella lo tumbe. Mientras dura una, el servidor fija dónde está cada cuerpo (alrededor de un ancla) y el
  * teléfono pone las poses (client/src/couple/together.ts). Cargarla es la única en la que se camina.
  */
-export type TogetherKind = 'beso' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos';
+export type TogetherKind = 'beso' | 'manos' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos';
 
 // x, z, yaw: el ancla (el punto entre los dos y hacia dónde mira él). startedAt: hora del servidor (ms) en que empieza.
 // variant: la posición, en las que tienen varias (la cama).
-export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number };
+export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number; gettingUpAt?: number };
 
 // Las posiciones en la cama (JU-32): ella en el pecho de él, de cucharita, abrazados de frente.
 export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
@@ -17,22 +21,22 @@ export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
 export const BED_REACH = 3.5;
 
 // Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
-export const PROPOSED_TOGETHER = ['beso', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos'] as const;
+export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos'] as const;
 export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
+export const isTogetherEnabled = (kind: TogetherKind) => kind !== 'farolitos' || FEATURES.farolitos;
 export const isProposedTogether = (kind: string): kind is ProposedTogether => (PROPOSED_TOGETHER as readonly string[]).includes(kind);
 
 // A qué distancia (m, entre los dos) se puede empezar cada una. *borrador*
-export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3 };
+export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3 };
 // A qué distancia de la fogata (m, cada uno) se puede proponer.
 export const FIRE_REACH = 4.5;
 // Sentados en el tronco: a cada lado del medio (m).
 export const FIRE_SEAT_SIDE = 0.33;
 // Las que terminan solas (s). El resto, hasta que alguien se mueve o la suelta.
-export const TOGETHER_SECONDS: Partial<Record<TogetherKind, number>> = { beso: 5.2, tumbar: 8.5 };
+export const TOGETHER_SECONDS: Partial<Record<TogetherKind, number>> = { beso: DANCE_KISS_SECONDS, tumbar: 8.5 };
 // Antelación del inicio, para que empiece a la vez en los dos teléfonos (ms).
 export const TOGETHER_LEAD_MS = 300;
-// Cargándola, él camina más lento (y no corre).
-export const CARRY_SPEED = 0.62;
+// Cargarla conserva la misma respuesta del joystick, caminando y corriendo.
 // Cuánto hay que mover el joystick para levantarse de un abrazo, del picnic o de la cama (0–1), y por cuánto tiempo.
 export const LEAVE_MOVE = 0.45;
 export const LEAVE_HOLD_S = 0.25;
@@ -54,8 +58,9 @@ export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number 
   const sign = seat === 0 ? -1 : 1;
   switch (t.kind) {
     case 'beso':
+    case 'manos':
     case 'abrazo': {
-      const half = (FACE_GAP[t.kind] ?? 0.3) / 2;
+      const half = (t.kind === 'manos' ? HOLD_GAP : FACE_GAP[t.kind] ?? 0.3) / 2;
       return { pos: { x: t.x + f.x * half * sign, z: t.z + f.z * half * sign }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI };
     }
     case 'picnic':
@@ -96,8 +101,7 @@ export function stepTogether(t: Together, bodies: [BodyState, BodyState], inputs
   }
   const [el, ella] = bodies;
   const { move } = inputs[0];
-  const length = Math.hypot(move.x, move.z);
-  const scale = (length > 1 ? 1 / length : 1) * maxSpeed * CARRY_SPEED;
+  const scale = movementScale(move, maxSpeed);
   const blend = 1 - Math.exp(-8 * dt);
   el.vel.x += (move.x * scale - el.vel.x) * blend;
   el.vel.z += (move.z * scale - el.vel.z) * blend;

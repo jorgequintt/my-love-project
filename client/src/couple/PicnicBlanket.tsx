@@ -29,7 +29,7 @@ export function PicnicBlanket({ net, groundAt }: { net: Connection | null; groun
   return <primitive object={group} />;
 }
 
-function makeBlanket() {
+export function makeBlanket() {
   const group = new Group();
   const canvas = document.createElement('canvas');
   canvas.width = 8;

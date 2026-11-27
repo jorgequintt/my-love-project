@@ -1,12 +1,14 @@
+import { BED_ENTRY_SECONDS } from '../couple/bedEntry';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { KeepStore } from '../keep/store';
 import { lanternHands } from '../couple/together';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
-import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
 import { campfire, eatMarshmallow } from '../couple/campfire';
 import { coupleView } from '../couple/Couple';
 import type { Connection } from '../net/Connection';
+import { useContextAction } from './ContextActions';
 import { useConnection } from '../net/useConnection';
 import { COLORS, PALETTE, SANS, alpha } from './theme';
 
@@ -17,26 +19,28 @@ import { COLORS, PALETTE, SANS, alpha } from './theme';
  */
 type Option = { kind: TogetherKind; icon: string; label: string; only?: Seat };
 const OPTIONS: Option[] = [
+  { kind: 'manos', icon: '🤝', label: 'Tomarnos de las manos' },
   { kind: 'beso', icon: '💋', label: 'Beso' },
   { kind: 'abrazo', icon: '🤗', label: 'Abrazo' },
   { kind: 'picnic', icon: '🧺', label: 'Picnic' },
   { kind: 'cargar', icon: '💞', label: 'Cargarla', only: 0 },
   { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
-  { kind: 'cama', icon: '🛏️', label: 'A la cama' },
+  { kind: 'cama', icon: '🛏️', label: 'Un ratito juntos' },
   { kind: 'fogata', icon: '🔥', label: 'Fogata' },
   { kind: 'farolitos', icon: '🏮', label: 'Farolitos' },
 ];
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
 // Lo que dice la invitación, y el botón para aceptarla.
 const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
+  manos: ['quiere tomarte de las dos manos', 'De las manos ♡'],
   beso: ['quiere besarte', 'Besar 💋'],
   abrazo: ['quiere abrazarte', 'Abrazar 🤗'],
   picnic: ['quiere hacer un picnic contigo', 'Acostarnos 🧺'],
-  cama: ['quiere acostarse contigo', 'Acostarnos 🛏️'],
+  cama: ['te invita a un ratito de calma, abrazados', 'Contigo ♡'],
   fogata: ['quiere tostar malvaviscos contigo', 'Vamos 🔥'],
   farolitos: ['quiere soltar farolitos contigo', 'Sí ✨'],
 };
-const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo' };
+const LEAVE: Partial<Record<TogetherKind, string>> = { manos: 'Soltarnos', abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo' };
 
 export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connection; hidden: boolean; bed: Item | null; fire: { x: number; z: number } | null; keep?: KeepStore }) {
   useConnection(net);
@@ -51,10 +55,18 @@ export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connec
 
   // Mientras dura una, los botones de caminar se esconden (ver index.html).
   const busy = !!net.together;
+  const carryMovement = net.together?.kind === 'cargar' && net.seat === 0;
   useEffect(() => {
     document.body.dataset.juntos = busy ? '1' : '0';
-  }, [busy]);
+    document.body.dataset.cargando = carryMovement ? '1' : '0';
+    return () => { delete document.body.dataset.juntos; delete document.body.dataset.cargando; };
+  }, [busy, carryMovement]);
 
+  const bedNearby = !!bed && [0, 1].every(i => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= BED_REACH);
+  const canRest = net.seat !== null && !net.solo && net.connected[net.seat === 0 ? 1 : 0] && bedNearby;
+  useContextAction(!hidden && !net.together && !net.proposal && canRest
+    ? { id: 'descansar-juntos', icon: '♡', label: 'Un ratito juntos', priority: 8, run: () => net.send({ type: 'propose', kind: 'cama' }) }
+    : null);
   const me = net.seat;
   if (me === null || net.solo) return null;
   const other: Seat = me === 0 ? 1 : 0;
@@ -168,19 +180,11 @@ export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connec
       );
     }
     if (together.kind === 'cama') {
-      // En la cama: cambiar de posición (cualquiera de los dos) y levantarse.
-      const next = (together.variant + 1) % BED_POSES.length;
-      return (
-        <div style={leaveRow}>
-          <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
-            {label}
-          </button>
-          <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle }} onClick={() => net.send({ type: 'togetherVariant', variant: next })}>
-            {BED_POSES[next]} ♡
-          </button>
-        </div>
-      );
+      return <BedMoment variant={together.variant} disabled={t < BED_ENTRY_SECONDS || together.gettingUpAt !== undefined} gettingUp={together.gettingUpAt !== undefined}
+        onVariant={variant => net.send({ type: 'togetherVariant', variant })}
+        onLeave={() => net.send({ type: 'togetherEnd' })} />;
     }
+
     if (!label || !mine) return null;
     return (
       <button style={leave} onClick={() => net.send({ type: 'togetherEnd' })}>
@@ -193,7 +197,7 @@ export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connec
   const distance = Math.hypot(coupleView.x[0] - coupleView.x[1], coupleView.z[0] - coupleView.z[1]);
   const here = net.connected[other];
   // La cama solo aparece en el menú junto a la cama (los dos cerca).
-  const nearBed = !!bed && [0, 1].every((i) => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= BED_REACH);
+  const nearBed = bedNearby;
   const nearFire = !!fire && [0, 1].every((i) => Math.hypot(coupleView.x[i] - fire.x, coupleView.z[i] - fire.z) <= FIRE_REACH);
   const choose = (option: Option) => {
     setOpen(false);
@@ -208,8 +212,8 @@ export function TogetherControls({ net, hidden, bed, fire, keep }: { net: Connec
       </button>
       {open && (
         <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
-          {OPTIONS.filter((option) => (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire)).map((option) => {
-            const near = here && distance <= TOGETHER_REACH[option.kind];
+          {OPTIONS.filter((option) => isTogetherEnabled(option.kind) && (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire)).map((option) => {
+            const near = here && (option.kind === 'cama' ? nearBed : option.kind === 'fogata' ? nearFire : distance <= TOGETHER_REACH[option.kind]);
             return (
               <button key={option.kind} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
                 <span style={{ fontSize: 20 }}>{option.icon}</span>
@@ -254,6 +258,10 @@ const menu: CSSProperties = {
   background: alpha(PALETTE.dusk, 0.92),
   border: `1px solid ${alpha(PALETTE.pink, 0.4)}`,
   zIndex: 4,
+  maxHeight: 'calc(100vh - 300px - env(safe-area-inset-top))',
+  overflowY: 'auto',
+  width: 'min(240px, calc(100vw - 32px))',
+  boxSizing: 'border-box',
 };
 const menuItem = (enabled: boolean): CSSProperties => ({
   display: 'flex',
@@ -261,6 +269,7 @@ const menuItem = (enabled: boolean): CSSProperties => ({
   gap: 10,
   minWidth: 150,
   minHeight: 44,
+  flexShrink: 0,
   padding: '6px 14px',
   borderRadius: 12,
   border: 'none',
@@ -335,3 +344,26 @@ const primary: CSSProperties = {
 const secondary: CSSProperties = { ...primary, background: 'transparent', color: COLORS.overlayText, border: `1px solid ${COLORS.overlayLine}` };
 // Arriba (el teclado tapa la parte de abajo).
 const cardTop: CSSProperties = { ...card, bottom: 'auto', top: 'calc(max(12px, env(safe-area-inset-top)) + 56px)' };
+
+// Uses the same action menu and palette as the rest of the game. The middle stays free for chat.
+const bedStand: CSSProperties = {
+  position: 'fixed', left: 24, bottom: 'max(24px, env(safe-area-inset-bottom))',
+  width: 104, height: 104, borderRadius: '50%', border: `1px solid ${COLORS.overlayLine}`,
+  background: COLORS.overlay, color: COLORS.overlayText, font: `600 14px ${SANS}`, touchAction: 'manipulation', zIndex: 3,
+};
+
+export function BedMoment({ variant, disabled = false, gettingUp = false, onVariant, onLeave }: { variant: number; disabled?: boolean; gettingUp?: boolean; onVariant: (variant: number) => void; onLeave: () => void }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button style={bedStand} disabled={gettingUp} onClick={onLeave}>{gettingUp ? 'Levantándonos…' : 'Levantarnos'}</button>
+    <button style={openButton(open)} onClick={() => setOpen(!open)} aria-label="Posiciones en la cama" aria-expanded={open}>♡</button>
+    {open && <div style={menu} aria-label="Posiciones en la cama" onPointerDown={e => e.stopPropagation()}>
+      {BED_POSES.map((pose, i) => <button key={pose} aria-pressed={variant === i} disabled={disabled}
+        style={{ ...menuItem(!disabled), background: variant === i ? alpha(PALETTE.candle, 0.22) : 'transparent' }}
+        onClick={() => { onVariant(i); setOpen(false); }}>
+        <span style={{ fontSize: 20 }}>{['♡', '☾', '∞'][i]}</span>
+        <span>{['En tu pecho', 'Cucharita', 'Frente a frente'][i]}</span>
+      </button>)}
+    </div>}
+  </>;
+}

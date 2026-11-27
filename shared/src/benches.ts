@@ -5,7 +5,7 @@ import type { Vec2 } from './simulation.ts';
  * Se numeran por orden de banco en el documento del mundo (2·i y 2·i+1), igual en el servidor y en los teléfonos.
  */
 // lie: en la cama (SC-25), acostado en vez de sentado.
-export type BenchSpot = { x: number; z: number; yaw: number; bench: number; lie?: boolean };
+export type BenchSpot = { x: number; z: number; yaw: number; bench: number; lie?: boolean; stand?: Vec2 };
 
 // 44 cm entre los dos: hombro con hombro, cerca para apoyarse y abrazarse.
 const SPOT_OFFSET = 0.22;
@@ -15,19 +15,21 @@ export const SIT_REACH = 2;
 const STAND_FORWARD = 0.62;
 
 // Un banco con rotación `r` (rotation.y de three.js) tiene su frente hacia (sin r, cos r) y su eje largo en (cos r, −sin r).
-export function benchSpots(benches: readonly { x: number; z: number; r: number }[]): BenchSpot[] {
+export function benchSpots(benches: readonly { x: number; z: number; r: number; exitSideways?: boolean }[]): BenchSpot[] {
   return benches.flatMap((bench, i) =>
     [-1, 1].map((side) => ({
       x: bench.x + Math.cos(bench.r) * SPOT_OFFSET * side,
       z: bench.z - Math.sin(bench.r) * SPOT_OFFSET * side,
       yaw: bench.r,
       bench: i,
+      ...(bench.exitSideways ? { stand: { x: bench.x + Math.cos(bench.r) * 1.35 * side, z: bench.z - Math.sin(bench.r) * 1.35 * side } } : {}),
     })),
   );
 }
 
 // Dónde queda parado quien se levanta de ese lugar.
 export function standingSpot(spot: BenchSpot): Vec2 {
+  if (spot.stand) return { ...spot.stand };
   // De la cama se baja por los pies (fuera de su caja).
   const forward = spot.lie ? 0.7 : STAND_FORWARD;
   return { x: spot.x + Math.sin(spot.yaw) * forward, z: spot.z + Math.cos(spot.yaw) * forward };

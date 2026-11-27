@@ -1,3 +1,4 @@
+import { cabinLayout } from '@shared/world/cabinLayout.ts';
 // Todo lo que la experiencia necesita se descarga en la sala de espera, mientras chatean.
 // Durante la experiencia no se descarga nada más.
 
@@ -120,7 +121,7 @@ export class Preloader {
     if (!this.worldFresh) {
       report('jardín');
       await serverReady;
-      const world = this.token ? await fetchWorld(this.token) : worldFromGarden();
+      const world = cabinLayout(this.token ? await fetchWorld(this.token) : worldFromGarden());
       // Solo se descargan las fotos y sonidos que usan los eventos, y solo los que falten.
       const pending = referencedMedia(world).filter((m) => !this.media.images[m.id] && !this.media.audio[m.id]);
       const totalBytes = pending.reduce((sum, m) => sum + m.bytes, 0) || 1;
