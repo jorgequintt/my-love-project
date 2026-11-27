@@ -60,7 +60,7 @@ export const occluderFade = {
   near: { value: 0 },
 };
 // Qué tan ancho es el túnel que se desvanece alrededor de la línea (m), y cuánto antes del personaje termina.
-const FADE_RADIUS = 1.1;
+const FADE_RADIUS = 1.5;
 const FADE_BEFORE = 0.9;
 export function fading<T extends MeshLambertMaterial>(material: T) {
   material.onBeforeCompile = (shader) => {
@@ -97,18 +97,17 @@ export function fading<T extends MeshLambertMaterial>(material: T) {
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
         if (uFadeOn > 0.5) {
-          if (uFadeNear > 0.0 && distance(vFadeWorld, uFadeFrom) < uFadeNear) discard;
+          if (uFadeNear > 0.0 && vFadeWorld.y > 0.3 && distance(vFadeWorld, uFadeFrom) < uFadeNear) discard;
           vec3 line = uFadeTo - uFadeFrom;
           float length2 = max(dot(line, line), 0.0001);
           float along = dot(vFadeWorld - uFadeFrom, line) / length2;
           float before = 1.0 - ${FADE_BEFORE.toFixed(2)} / sqrt(length2);
           if (along > 0.0 && along < before) {
             float away = length(vFadeWorld - (uFadeFrom + line * along));
-            // Más transparente en el centro del túnel; el borde, de a poco. Tramado de 4×4 píxeles.
-            float fade = 1.0 - smoothstep(${(FADE_RADIUS * 0.45).toFixed(2)}, ${FADE_RADIUS.toFixed(2)}, away);
-            vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-            float threshold = (mod(cell.x * 2.0 + cell.y * 3.0, 4.0) * 4.0 + mod(cell.x + cell.y * 2.0, 4.0) + 0.5) / 16.0;
-            if (fade * 0.85 > threshold) discard;
+            // Entero y de una vez, sin tramado a medias (Jorge, 27 nov: «evitar tener que ver la transición»), y
+            // con un túnel ancho, para que se quite antes de llegar a tapar.
+            // (Lo bajito, como el piso, las alfombras y el pasto, no tapa: se queda.)
+            if (away < ${FADE_RADIUS.toFixed(2)} && vFadeWorld.y > 0.3) discard;
           }
         }`,
       );

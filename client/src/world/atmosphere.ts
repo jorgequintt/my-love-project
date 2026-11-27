@@ -46,9 +46,10 @@ const DAY: Atmosphere = {
   skyHorizon: '#a6d6f2',
   skyGlow: '#fff1c4',
   // (Menos luz ambiente y más tibia: con tanta luz blanca de todos lados los personajes se veían pálidos.)
-  sunColor: '#fff0d0',
+  // (Y rosada, no amarillenta: Jorge, 27 nov.)
+  sunColor: '#fff0e6',
   sunIntensity: 2.6,
-  ambientColor: '#d4dcc8',
+  ambientColor: '#ead2da',
   ambientIntensity: 0.95,
   fogNear: 45,
   fogFar: 230,

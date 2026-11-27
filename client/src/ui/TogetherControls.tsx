@@ -48,7 +48,9 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
 };
 const LEAVE: Partial<Record<TogetherKind, string>> = { manos: 'Soltarnos', abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo', regazo: 'Levantarnos' };
 
-export function TogetherControls({ net, hidden, bed, fire, lap, keep }: { net: Connection; hidden: boolean; bed: Item | null; fire: { x: number; z: number } | null; lap?: { x: number; z: number } | null; keep?: KeepStore }) {
+const canTogetherHere = (net: Connection) => net.seat !== null && !net.solo && net.connected[net.seat === 0 ? 1 : 0];
+
+export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fire, lap, keep }: { net: Connection; hidden: boolean; busyElsewhere?: boolean; bed: Item | null; fire: { x: number; z: number } | null; lap?: { x: number; z: number } | null; keep?: KeepStore }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
   const [wish, setWish] = useState('');
@@ -72,6 +74,13 @@ export function TogetherControls({ net, hidden, bed, fire, lap, keep }: { net: C
   const canRest = net.seat !== null && !net.solo && net.connected[net.seat === 0 ? 1 : 0] && bedNearby;
   useContextAction(!hidden && !net.together && !net.proposal && canRest
     ? { id: 'descansar-juntos', icon: '♡', label: 'Un ratito juntos', priority: 8, run: () => net.send({ type: 'propose', kind: 'cama' }) }
+    : null);
+  // Junto al sofá del fuego (los dos cerca), «En mis piernas» también sale en el botón de acción (Jorge, 27 nov: «¿cómo
+  // puedo hacer que se siente en mis piernas? No veo opción»).
+  const lapNearby = !!lap && [0, 1].every((i) => Math.hypot(coupleView.x[i] - lap.x, coupleView.z[i] - lap.z) <= LAP_REACH);
+  // (También sentados en el sofá: ahí es donde se le ocurre a uno.)
+  useContextAction(!busyElsewhere && !net.together && !net.proposal && canTogetherHere(net) && lapNearby
+    ? { id: 'en-mis-piernas', icon: '🛋️', label: net.seat === 0 ? 'En mis piernas' : 'En tus piernas', priority: 9, run: () => net.send({ type: 'propose', kind: 'regazo' }) }
     : null);
   const me = net.seat;
   if (me === null || net.solo) return null;
@@ -235,12 +244,15 @@ export function TogetherControls({ net, hidden, bed, fire, lap, keep }: { net: C
       </button>
       {open && (
         <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
-          {OPTIONS.filter((option) => isTogetherEnabled(option.kind) && (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire) && (option.kind !== 'regazo' || nearLap)).map((option) => {
+          {OPTIONS.filter((option) => isTogetherEnabled(option.kind) && (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire)).map((option) => {
             const near = here && (option.kind === 'cama' ? nearBed : option.kind === 'fogata' ? nearFire : option.kind === 'regazo' ? nearLap : distance <= TOGETHER_REACH[option.kind]);
             return (
               <button key={option.kind + option.label} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
                 <span style={{ fontSize: 20 }}>{option.icon}</span>
-                <span>{option.label}</span>
+                <span>
+                  {option.label}
+                  {option.kind === 'regazo' && !nearLap && <span style={where}>en el sofá del fuego</span>}
+                </span>
               </button>
             );
           })}
@@ -302,6 +314,7 @@ const menuItem = (enabled: boolean): CSSProperties => ({
   font: `600 15px ${SANS}`,
   textAlign: 'left',
 });
+const where: CSSProperties = { display: 'block', font: `11px ${SANS}`, color: COLORS.muted };
 const hint: CSSProperties = { margin: '2px 4px 0', color: COLORS.muted, font: `12px ${SANS}`, minHeight: 14 };
 
 const bottom = 'calc(max(24px, env(safe-area-inset-bottom)) + 68px)';

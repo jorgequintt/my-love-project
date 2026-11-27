@@ -367,7 +367,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
           <ContextSlot />
-          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} bed={world.objects.bed?.[0] ?? null} fire={fire} lap={lap} keep={keep} />}
+          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} busyElsewhere={!!scene || danceActive} bed={world.objects.bed?.[0] ?? null} fire={fire} lap={lap} keep={keep} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (

@@ -41,11 +41,12 @@ export const FIRE_BENCH = { x: FIRE_AT.x, z: FIRE_AT.z + 1.35, half: 0.85 };
 // dos. x, z: donde queda la cadera de quien se sienta (al medio del sofá); yaw: hacia dónde mira (local).
 export const LAP_SOFA = { x: -3.85, z: 0, yaw: -Math.PI / 2 };
 export const SIDE_SOFA = { x: -5.2, z: 4.12, yaw: Math.PI };
-export const TEA_TABLE = { x: -4.75, z: 2.7 };
+// La mesita de las tazas, centrada delante del sofá de la pared del frente (Jorge, 27 nov).
+export const TEA_TABLE = { x: SIDE_SOFA.x, z: 3.0 };
 // Sofá: largo, y desde la cadera hasta la cara del respaldo (m).
 export const SOFA = { length: 2.0, back: 0.24, seat: 0.42 };
 // A qué distancia del sofá del fuego (m, cada uno) se puede proponer «En mis piernas».
-export const LAP_REACH = 3;
+export const LAP_REACH = 3.5;
 /** El sofá del fuego, en el mundo: la cadera de él al sentarse y hacia dónde mira. */
 export function lapSofa(house: Item) {
   return { ...toWorld(house, LAP_SOFA.x, LAP_SOFA.z), yaw: house.r + LAP_SOFA.yaw };

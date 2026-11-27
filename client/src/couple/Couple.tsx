@@ -659,6 +659,9 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     const mine = state.bodies[net?.seat ?? input.touchTarget];
     if (state.holding) aim.copy(focus);
     else aim.set(mine.pos.x, 0, mine.pos.z);
+    // Tumbado: la cámara de siempre, pero mirando al medio de los dos (él queda acostado detrás de sus pies).
+    const tackled = net?.together?.kind === 'tumbar' ? net.together : null;
+    if (tackled) aim.set(tackled.x - Math.sin(tackled.yaw) * 0.85, 0, tackled.z - Math.cos(tackled.yaw) * 0.85);
     // Acostado (SC-25): se mira el medio de la cama (el cuerpo va de los pies hacia la cabecera), desde los pies.
     const lyingNow = mine.seat !== null && world.seats?.[mine.seat]?.lie === true;
     lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
@@ -800,7 +803,7 @@ const bubbleStyle: CSSProperties = {
 
 const shotPosition = new Vector3();
 // Adentro de la casa, lo que queda a menos de esto (m) de la cámara no se dibuja.
-const INDOOR_CLEAR = 2.2;
+const INDOOR_CLEAR = 3.2;
 const togetherCam = new Vector3();
 const togetherLook = new Vector3();
 const shotLook = new Vector3();

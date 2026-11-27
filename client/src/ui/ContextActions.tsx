@@ -84,10 +84,12 @@ export function ContextSlot() {
 }
 
 // Justo encima del botón del chat (Jorge, 27 nov: «queda muy al centro de la pantalla»): entre el joystick y la mano
-// del iPhone 7 caben unos 90 px, así que el ícono arriba y el nombre chiquito abajo, en dos líneas si hace falta.
+// del iPhone 7 caben unos 95 px, así que el ícono arriba y el nombre chiquito abajo, en dos líneas si hace falta.
 const slot: CSSProperties = {
   position: 'fixed',
-  left: '50%',
+  // El mismo centro que el botón del chat (a medio camino entre el joystick, que termina en 152 px, y la mano, que
+  // empieza en 100vw − 128 px): en el iPhone 7 quedan 95 px, el botón mide 80.
+  left: 'calc(50% + 12px)',
   bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 60px)',
   transform: 'translateX(-50%)',
   display: 'flex',
@@ -102,7 +104,7 @@ const main: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   gap: 2,
-  width: 88,
+  width: 80,
   minHeight: 52,
   padding: '5px 6px',
   borderRadius: 16,

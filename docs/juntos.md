@@ -212,6 +212,22 @@ siguiente. Nada se publica sin Jorge.
   brillo mientras se tuesta.
 - **JU-109** *decidido* — El agua, verde azulada de bosque, con poco cielo reflejado; de noche, oscura.
 
+## Tercera vuelta (27 nov, tarde, `observations/juntos-5.md`)
+
+- **JU-110** *decidido* — Lo que tapa (entre la cámara y ustedes, en un túnel de 1,5 m) desaparece entero y de una vez,
+  sin tramado; adentro de la casa, también todo lo que queda a menos de 3,2 m de la cámara. Lo bajito (piso, alfombras,
+  pasto) se queda. Reemplaza el tramado de SV-15.
+- **JU-111** *decidido* — La luz del día, rosada (no amarillenta) para la piel.
+- **JU-112** *decidido* — El botón de acción con el mismo centro que el del chat, 80 px de ancho.
+- **JU-113** *decidido* — Al cambiar el mundo a mano hay que subir su `revision`: si no, el teléfono se queda con el que
+  ya tenía (por eso el columpio seguía).
+- **JU-114** *decidido* — Tumbarlo sin toma de cámara: la de siempre, mirando al medio de los dos.
+- **JU-115** *decidido* — «En mis piernas» siempre en el menú ♡ (apagada lejos del sofá, con «en el sofá del fuego») y en
+  el botón de acción junto al sofá del fuego, también estando sentados.
+- **JU-116** *decidido* — La mesita de las tazas, centrada delante del sofá de la pared del frente.
+- **JU-117** *decidido* — En la fogata, más juntos (0,24 m a cada lado), y la mano de ella en el tronco con la palma
+  hacia abajo.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

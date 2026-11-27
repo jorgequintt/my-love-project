@@ -801,9 +801,9 @@ function byTheFire(t: Together, ground: number): Frame {
       const hl = new Vector3();
       her.basis(hf, hl);
       him.setArmGoal('Right', her.boneWorld('Spine', new Vector3()).addScaledVector(hf, -0.1).addScaledVector(hl, -0.1), 1, 'embrace', hf.clone(), { curl: 30 });
-      const beside = her.boneWorld('Hips', new Vector3()).addScaledVector(hl, 0.2).addScaledVector(hf, 0.04);
+      const beside = her.boneWorld('Hips', new Vector3()).addScaledVector(hl, 0.16).addScaledVector(hf, 0.04);
       beside.y = ground + FIRE_LOG_TOP + 0.02;
-      her.setArmGoal('Left', beside, 1, 'relaxed', hf.clone(), { curl: 20 });
+      her.setArmGoal('Left', beside, 1, 'relaxed', UP.clone().negate(), { curl: 20 });
     },
   };
 }
@@ -971,12 +971,7 @@ export function togetherShot(t: Together, time: number, ground: number, position
       look.set(t.x, ground + s.look, t.z).addScaledVector(fb, -0.1);
       return true;
     }
-    case 'tumbar': {
-      const s = SHOTS.tackle;
-      position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
-      look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.8);
-      return true;
-    }
+    // Tumbarlo: sin toma propia, la cámara de siempre (Jorge, 27 nov: «no hagamos que la cámara se acerque y enfoque»).
     default:
       return false;
   }

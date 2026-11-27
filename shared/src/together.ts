@@ -39,7 +39,8 @@ export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3,
 // A qué distancia de la fogata (m, cada uno) se puede proponer.
 export const FIRE_REACH = 4.5;
 // Sentados en el tronco: a cada lado del medio (m).
-export const FIRE_SEAT_SIDE = 0.33;
+// (Bien juntitos: Jorge, 27 nov.)
+export const FIRE_SEAT_SIDE = 0.24;
 // Las que terminan solas (s). El resto, hasta que alguien se mueve o la suelta.
 export const TOGETHER_SECONDS: Partial<Record<TogetherKind, number>> = { beso: DANCE_KISS_SECONDS, tumbar: 8.5 };
 // Antelación del inicio, para que empiece a la vez en los dos teléfonos (ms).
