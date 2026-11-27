@@ -1,5 +1,6 @@
 import { neighborSpot, SIT_REACH, standingSpot, type BenchSpot } from './benches.ts';
 import type { Room } from './world/cottage.ts';
+import { carried, stepTogether, type Together } from './together.ts';
 
 export type Side = 'Left' | 'Right';
 export type Vec2 = { x: number; z: number };
@@ -36,6 +37,8 @@ export type BodyState = {
 export type CoupleState = {
   bodies: [BodyState, BodyState];
   holding: boolean;
+  // Una interacción de los dos en curso (besarse, abrazarse… ver together.ts), o null.
+  together?: Together | null;
 };
 
 export const LEADER = 0;
@@ -185,6 +188,24 @@ export function stepCouple(
   // dividiendo por dt, y un 0/0 dejaría NaN para siempre (y a los personajes en pose T).
   if (!(dt > 0)) return;
   const { bodies } = state;
+  if (state.together) {
+    state.holding = false;
+    const el = bodies[0];
+    const from = { ...el.pos };
+    stepTogether(state.together, bodies, inputs, params[0].maxSpeed, dt);
+    if (state.together.kind === 'cargar') {
+      // Cargándola, él camina (sin atravesar nada) y ella va en sus brazos.
+      resolveWorld(el, world);
+      carried(el, bodies[1]);
+      const vx = (el.pos.x - from.x) / dt;
+      const vz = (el.pos.z - from.z) / dt;
+      const speed = Math.hypot(vx, vz);
+      el.speed += (speed - el.speed) * (1 - Math.exp(-SPEED_SMOOTHING * dt));
+      if (speed > 0.08) el.yaw += shortestAngle(Math.atan2(vx, vz) - el.yaw) * (1 - Math.exp(-TURN_RATE * dt));
+      bodies[1].yaw = el.yaw;
+    }
+    return;
+  }
   const seats = world.seats ?? [];
   updateSeats(bodies, inputs, seats);
   const previous = bodies.map((b) => ({ ...b.pos }));

@@ -1,0 +1,109 @@
+import type { BodyInput, BodyState, Vec2 } from './simulation.ts';
+
+/**
+ * Las interacciones de los dos (docs/juntos.md, JU-10 a JU-16): besarse, abrazarse, acostarse de picnic, que él la
+ * cargue y que ella lo tumbe. Mientras dura una, el servidor fija dónde está cada cuerpo (alrededor de un ancla) y el
+ * teléfono pone las poses (client/src/couple/together.ts). Cargarla es la única en la que se camina.
+ */
+export type TogetherKind = 'beso' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama';
+
+// x, z, yaw: el ancla (el punto entre los dos y hacia dónde mira él). startedAt: hora del servidor (ms) en que empieza.
+// variant: la posición, en las que tienen varias (la cama).
+export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number };
+
+// Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
+export const PROPOSED_TOGETHER = ['beso', 'abrazo', 'picnic', 'cama'] as const;
+export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
+export const isProposedTogether = (kind: string): kind is ProposedTogether => (PROPOSED_TOGETHER as readonly string[]).includes(kind);
+
+// A qué distancia (m, entre los dos) se puede empezar cada una. *borrador*
+export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4 };
+// Las que terminan solas (s). El resto, hasta que alguien se mueve o la suelta.
+export const TOGETHER_SECONDS: Partial<Record<TogetherKind, number>> = { beso: 5.2, tumbar: 8.5 };
+// Antelación del inicio, para que empiece a la vez en los dos teléfonos (ms).
+export const TOGETHER_LEAD_MS = 300;
+// Cargándola, él camina más lento (y no corre).
+export const CARRY_SPEED = 0.62;
+// Cuánto hay que mover el joystick para levantarse de un abrazo, del picnic o de la cama (0–1), y por cuánto tiempo.
+export const LEAVE_MOVE = 0.45;
+export const LEAVE_HOLD_S = 0.25;
+// Tumbado, él no se puede levantar antes de esto (s): primero los besos.
+export const TUMBAR_LOCK_S = 3;
+
+// Distancia entre los dos de pie, de frente (m, entre los pies). *borrador*: se ajusta mirando las poses.
+export const FACE_GAP: Partial<Record<TogetherKind, number>> = { beso: 0.34, abrazo: 0.28 };
+// Picnic: cada uno a este lado del centro de la manta (m).
+export const PICNIC_SIDE = 0.24;
+
+const forward = (yaw: number): Vec2 => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
+const left = (yaw: number): Vec2 => ({ x: Math.cos(yaw), z: -Math.sin(yaw) });
+
+/** Dónde queda el cuerpo de cada uno (0 Él, 1 Ella) y hacia dónde mira, en las que no se camina. */
+export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number } {
+  const f = forward(t.yaw);
+  const l = left(t.yaw);
+  const sign = seat === 0 ? -1 : 1;
+  switch (t.kind) {
+    case 'beso':
+    case 'abrazo': {
+      const half = (FACE_GAP[t.kind] ?? 0.3) / 2;
+      return { pos: { x: t.x + f.x * half * sign, z: t.z + f.z * half * sign }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI };
+    }
+    case 'picnic':
+      // Lado a lado: él a la izquierda de la manta (mirando hacia donde quedan los pies), ella a la derecha.
+      return { pos: { x: t.x - l.x * PICNIC_SIDE * sign, z: t.z - l.z * PICNIC_SIDE * sign }, yaw: t.yaw };
+    case 'tumbar':
+      return { pos: { x: t.x, z: t.z }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI };
+    default:
+      return { pos: { x: t.x, z: t.z }, yaw: t.yaw };
+  }
+}
+
+/** Un cuadro de la simulación con una interacción en curso: los cuerpos quedan en su lugar o, cargándola, ella va con él. */
+export function stepTogether(t: Together, bodies: [BodyState, BodyState], inputs: readonly [BodyInput, BodyInput], maxSpeed: number, dt: number) {
+  for (const body of bodies) {
+    body.seat = null;
+    body.cuddling = false;
+    body.offering = false;
+  }
+  if (t.kind !== 'cargar') {
+    bodies.forEach((body, i) => {
+      const { pos, yaw } = arrangement(t, i as 0 | 1);
+      body.pos = { ...pos };
+      body.yaw = yaw;
+      body.vel = { x: 0, z: 0 };
+      body.speed = 0;
+    });
+    return;
+  }
+  const [el, ella] = bodies;
+  const { move } = inputs[0];
+  const length = Math.hypot(move.x, move.z);
+  const scale = (length > 1 ? 1 / length : 1) * maxSpeed * CARRY_SPEED;
+  const blend = 1 - Math.exp(-8 * dt);
+  el.vel.x += (move.x * scale - el.vel.x) * blend;
+  el.vel.z += (move.z * scale - el.vel.z) * blend;
+  el.pos.x += el.vel.x * dt;
+  el.pos.z += el.vel.z * dt;
+  carried(el, ella);
+}
+
+// Ella, en brazos: donde está él, mirando hacia donde mira él.
+export function carried(el: BodyState, ella: BodyState) {
+  ella.pos = { ...el.pos };
+  ella.yaw = el.yaw;
+  ella.vel = { ...el.vel };
+  ella.speed = 0;
+}
+
+/** El ancla al empezar: entre los dos, mirando él hacia ella (o, de picnic y cargándola, hacia donde ya mira él). */
+export function togetherAnchor(kind: TogetherKind, el: BodyState, ella: BodyState): { x: number; z: number; yaw: number } {
+  const dx = ella.pos.x - el.pos.x;
+  const dz = ella.pos.z - el.pos.z;
+  const toward = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : el.yaw;
+  if (kind === 'picnic') return { x: (el.pos.x + ella.pos.x) / 2, z: (el.pos.z + ella.pos.z) / 2, yaw: el.yaw };
+  if (kind === 'cargar') return { x: el.pos.x, z: el.pos.z, yaw: el.yaw };
+  // Ella corre hacia él y lo tumba donde está: mirándola a ella.
+  if (kind === 'tumbar') return { x: el.pos.x, z: el.pos.z, yaw: toward };
+  return { x: (el.pos.x + ella.pos.x) / 2, z: (el.pos.z + ella.pos.z) / 2, yaw: toward };
+}

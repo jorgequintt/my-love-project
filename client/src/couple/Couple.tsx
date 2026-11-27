@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { BED, clampToRoom, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
+import { TogetherAnimator, togetherShot } from './together';
 import { emitCall } from '../experience/calls';
 import { emitForest } from '../finds/events';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -186,6 +187,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   }, [doc]);
   const world = useMemo(() => worldCollision(doc), [doc]);
   const floors = useMemo(() => floorsOf(doc), [doc]);
+  // Las interacciones de los dos (besarse, abrazarse…, docs/juntos.md): las poses encima de la simulación.
+  const togetherAnim = useMemo(() => new TogetherAnimator(), []);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
   const indoor = useRef(0);
@@ -438,6 +441,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         const theirs = partnerStale || !net.snapshot ? IDLE_INPUT : net.snapshot.inputs[partner];
         inputs = own === 0 ? [mine, theirs] : [theirs, mine];
       }
+      // Lo que dice el servidor de la interacción en curso: la simulación local hace lo mismo (sin predecir pasos).
+      state.together = net?.together ?? null;
       stepCouple(state, params, inputs, dt, world);
       if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current && performance.now() > holdReconcileUntil.current) {
         appliedSnapshotAt.current = net.snapshotReceivedAt;
@@ -495,6 +500,11 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         else rig.animate({ mode: 'walk', speed: body.speed }, dt);
       });
       wasHolding.current = state.holding;
+      // Las interacciones: las raíces y las poses encima de donde los puso la simulación.
+      const together = net?.together ?? null;
+      const togetherT = together && net ? (net.serverNow() - together.startedAt) / 1000 : 0;
+      togetherAnim.apply(rigs, together, togetherT, together ? floorHeightAt(floors, together.x, together.z) : 0, dt);
+      if (togetherAnim.busy) rigs.forEach((rig) => rig.root.updateMatrixWorld(true));
       // Saltos y llamados: los propios al tocar el botón; los del otro, cuando llegan sus controles.
       const now = performance.now();
       rigs.forEach((rig, i) => {
@@ -528,6 +538,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
           const holder = critter[7];
           if (holder === 0 || holder === 1) carryInArms(rigs[holder]);
         }
+        // Abrazados (o cargándola…): las manos van sobre el otro.
+        togetherAnim.arms(rigs);
       }
       publishSeatStatus(input, state, mine, world.seats ?? []);
       if (beatRingRef.current) beatRingRef.current.style.opacity = '0';
@@ -585,6 +597,15 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       const glide = 1 - Math.exp(-0.8 * dt);
       camera.position.lerp(cameraGoal.copy(shot.position), glide);
       cameraLook.lerp(shot.look, glide);
+      camera.lookAt(cameraLook);
+      return;
+    }
+    // Abrazados, de picnic, tumbados: una toma para verlos a los dos (JU-14).
+    const together = net?.together ?? null;
+    if (together && togetherShot(together, (net!.serverNow() - together.startedAt) / 1000, floorHeightAt(floors, together.x, together.z), togetherCam, togetherLook, world)) {
+      const glide = 1 - Math.exp(-1.6 * dt);
+      camera.position.lerp(togetherCam, glide);
+      cameraLook.lerp(togetherLook, glide);
       camera.lookAt(cameraLook);
       return;
     }
@@ -733,6 +754,8 @@ const bubbleStyle: CSSProperties = {
 };
 
 const shotPosition = new Vector3();
+const togetherCam = new Vector3();
+const togetherLook = new Vector3();
 const shotLook = new Vector3();
 const ease = (t: number) => t * t * (3 - 2 * t);
 

@@ -18,6 +18,7 @@ import { EMPTY_STATS, type MinigameStats } from '@shared/minigames/catalog.ts';
 import { CLOSED_PORTAL, type PortalState } from '@shared/portal.ts';
 import type { BodyInput, BodyParams } from '@shared/simulation.ts';
 import { remoteLog } from './remoteLog';
+import type { Together } from '@shared/together.ts';
 import { serverReady, serverWsUrl } from './server';
 
 // 'unauthorized': el servidor rechazó la sesión (por ejemplo, cambió la contraseña).
@@ -79,6 +80,8 @@ export class Connection {
   dance: DanceStartMessage | null = null;
   // Una propuesta pendiente (bailar en el claro, o el beso) y de quién.
   proposal: Proposal | null = null;
+  // La interacción de los dos en curso (besarse, abrazarse… ver shared/together.ts). startedAt en hora del servidor.
+  together: Together | null = null;
   // Ya bailaron en el claro: el jardín queda de noche.
   night = false;
   readonly pulses: PulseMessage[] = [];
@@ -175,6 +178,8 @@ export class Connection {
     this.pingTimer = null;
     this.connected = [false, false];
     this.typing = [false, false];
+    // Sin el servidor no hay abrazo: cada uno queda libre (sin conexión, juega solo).
+    this.together = null;
     // Las fotos viejas del servidor ya no valen: sin conexión manda el teléfono.
     this.snapshot = null;
     if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
@@ -347,6 +352,7 @@ export class Connection {
         this.changed();
         this.dance = message.dance;
         this.proposal = message.proposal ?? null;
+        this.together = message.together ?? null;
         this.night = message.night ?? false;
         // Al volver a mitad del baile, los pasos ya ganados llegan juntos en la bienvenida.
         this.pulses.length = 0;
@@ -404,6 +410,10 @@ export class Connection {
         break;
       case 'proposal':
         this.proposal = message.proposal;
+        this.changed();
+        break;
+      case 'together':
+        this.together = message.together;
         this.changed();
         break;
       case 'night':

@@ -1,0 +1,210 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
+import { TOGETHER_REACH, TUMBAR_LOCK_S, isProposedTogether, type TogetherKind } from '@shared/together.ts';
+import { coupleView } from '../couple/Couple';
+import type { Connection } from '../net/Connection';
+import { useConnection } from '../net/useConnection';
+import { COLORS, PALETTE, SANS, alpha } from './theme';
+
+/**
+ * Las interacciones de los dos (docs/juntos.md, JU-15): un botón «Juntos» encima de «Saltar» abre el menú (con ícono y
+ * texto; las que no se pueden ahora, apagadas). Al otro le llega la invitación (JU-10, JU-11: tiene que aceptar).
+ * Mientras dura, el botón para soltarse, si le toca (cargarla: solo Él la baja).
+ */
+type Option = { kind: TogetherKind; icon: string; label: string; only?: Seat };
+const OPTIONS: Option[] = [
+  { kind: 'beso', icon: '💋', label: 'Beso' },
+  { kind: 'abrazo', icon: '🤗', label: 'Abrazo' },
+  { kind: 'picnic', icon: '🧺', label: 'Picnic' },
+  { kind: 'cargar', icon: '💞', label: 'Cargarla', only: 0 },
+  { kind: 'tumbar', icon: '💥', label: 'Tumbarlo', only: 1 },
+];
+const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
+// Lo que dice la invitación, y el botón para aceptarla.
+const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
+  beso: ['quiere besarte', 'Besar 💋'],
+  abrazo: ['quiere abrazarte', 'Abrazar 🤗'],
+  picnic: ['quiere hacer un picnic contigo', 'Acostarnos 🧺'],
+  cama: ['quiere acostarse contigo', 'Acostarnos 🛏️'],
+};
+const LEAVE: Partial<Record<TogetherKind, string>> = { abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme' };
+
+export function TogetherControls({ net, hidden }: { net: Connection; hidden: boolean }) {
+  useConnection(net);
+  const [open, setOpen] = useState(false);
+  // La distancia entre los dos cambia sin avisar a la interfaz: se mira unas veces por segundo.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((n) => n + 1), 400);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const me = net.seat;
+  if (me === null || net.solo) return null;
+  const other: Seat = me === 0 ? 1 : 0;
+  const proposal = net.proposal;
+  const together = net.together;
+
+  if (proposal && isProposedTogether(proposal.kind)) {
+    if (proposal.from === other) {
+      const [question, accept] = INVITE[proposal.kind] ?? ['te invita', 'Sí ♡'];
+      return (
+        <div style={card}>
+          <p style={cardText}>
+            {name(other)} {question}
+          </p>
+          <div style={row}>
+            <button style={secondary} onClick={() => net.send({ type: 'respond', accept: false })}>
+              Ahora no
+            </button>
+            <button style={primary} onClick={() => net.send({ type: 'respond', accept: true })}>
+              {accept}
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div style={card}>
+        <p style={cardText}>Esperando a {name(other)}…</p>
+        <button style={secondary} onClick={() => net.send({ type: 'respond', accept: false })}>
+          Cancelar
+        </button>
+      </div>
+    );
+  }
+
+  if (together) {
+    const t = (net.serverNow() - together.startedAt) / 1000;
+    const label = LEAVE[together.kind];
+    const mine = together.kind === 'cargar' ? me === 0 : together.kind === 'tumbar' ? me === 0 && t > TUMBAR_LOCK_S : together.kind !== 'beso';
+    if (!label || !mine) return null;
+    return (
+      <button style={leave} onClick={() => net.send({ type: 'togetherEnd' })}>
+        {label}
+      </button>
+    );
+  }
+
+  if (hidden) return null;
+  const distance = Math.hypot(coupleView.x[0] - coupleView.x[1], coupleView.z[0] - coupleView.z[1]);
+  const here = net.connected[other];
+  const choose = (option: Option) => {
+    setOpen(false);
+    if (option.kind === 'cargar' || option.kind === 'tumbar') net.send({ type: 'together', kind: option.kind });
+    else net.send({ type: 'propose', kind: option.kind as 'beso' });
+  };
+
+  return (
+    <>
+      <button style={openButton(open)} onClick={() => setOpen(!open)} aria-label="Juntos">
+        ♡
+      </button>
+      {open && (
+        <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
+          {OPTIONS.filter((option) => option.only === undefined || option.only === me).map((option) => {
+            const near = here && distance <= TOGETHER_REACH[option.kind];
+            return (
+              <button key={option.kind} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
+                <span style={{ fontSize: 20 }}>{option.icon}</span>
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+          <p style={hint}>{!here ? `${name(other)} no está` : distance > 3 ? `Acércate a ${name(other)}` : ' '}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+// Encima de «Saltar» (que está encima de la mano).
+const EMOTE_SIZE = 50;
+const openButton = (active: boolean): CSSProperties => ({
+  position: 'fixed',
+  right: 28,
+  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 176px)',
+  width: EMOTE_SIZE,
+  height: EMOTE_SIZE,
+  borderRadius: '50%',
+  display: 'grid',
+  placeItems: 'center',
+  font: `700 22px ${SANS}`,
+  color: active ? COLORS.onCandle : PALETTE.pink,
+  background: active ? COLORS.candle : COLORS.overlay,
+  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
+  touchAction: 'manipulation',
+  zIndex: 3,
+});
+const menu: CSSProperties = {
+  position: 'fixed',
+  right: 16,
+  bottom: 'calc(max(24px, env(safe-area-inset-bottom)) + 236px)',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+  padding: 8,
+  borderRadius: 18,
+  background: alpha(PALETTE.dusk, 0.92),
+  border: `1px solid ${alpha(PALETTE.pink, 0.4)}`,
+  zIndex: 4,
+};
+const menuItem = (enabled: boolean): CSSProperties => ({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  minWidth: 150,
+  minHeight: 44,
+  padding: '6px 14px',
+  borderRadius: 12,
+  border: 'none',
+  background: enabled ? alpha(PALETTE.pink, 0.16) : 'transparent',
+  color: COLORS.text,
+  opacity: enabled ? 1 : 0.4,
+  font: `600 15px ${SANS}`,
+  textAlign: 'left',
+});
+const hint: CSSProperties = { margin: '2px 4px 0', color: COLORS.muted, font: `12px ${SANS}`, minHeight: 14 };
+
+const bottom = 'calc(max(24px, env(safe-area-inset-bottom)) + 68px)';
+const leave: CSSProperties = {
+  position: 'fixed',
+  left: '50%',
+  bottom,
+  transform: 'translateX(calc(-50% + 12px))',
+  padding: '11px 22px',
+  borderRadius: 999,
+  border: `1px solid ${alpha(PALETTE.pink, 0.6)}`,
+  background: COLORS.overlay,
+  color: COLORS.overlayText,
+  font: `600 15px ${SANS}`,
+  touchAction: 'manipulation',
+  zIndex: 3,
+};
+const card: CSSProperties = {
+  position: 'fixed',
+  left: '50%',
+  bottom,
+  transform: 'translateX(-50%)',
+  width: 'min(84vw, 300px)',
+  padding: '14px 16px',
+  borderRadius: 18,
+  background: alpha(PALETTE.dusk, 0.94),
+  border: `1px solid ${alpha(PALETTE.pink, 0.5)}`,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 10,
+  zIndex: 4,
+};
+const cardText: CSSProperties = { margin: 0, color: COLORS.text, font: `600 15px ${SANS}`, textAlign: 'center' };
+const row: CSSProperties = { display: 'flex', gap: 8 };
+const primary: CSSProperties = {
+  padding: '10px 18px',
+  borderRadius: 999,
+  border: 'none',
+  background: COLORS.candle,
+  color: COLORS.onCandle,
+  font: `600 15px ${SANS}`,
+};
+const secondary: CSSProperties = { ...primary, background: 'transparent', color: COLORS.overlayText, border: `1px solid ${COLORS.overlayLine}` };

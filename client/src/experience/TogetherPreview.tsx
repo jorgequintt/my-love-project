@@ -1,0 +1,123 @@
+import { Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import { Vector3 } from 'three';
+import type { Together, TogetherKind } from '@shared/together.ts';
+import { CharacterRig } from '../characters/CharacterRig';
+import { CARRY, HUG, KISS, PALM, PICNIC, TACKLE, TogetherAnimator } from '../couple/together';
+import { COLORS } from '../ui/theme';
+import { BaseScene, CANVAS_COLOR } from './BaseScene';
+
+/**
+ * Taller de las interacciones (?modelos=juntos, JU-14): los dos haciendo cada una, con su línea de tiempo, para mirarlas
+ * desde varios ángulos y ajustar las poses. En desarrollo, `window.__juntos` deja elegir desde la consola.
+ */
+const KINDS: TogetherKind[] = ['abrazo', 'beso', 'picnic', 'cargar', 'tumbar'];
+const VIEWS = {
+  frente: { pos: [2.6, 1.3, 0.2], look: [0, 0.9, 0] },
+  lado: { pos: [0.2, 1.3, 2.8], look: [0, 0.9, 0] },
+  atras: { pos: [-2.4, 1.6, -1.2], look: [0, 0.9, 0] },
+  arriba: { pos: [0.6, 3.4, 0.9], look: [0, 0.2, 0] },
+  cerca: { pos: [1.1, 1.55, 0.35], look: [0, 1.4, 0] },
+  suelo: { pos: [-0.6, 1.3, 2.3], look: [-0.7, 0.25, 0] },
+  espalda: { pos: [1.35, 1.15, 0.1], look: [0.1, 1.0, 0] },
+  espaldaEl: { pos: [-1.35, 1.25, -0.1], look: [-0.1, 1.1, 0] },
+} as const;
+type View = keyof typeof VIEWS;
+
+type Control = { kind: TogetherKind; time: number | null; walking: boolean; view: View };
+
+function Scene({ control }: { control: Control }) {
+  const el = useGLTF('/models/placeholder-el.glb');
+  const ella = useGLTF('/models/placeholder-ella.glb');
+  const rigs = useMemo(() => [new CharacterRig(el), new CharacterRig(ella)] as const, [el, ella]);
+  const animator = useMemo(() => new TogetherAnimator(), []);
+  const clock = useMemo(() => ({ t: 0, kind: '' as string, started: 0 }), []);
+  const { camera } = useThree();
+
+  useEffect(() => {
+    const view = VIEWS[control.view];
+    camera.position.set(view.pos[0], view.pos[1], view.pos[2]);
+    camera.lookAt(new Vector3(view.look[0], view.look[1], view.look[2]));
+  }, [control.view, camera]);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    if (clock.kind !== control.kind) {
+      clock.kind = control.kind;
+      clock.t = 0;
+      clock.started++;
+    }
+    clock.t = control.time ?? clock.t + dt;
+    // Donde estaban antes de empezar: él mirando hacia +x, ella delante de él.
+    rigs[0].root.position.set(-0.5, 0, 0);
+    rigs[0].root.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+    rigs[1].root.position.set(0.5, 0, 0);
+    rigs[1].root.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2);
+    if (control.kind === 'cargar') rigs[0].root.position.set(0, 0, 0);
+    const together: Together = { kind: control.kind, x: 0, z: 0, yaw: Math.PI / 2, startedAt: clock.started, variant: 0 };
+    animator.apply(rigs, together, clock.t, 0, dt);
+    rigs.forEach((rig, i) => rig.animate({ mode: 'walk', speed: control.walking && i === 0 ? 0.8 : 0 }, dt));
+    animator.arms(rigs);
+    rigs.forEach((rig) => rig.applyArmIK(dt));
+  });
+
+  return (
+    <>
+      <primitive object={rigs[0].root} />
+      <primitive object={rigs[1].root} />
+    </>
+  );
+}
+
+export function TogetherPreview() {
+  const [control, setControl] = useState<Control>({ kind: 'abrazo', time: null, walking: false, view: 'frente' });
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __juntos: unknown }).__juntos = {
+      set: (next: Partial<Control>) => setControl((current) => ({ ...current, ...next })),
+      // Los números de las poses, para ajustarlos en vivo (después se copian a together.ts).
+      pose: { HUG, KISS, PICNIC, CARRY, TACKLE, PALM },
+    };
+  }, []);
+  return (
+    <>
+      <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 35, position: [2.6, 1.3, 0.2] }}>
+        <BaseScene />
+        <Suspense fallback={null}>
+          <Scene control={control} />
+        </Suspense>
+      </Canvas>
+      <div style={bar}>
+        <div style={row}>
+          {KINDS.map((kind) => (
+            <button key={kind} style={chip(kind === control.kind)} onClick={() => setControl({ ...control, kind, time: null })}>
+              {kind}
+            </button>
+          ))}
+        </div>
+        <div style={row}>
+          {(Object.keys(VIEWS) as View[]).map((view) => (
+            <button key={view} style={chip(view === control.view)} onClick={() => setControl({ ...control, view })}>
+              {view}
+            </button>
+          ))}
+          <button style={chip(control.walking)} onClick={() => setControl({ ...control, walking: !control.walking })}>
+            caminar
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const bar: CSSProperties = { position: 'fixed', left: 8, right: 8, bottom: 'max(16px, env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 6 };
+const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6 };
+const chip = (active: boolean): CSSProperties => ({
+  font: '600 13px system-ui, sans-serif',
+  padding: '6px 10px',
+  borderRadius: 16,
+  border: `1px solid ${COLORS.overlayLine}`,
+  background: active ? COLORS.candle : COLORS.overlay,
+  color: active ? COLORS.onCandle : COLORS.overlayText,
+});

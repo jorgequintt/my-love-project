@@ -1,0 +1,567 @@
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import type { Together, TogetherKind } from '@shared/together.ts';
+import { obstaclesNear, type World } from '@shared/simulation.ts';
+import { FACE_GAP, PICNIC_SIDE } from '@shared/together.ts';
+import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
+import { dancePose } from './dancePose';
+
+/**
+ * Las poses de las interacciones (docs/juntos.md, JU-10 a JU-16). El servidor dice cuál y desde cuándo; aquí se pone a
+ * cada uno en su lugar (la raíz: dónde y cómo está acostado o en brazos), la pose del cuerpo, los ojos y adónde van las
+ * manos (sobre el cuerpo del otro). Se entra y se sale de a poco desde donde estaba cada uno.
+ *
+ * Los números son *borrador*: se ajustan mirando el taller (?modelos=juntos) desde varios ángulos (JU-14).
+ */
+type Rigs = readonly [CharacterRig, CharacterRig];
+type Root = { pos: Vector3; quat: Quaternion };
+type Frame = {
+  roots: [Root, Root];
+  poses: [BodyPose | null, BodyPose | null];
+  closed: [number, number];
+  kiss: number;
+  // Las manos: se llama después de animar a los dos (para apoyarlas donde quedó el cuerpo del otro).
+  arms: (rigs: Rigs) => void;
+};
+
+// Cuánto tarda en acomodarse al empezar y al terminar (s).
+export const ENTER_S: Record<TogetherKind, number> = { beso: 0.9, abrazo: 0.8, picnic: 1.4, cargar: 0.7, tumbar: 0.45, cama: 1.4 };
+const EXIT_S = 0.9;
+
+const UP = new Vector3(0, 1, 0);
+// El sentido de `grip` en setArmGoal: hacia dónde mira la palma (se prueba en el taller).
+export const PALM = { sign: -1 };
+const smooth = (x: number) => {
+  const t = Math.min(Math.max(x, 0), 1);
+  return t * t * (3 - 2 * t);
+};
+const yawQuat = (yaw: number, out = new Quaternion()) => out.setFromAxisAngle(UP, yaw);
+const newRoot = (): Root => ({ pos: new Vector3(), quat: new Quaternion() });
+
+const scratch = { a: new Vector3(), b: new Vector3(), c: new Vector3(), d: new Vector3(), f: new Vector3(), l: new Vector3(), q: new Quaternion(), m: new Matrix4() };
+
+/** Lo que dura la interacción, en el teléfono: entra, se sostiene, y al terminar vuelve a la animación de siempre. */
+export class TogetherAnimator {
+  private active: Together | null = null;
+  private readonly from: [Root, Root] = [newRoot(), newRoot()];
+  private readonly last: [Root, Root] = [newRoot(), newRoot()];
+  private exiting = -1;
+  private frame: Frame | null = null;
+
+  get busy() {
+    return this.active !== null || this.exiting >= 0;
+  }
+
+  /**
+   * Antes de animar: pone las raíces y las poses. `t`: segundos desde que empezó (según el servidor; negativo antes).
+   * `ground`: la altura del piso en el ancla. Con `together` null, termina de soltarlos si venía de una.
+   */
+  apply(rigs: Rigs, together: Together | null, t: number, ground: number, dt: number) {
+    if (together && (!this.active || together.kind !== this.active.kind || together.startedAt !== this.active.startedAt)) {
+      // Empieza: desde donde está cada uno.
+      rigs.forEach((rig, i) => {
+        this.from[i].pos.copy(rig.root.position);
+        this.from[i].quat.copy(rig.root.quaternion);
+      });
+      this.active = { ...together };
+      this.exiting = -1;
+    }
+    if (together) this.active = { ...together };
+    if (!together && this.active) {
+      this.active = null;
+      this.exiting = 0;
+      rigs.forEach((rig) => {
+        rig.setBodyPose(null, 3.5);
+        rig.setEyesClosed(0);
+        rig.setKiss(0, dancePose.kiss.el);
+      });
+    }
+    if (this.exiting >= 0) {
+      // Se sueltan: de la última pose a donde los pone la simulación (ya puesto en las raíces).
+      this.exiting += dt;
+      const k = smooth(this.exiting / EXIT_S);
+      rigs.forEach((rig, i) => {
+        rig.root.position.lerpVectors(this.last[i].pos, rig.root.position, k);
+        rig.root.quaternion.slerpQuaternions(this.last[i].quat, rig.root.quaternion, k);
+      });
+      if (this.exiting >= EXIT_S) this.exiting = -1;
+      this.frame = null;
+      return;
+    }
+    const active = this.active;
+    if (!active) return;
+    // Cargándola, él camina: su raíz es la de la simulación.
+    const frame = framesFor(active, rigs, Math.max(t, 0), ground);
+    this.frame = frame;
+    const enter = smooth(t / ENTER_S[active.kind]);
+    rigs.forEach((rig, i) => {
+      const goal = frame.roots[i];
+      rig.root.position.lerpVectors(this.from[i].pos, goal.pos, enter);
+      rig.root.quaternion.slerpQuaternions(this.from[i].quat, goal.quat, enter);
+      this.last[i].pos.copy(rig.root.position);
+      this.last[i].quat.copy(rig.root.quaternion);
+      rig.setBodyPose(frame.poses[i], 4);
+      rig.setEyesClosed(frame.closed[i]);
+      rig.setSitting(false);
+      rig.setLean(0);
+    });
+    rigs[0].setKiss(frame.kiss, dancePose.kiss.el);
+    rigs[1].setKiss(frame.kiss, dancePose.kiss.ella);
+  }
+
+  /** Después de animar a los dos: las manos sobre el otro. Devuelve si las manos son de la interacción. */
+  arms(rigs: Rigs) {
+    if (!this.frame) {
+      if (this.exiting >= 0) rigs.forEach((rig) => (['Left', 'Right'] as const).forEach((side) => rig.setArmGoal(side, null, 0)));
+      return this.exiting >= 0;
+    }
+    this.frame.arms(rigs);
+    return true;
+  }
+}
+
+function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame {
+  switch (t.kind) {
+    case 'abrazo':
+      return hug(t, rigs, time, ground);
+    case 'beso':
+      return kiss(t, rigs, time, ground);
+    case 'picnic':
+      return picnic(t, rigs, time, ground);
+    case 'cargar':
+      return carry(rigs, time);
+    case 'tumbar':
+      return tackle(t, rigs, time, ground);
+    default:
+      return hug(t, rigs, time, ground);
+  }
+}
+
+// --- De pie, de frente ---------------------------------------------------------------------------------------------
+
+function facing(t: Together, gap: number, side: number, ground: number, sway = 0): [Root, Root] {
+  const f = scratch.f.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = scratch.l.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const el = newRoot();
+  const ella = newRoot();
+  el.pos.set(t.x, ground, t.z).addScaledVector(f, -gap / 2);
+  ella.pos.set(t.x, ground, t.z).addScaledVector(f, gap / 2).addScaledVector(l, side);
+  // Mecerse juntos: los dos giran un poco alrededor del medio.
+  const center = scratch.a.set(t.x, ground, t.z);
+  for (const root of [el, ella]) root.pos.sub(center).applyAxisAngle(UP, sway).add(center);
+  yawQuat(t.yaw + sway, el.quat);
+  yawQuat(t.yaw + Math.PI + sway, ella.quat);
+  return [el, ella];
+}
+
+// JU-11: abrazo de frente; él por la espalda de ella (una mano alta, otra baja), ella por la espalda de él, las caras
+// de lado sobre el hombro, y se mecen despacio.
+export const HUG = {
+  gap: FACE_GAP.abrazo ?? 0.28,
+  sway: 0.05,
+  swayRate: 0.9,
+  el: { Spine: [6, 0, 0], Chest: [5, 0, 0], Neck: [6, 0, 0], Head: [10, -28, 6] } as Record<string, [number, number, number]>,
+  ella: { Spine: [2, 0, 0], Chest: [4, 0, 0], Neck: [-4, 0, 0], Head: [-6, 32, -10] } as Record<string, [number, number, number]>,
+  // Manos de él en la espalda de ella: [arriba (en alturas de ella), afuera, atrás] (m).
+  elHands: { high: [0.68, 0.06, 0.1], low: [0.55, 0.08, 0.1] },
+  // Codos: [arriba, adelante, afuera] (alturas de cuerpo, desde el hombro).
+  elBend: [-0.35, 0, 0.2],
+  ellaBend: [-0.35, 0, 0.2],
+  // Manos de ella en la espalda de él.
+  ellaHands: { high: [0.72, 0.08, 0.12], low: [0.62, 0.1, 0.12] },
+};
+
+function hug(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
+  const sway = Math.sin(time * HUG.swayRate * Math.PI) * HUG.sway;
+  return {
+    roots: facing(t, HUG.gap, 0, ground, sway),
+    poses: [{ bones: HUG.el }, { bones: HUG.ella }],
+    closed: [0.75, 0.9],
+    kiss: 0,
+    arms: (r) => {
+      aroundBack(r[0], r[1], HUG.elHands.high, HUG.elHands.low, HUG.elBend);
+      aroundBack(r[1], r[0], HUG.ellaHands.high, HUG.ellaHands.low, HUG.ellaBend);
+    },
+  };
+}
+
+// Las dos manos de `who` en la espalda de `other`: una más alta (su izquierda) y otra más baja.
+function aroundBack(who: CharacterRig, other: CharacterRig, high: readonly number[], low: readonly number[], bend: readonly number[]) {
+  const f = scratch.f;
+  const l = scratch.l;
+  other.basis(f, l);
+  const base = scratch.d.copy(other.root.position);
+  const h = other.height;
+  for (const [side, at, sign] of [
+    ['Left', high, 1],
+    ['Right', low, -1],
+  ] as const) {
+    // La mano izquierda de `who` cae del lado derecho de `other` (están de frente).
+    const target = scratch.a
+      .copy(base)
+      .addScaledVector(UP, at[0] * h)
+      .addScaledVector(l, -sign * at[1])
+      .addScaledVector(f, -at[2]);
+    // La palma, contra la espalda del otro.
+    // Los dedos, de lado, hacia la columna del otro.
+    who.setArmGoal(side, target, 1, 'embrace', scratch.c.copy(f).multiplyScalar(PALM.sign), { curl: 22, bend, fingers: scratch.b.copy(l).multiplyScalar(sign).addScaledVector(UP, 0.3) });
+  }
+}
+
+// JU-10: el beso (el del final del baile): se acercan, ella en puntitas, las manos de él en su cintura y las de ella en
+// su pecho; cierran los ojos.
+export const KISS = {
+  approach: [0.3, 1.3],
+  release: [4.2, 5.1],
+  elHands: [0.55, 0.13, 0.0],
+  ellaHands: [0.76, 0.09, -0.1],
+};
+
+function kiss(t: Together, _rigs: Rigs, time: number, ground: number): Frame {
+  const near = smooth((time - KISS.approach[0]) / (KISS.approach[1] - KISS.approach[0])) * (1 - smooth((time - KISS.release[0]) / (KISS.release[1] - KISS.release[0])));
+  const gap = (FACE_GAP.beso ?? 0.34) + (dancePose.kiss.gap - (FACE_GAP.beso ?? 0.34)) * near;
+  return {
+    roots: facing(t, gap, dancePose.kiss.side * near, ground),
+    poses: [{ bones: { Spine: [3, 0, 0] } }, { bones: { LeftFoot: [28 * near, 0, 0], RightFoot: [28 * near, 0, 0] }, hips: [0, 0.035 * near, 0] }],
+    closed: [0, 0],
+    kiss: near,
+    arms: (r) => {
+      // Él, de la cintura de ella; ella, del pecho de él.
+      onSides(r[0], r[1], KISS.elHands, 'frame');
+      onSides(r[1], r[0], KISS.ellaHands, 'frame');
+    },
+  };
+}
+
+// Las dos manos de `who` a los costados de `other`: [alto (alturas de `other`), afuera, adelante] (m).
+function onSides(who: CharacterRig, other: CharacterRig, at: readonly number[], style: 'frame' | 'embrace') {
+  const f = scratch.f;
+  const l = scratch.l;
+  other.basis(f, l);
+  for (const [side, sign] of [
+    ['Left', -1],
+    ['Right', 1],
+  ] as const) {
+    const target = scratch.a
+      .copy(other.root.position)
+      .addScaledVector(UP, at[0] * other.height)
+      .addScaledVector(l, sign * at[1])
+      .addScaledVector(f, at[2]);
+    // La palma hacia el cuerpo del otro.
+    const palm = scratch.c.copy(l).multiplyScalar(-sign);
+    who.setArmGoal(side, target, 1, style, palm, { curl: 25 });
+  }
+}
+
+// --- Acostados ---------------------------------------------------------------------------------------------------
+
+// Acostado boca arriba con los pies en `feet` y la cabeza hacia `headward` (una dirección en el piso); `roll` lo gira
+// de costado (positivo: hacia su izquierda).
+function lying(out: Root, feet: Vector3, headward: Vector3, roll: number, lift: number) {
+  // Ejes del cuerpo: arriba (de los pies a la cabeza), adelante (la cara) y la izquierda.
+  const bodyUp = scratch.a.copy(headward).normalize();
+  const face = scratch.b.copy(UP);
+  const leftAxis = scratch.c.crossVectors(bodyUp, face).normalize();
+  // De costado: la cara gira alrededor del eje del cuerpo.
+  if (roll !== 0) {
+    face.applyAxisAngle(bodyUp, roll);
+    leftAxis.applyAxisAngle(bodyUp, roll);
+  }
+  scratch.m.makeBasis(leftAxis, bodyUp, face);
+  out.quat.setFromRotationMatrix(scratch.m);
+  out.pos.copy(feet).addScaledVector(UP, lift);
+  return out;
+}
+
+// JU-12: de picnic, en la manta, mirando al cielo: él boca arriba con un brazo bajo ella, ella de costado hacia él con
+// la cabeza en su hombro y el brazo sobre su pecho; las rodillas un poco dobladas.
+export const PICNIC = {
+  lift: 0.1,
+  // Ella, corrida hacia la cabeza de él (m), y girada hacia él.
+  ellaUp: 0.16,
+  ellaRoll: 0.95,
+  apart: 0.22,
+  el: { LeftUpperLeg: [-18, 0, -4], LeftLowerLeg: [30, 0, 0], RightUpperLeg: [-4, 0, 4], RightLowerLeg: [6, 0, 0], Head: [-6, 14, 0] } as Record<string, [number, number, number]>,
+  ella: {
+    LeftUpperLeg: [-30, 0, 0],
+    LeftLowerLeg: [48, 0, 0],
+    RightUpperLeg: [-14, 0, -6],
+    RightLowerLeg: [26, 0, 0],
+    Spine: [6, 0, 0],
+    Head: [8, 0, -14],
+  } as Record<string, [number, number, number]>,
+};
+
+function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const headward = f.clone().negate();
+  const center = new Vector3(t.x, ground, t.z);
+  const [h0, h1] = [rigs[0].height, rigs[1].height];
+  // Él a la izquierda de la manta (vista desde los pies), ella a la derecha, más cerca de su cabeza.
+  const elFeet = center.clone().addScaledVector(f, h0 * 0.5).addScaledVector(l, PICNIC.apart * 0.5);
+  const ellaFeet = center
+    .clone()
+    .addScaledVector(f, h1 * 0.5 - PICNIC.ellaUp)
+    .addScaledVector(l, -PICNIC.apart * 0.5);
+  const breathe = Math.sin(time * 1.3) * 0.004;
+  const el = lying(newRoot(), elFeet, headward, 0, PICNIC.lift + breathe);
+  // Ella gira hacia él (hacia su derecha si él queda a su izquierda... él está a la izquierda de la manta: a la derecha
+  // de ella acostada boca arriba con la cabeza hacia atrás). Se prueba en el taller.
+  const ella = lying(newRoot(), ellaFeet, headward, -PICNIC.ellaRoll, PICNIC.lift + 0.02);
+  return {
+    roots: [el, ella],
+    poses: [{ bones: PICNIC.el }, { bones: PICNIC.ella }],
+    closed: [0.35, 0.6],
+    kiss: 0,
+    arms: (r) => {
+      const [him, her] = r;
+      // Él: el brazo de su lado de ella pasa por debajo y la abraza por la espalda; el otro, sobre su panza.
+      const back = her.boneWorld('Chest', scratch.a);
+      const herFront = scratch.f;
+      const herLeft = scratch.l;
+      her.basis(herFront, herLeft);
+      back.addScaledVector(herFront, -0.1);
+      him.setArmGoal('Left', back, 1, 'embrace', herFront.clone(), { curl: 30 });
+      const belly = him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
+      him.setArmGoal('Right', belly, 1, 'relaxed', null, { curl: 20 });
+      // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido junto a su cara.
+      const chest = him.boneWorld('Chest', scratch.c).addScaledVector(UP, 0.1);
+      her.setArmGoal('Left', chest, 1, 'relaxed', UP.clone().negate(), { curl: 30 });
+      const near = her.boneWorld('Head', scratch.d).addScaledVector(UP, -0.05).addScaledVector(herFront, 0.12);
+      her.setArmGoal('Right', near, 1, 'relaxed', null, { curl: 40 });
+    },
+  };
+}
+
+// --- En brazos -----------------------------------------------------------------------------------------------------
+
+// JU-13: él la lleva como a una princesa: su brazo izquierdo bajo la espalda de ella y el derecho bajo sus rodillas;
+// ella con un brazo al cuello de él, riéndose y pataleando.
+export const CARRY = {
+  ahead: 0.3,
+  height: 0.47,
+  headUp: 0.35,
+  faceTilt: 0.6,
+  kick: 16,
+  kickRate: 7,
+  el: { Spine: [-7, 0, 0], Chest: [-3, 0, 0], Head: [14, 18, 0] } as Record<string, [number, number, number]>,
+  ella: { Spine: [12, 0, 0], Chest: [8, 0, 0], Head: [-6, -30, 0], LeftUpperLeg: [-78, 0, 0], RightUpperLeg: [-84, 0, 0] } as Record<string, [number, number, number]>,
+};
+
+function carry(rigs: Rigs, time: number): Frame {
+  const [him, her] = rigs;
+  const el = newRoot();
+  el.pos.copy(him.root.position);
+  el.quat.copy(him.root.quaternion);
+  const f = new Vector3(0, 0, 1).applyQuaternion(el.quat);
+  const l = new Vector3(1, 0, 0).applyQuaternion(el.quat);
+  // Ella: la cabeza hacia la izquierda de él (un poco más alta que la cadera), la cara hacia arriba y hacia él.
+  const bodyUp = l.clone().multiplyScalar(Math.cos(CARRY.headUp)).addScaledVector(UP, Math.sin(CARRY.headUp)).normalize();
+  const face = UP.clone().multiplyScalar(Math.cos(CARRY.faceTilt)).addScaledVector(f, -Math.sin(CARRY.faceTilt));
+  face.addScaledVector(bodyUp, -face.dot(bodyUp)).normalize();
+  const leftAxis = new Vector3().crossVectors(bodyUp, face).normalize();
+  const ella = newRoot();
+  ella.quat.setFromRotationMatrix(new Matrix4().makeBasis(leftAxis, bodyUp, face));
+  // La cadera de ella, entre los brazos de él, delante de su panza.
+  const hips = el.pos.clone().addScaledVector(f, CARRY.ahead).addScaledVector(UP, him.height * CARRY.height);
+  const hipsLocal = new Vector3(0, her.height * 0.52, 0).applyQuaternion(ella.quat);
+  ella.pos.copy(hips).sub(hipsLocal);
+  const kick = Math.sin(time * CARRY.kickRate) * CARRY.kick;
+  const herPose: BodyPose = {
+    bones: { ...CARRY.ella, LeftLowerLeg: [70 + kick, 0, 0], RightLowerLeg: [70 - kick, 0, 0] },
+  };
+  return {
+    roots: [el, ella],
+    poses: [{ bones: CARRY.el }, herPose],
+    closed: [0, 0],
+    kiss: 0,
+    arms: (r) => {
+      const [h, s] = r;
+      const sf = scratch.f;
+      const sl = scratch.l;
+      s.basis(sf, sl);
+      // Él: bajo la espalda (a la altura del pecho de ella) y bajo las rodillas.
+      const back = s.boneWorld('Chest', scratch.a).addScaledVector(sf, -0.09);
+      h.setArmGoal('Left', back, 1, 'embrace', sf.clone(), { curl: 40 });
+      const knees = s.boneWorld('LeftLowerLeg', scratch.b).addScaledVector(sf, -0.07);
+      h.setArmGoal('Right', knees, 1, 'embrace', sf.clone(), { curl: 40 });
+      // Ella: un brazo al cuello de él, el otro en su pecho.
+      const hf = scratch.c;
+      const hl = scratch.d;
+      h.basis(hf, hl);
+      const neck = h.boneWorld('Neck', new Vector3()).addScaledVector(hf, -0.06).addScaledVector(hl, -0.04);
+      s.setArmGoal('Right', neck, 1, 'embrace', hf.clone(), { curl: 35 });
+      const chest = h.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.12).addScaledVector(UP, 0.02);
+      s.setArmGoal('Left', chest, 1, 'relaxed', hf.clone().negate(), { curl: 30 });
+    },
+  };
+}
+
+// --- Ella lo tumba --------------------------------------------------------------------------------------------------
+
+// JU-16: ella corre, salta y lo tumba; él cae de espaldas sobre el pasto y ella queda encima, comiéndoselo a besos.
+export const TACKLE = {
+  leap: [0, 0.45],
+  fall: [0.3, 1.15],
+  lift: 0.1,
+  // Ella encima: cuánto más arriba que él y corrida hacia la cabeza (m).
+  onTop: 0.17,
+  ellaUp: 0.08,
+  peckRate: 1.6,
+};
+
+function tackle(t: Together, rigs: Rigs, time: number, ground: number): Frame {
+  const [him, her] = rigs;
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const feet = new Vector3(t.x, ground, t.z);
+  const fall = smooth((time - TACKLE.fall[0]) / (TACKLE.fall[1] - TACKLE.fall[0]));
+  // Él: cae de espaldas girando sobre los pies, de parado a acostado.
+  const standing = newRoot();
+  standing.pos.copy(feet);
+  yawQuat(t.yaw, standing.quat);
+  const down = lying(newRoot(), feet, f.clone().negate(), 0, TACKLE.lift);
+  const el = newRoot();
+  el.pos.lerpVectors(standing.pos, down.pos, fall);
+  el.quat.slerpQuaternions(standing.quat, down.quat, fall);
+  // Ella: boca abajo sobre él, la cabeza junto a la de él.
+  const herDown = newRoot();
+  const headward = f.clone().negate();
+  const herFeet = feet.clone().addScaledVector(headward, him.height - her.height + TACKLE.ellaUp);
+  lying(herDown, herFeet, headward, Math.PI, TACKLE.lift + TACKLE.onTop);
+  const ella = newRoot();
+  // Antes de caer, en el aire hacia él (un saltito); después, cae con él.
+  const herUp = newRoot();
+  herUp.pos.copy(feet).addScaledVector(f, 0.35).addScaledVector(UP, Math.sin(Math.min(time / TACKLE.leap[1], 1) * Math.PI) * 0.25);
+  yawQuat(t.yaw + Math.PI, herUp.quat);
+  ella.pos.lerpVectors(herUp.pos, herDown.pos, fall);
+  ella.quat.slerpQuaternions(herUp.quat, herDown.quat, fall);
+  // Los besitos: sube y baja la cabeza, a un lado y al otro.
+  const pecking = time > TACKLE.fall[1] ? 1 : 0;
+  const phase = (time - TACKLE.fall[1]) * TACKLE.peckRate;
+  const peck = pecking * Math.max(0, Math.sin(phase * Math.PI * 2));
+  const turn = pecking * Math.sin(phase * Math.PI * 0.5) * 30;
+  return {
+    roots: [el, ella],
+    poses: [
+      { bones: { Head: [-10 * fall, 0, 0], LeftUpperLeg: [-10 * fall, 0, 0], LeftLowerLeg: [14 * fall, 0, 0] } },
+      {
+        bones: {
+          Spine: [-8 * fall, 0, 0],
+          Chest: [-6 * fall + peck * 10, 0, 0],
+          Neck: [peck * 8, 0, 0],
+          Head: [-18 * fall + peck * 22, turn, 0],
+          LeftUpperLeg: [-5, 0, 6],
+          RightUpperLeg: [-5, 0, -6],
+          LeftLowerLeg: [40 * pecking, 0, 0],
+          RightLowerLeg: [55 * pecking, 0, 0],
+        },
+      },
+    ],
+    closed: [0.2 * fall, peck > 0.3 ? 1 : 0.4 * pecking],
+    kiss: 0,
+    arms: (r) => {
+      const [h, s] = r;
+      if (fall < 0.6) {
+        // Ella llega con los brazos abiertos al cuello de él; él la recibe.
+        const neck = h.boneWorld('Neck', scratch.a);
+        s.setArmGoal('Left', neck, fall + 0.4, 'embrace', null, { curl: 30 });
+        s.setArmGoal('Right', neck.clone(), fall + 0.4, 'embrace', null, { curl: 30 });
+        return;
+      }
+      // Ella: las manos en el pasto a los lados de la cabeza de él. Él: los brazos alrededor de la espalda de ella.
+      const hf = scratch.f;
+      const hl = scratch.l;
+      h.basis(hf, hl);
+      const head = h.boneWorld('Neck', scratch.a);
+      for (const [side, sign] of [
+        ['Left', -1],
+        ['Right', 1],
+      ] as const) {
+        const ground = scratch.b.copy(head).addScaledVector(hl, sign * 0.26);
+        ground.y = feet.y + 0.04;
+        s.setArmGoal(side, ground, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
+      }
+      const sf = scratch.c;
+      const sl = scratch.d;
+      s.basis(sf, sl);
+      for (const [side, sign, at] of [
+        ['Left', 1, 'Chest'],
+        ['Right', -1, 'Spine'],
+      ] as const) {
+        const back = s.boneWorld(at, new Vector3()).addScaledVector(sf, -0.1).addScaledVector(sl, sign * 0.06);
+        h.setArmGoal(side, back, 1, 'embrace', sf.clone(), { curl: 30 });
+      }
+    },
+  };
+}
+
+export { PICNIC_SIDE };
+
+/**
+ * La cámara durante una interacción (en las que no se camina): de costado y girando muy despacio en el abrazo y el
+ * beso; desde arriba, en diagonal, en el picnic; baja y cerca de las cabezas cuando ella lo tumba. Devuelve false si
+ * sigue la cámara de siempre (cargándola, él camina).
+ */
+export const SHOTS = {
+  standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0.012, start: 0.35 },
+  picnic: { side: 1.5, along: -0.4, height: 2.7, look: 0.15 },
+  tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
+};
+// El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
+let shotFor = { startedAt: -1, turn: 0 };
+export function togetherShot(t: Together, time: number, ground: number, position: Vector3, look: Vector3, world: World) {
+  if (shotFor.startedAt !== t.startedAt) shotFor = { startedAt: t.startedAt, turn: clearTurn(t, world) };
+  const yaw = t.yaw + shotFor.turn;
+  const f = scratch.f.set(Math.sin(yaw), 0, Math.cos(yaw));
+  const l = scratch.l.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  switch (t.kind) {
+    case 'beso':
+    case 'abrazo': {
+      const s = SHOTS.standing;
+      const angle = s.start + time * s.orbit;
+      position.set(t.x, ground + s.height, t.z).addScaledVector(l, Math.cos(angle) * s.distance).addScaledVector(f, Math.sin(angle) * s.distance);
+      look.set(t.x, ground + s.look, t.z);
+      return true;
+    }
+    case 'picnic': {
+      const s = SHOTS.picnic;
+      position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
+      look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
+      return true;
+    }
+    case 'tumbar': {
+      const s = SHOTS.tackle;
+      position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
+      look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.8);
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+// Cuánto girar la toma (alrededor de los dos) para que la cámara no quede dentro de un árbol ni con algo en medio: se
+// prueba la de siempre y después, de a poco, a un lado y al otro.
+const CAMERA_CLEAR = 0.9;
+function clearTurn(t: Together, world: World) {
+  for (let step = 0; step < 12; step++) {
+    const turn = (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
+    const yaw = t.yaw + turn;
+    // Hacia dónde queda la cámara en esa toma (de costado), y si el camino hasta ahí está libre.
+    const dx = Math.cos(yaw);
+    const dz = -Math.sin(yaw);
+    let free = true;
+    for (let d = 0.8; d <= 2.8 && free; d += 0.4) {
+      const x = t.x + dx * d;
+      const z = t.z + dz * d;
+      for (const o of obstaclesNear(world, x, z)) {
+        if (o.kind === 'circle' ? Math.hypot(o.x - x, o.z - z) < o.radius + CAMERA_CLEAR : Math.abs(o.x - x) < o.halfWidth + 0.3 && Math.abs(o.z - z) < o.halfDepth + 0.3) {
+          free = false;
+          break;
+        }
+      }
+    }
+    if (free) return turn;
+  }
+  return 0;
+}

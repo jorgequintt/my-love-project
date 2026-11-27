@@ -48,6 +48,7 @@ import { FountainAnimals } from './FountainAnimals';
 import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
 import { GladeControls } from '../ui/GladeControls';
+import { TogetherControls } from '../ui/TogetherControls';
 import { PortalPanel } from './PortalPanel';
 import { CANVAS_COLOR } from './BaseScene';
 
@@ -335,6 +336,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
+          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (

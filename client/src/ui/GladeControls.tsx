@@ -33,9 +33,11 @@ export function GladeControls({ net, world, danceActive }: Props) {
 
   const glade = world.zones.find((zone) => zone.trigger === 'dance');
   const me = net.seat;
-  if (!glade || me === null) return null;
+  // Abrazados (o en otra interacción), el claro no ofrece nada.
+  if (!glade || me === null || net.together) return null;
   const other: Seat = me === 0 ? 1 : 0;
-  const proposal = net.proposal;
+  // Las invitaciones a besarse, abrazarse… fuera del baile son de TogetherControls.
+  const proposal = net.proposal && (net.proposal.kind === 'dance' || net.proposal.kind === 'kiss') ? net.proposal : null;
   const dance = net.dance;
 
   if (proposal && proposal.from === other) {

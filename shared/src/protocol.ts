@@ -4,6 +4,7 @@ import type { MinigameFinish, MinigameId, MinigameOutcome, MinigameStats } from 
 import type { PortalState } from './portal.ts';
 import type { BodyInput, BodyParams, Side } from './simulation.ts';
 import type { CritterSnapshot } from './critters.ts';
+import type { ProposedTogether, Together } from './together.ts';
 
 // Puesto 0 = Él (guía), puesto 1 = Ella. Coincide con el índice de cada cuerpo en la simulación.
 export type Seat = 0 | 1;
@@ -127,6 +128,11 @@ export type ClientMessage =
   | { type: 'propose'; kind: ProposalKind }
   // Responde a la propuesta del otro; quien propuso también puede retirarla (accept: false).
   | { type: 'respond'; accept: boolean }
+  // Las interacciones que salen directo: cargarla (solo Él) y tumbarlo (solo Ella).
+  | { type: 'together'; kind: 'cargar' | 'tumbar' }
+  // Terminar la interacción en curso (Él la baja, o cualquiera se levanta), o cambiar de posición (la cama).
+  | { type: 'togetherEnd' }
+  | { type: 'togetherVariant'; variant: number }
   // Segundo de la canción, medido con el reloj de audio del propio teléfono.
   | { type: 'press'; songTime: number }
   | { type: 'netSim'; sim: NetSim }
@@ -162,7 +168,8 @@ export type DanceStartMessage = {
 };
 
 // Uno propone (bailar en el claro, o besarse al final de la canción) y el otro acepta o no.
-export type ProposalKind = 'dance' | 'kiss';
+// 'kiss': el del final del baile del claro. Las demás, las interacciones que el otro acepta (together.ts).
+export type ProposalKind = 'dance' | 'kiss' | ProposedTogether;
 export type Proposal = { kind: ProposalKind; from: Seat };
 // Cuánto dura el beso, y cuánto antes de que todo vuelva a la normalidad.
 export const KISS_SECONDS = 4.5;
@@ -188,6 +195,8 @@ export type WelcomeMessage = {
   dance: DanceStartMessage | null;
   successes: number[];
   proposal: Proposal | null;
+  // La interacción en curso (besarse, abrazarse…), si hay una.
+  together?: Together | null;
   // Ya bailaron en el claro: desde entonces el jardín queda de noche (para los dos, aunque alguno recargue).
   night?: boolean;
   // Versión del mundo en el servidor: si no coincide con la descargada, hay que volver a descargarlo.
@@ -239,6 +248,7 @@ export type ServerMessage =
   | DanceStartMessage
   | { type: 'danceStop' }
   | { type: 'proposal'; proposal: Proposal | null }
+  | { type: 'together'; together: Together | null }
   // Terminó el baile del claro: el jardín se queda de noche.
   | { type: 'night' }
   | { type: 'kiss'; kissAt: number }

@@ -9,11 +9,12 @@ import { DancePreview } from './DancePreview';
 import { PoseEditor } from './PoseEditor';
 import { EyesPreview } from './EyesPreview';
 import { FaceEyesPreview } from './FaceEyesPreview';
+import { TogetherPreview } from './TogetherPreview';
 
 // Visor de desarrollo (?modelos): los dos personajes de cerca, girando la cámara, con cada animación.
 // ?modelos=chibi muestra las versiones de los minijuegos; ?modelos=ojos, los estilos de ojos de los chibis;
 // ?modelos=baile, las variantes del vals del claro; ?modelos=pose, el editor de poses del baile;
-// ?modelos=caras, los ojos nuevos de los personajes.
+// ?modelos=caras, los ojos nuevos de los personajes; ?modelos=juntos, las interacciones de los dos.
 const FOCUS = new URLSearchParams(location.search).get('modelos');
 const CHIBI = FOCUS === 'chibi';
 const MODELS = CHIBI
@@ -56,6 +57,7 @@ export function ModelViewer() {
   if (FOCUS === 'baile') return <DancePreview />;
   if (FOCUS === 'pose') return <PoseEditor />;
   if (FOCUS === 'caras') return <FaceEyesPreview />;
+  if (FOCUS === 'juntos') return <TogetherPreview />;
   return FOCUS === 'ojos' ? <EyesPreview /> : <Viewer />;
 }
 

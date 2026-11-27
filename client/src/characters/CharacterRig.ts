@@ -102,6 +102,14 @@ const newArm = (): ArmState => ({
 });
 // Un beso: grados hacia adelante de espalda, pecho y cabeza; la cabeza además gira (`turn`) y se ladea (`tilt`).
 // `hair` (si el modelo tiene pelo largo en su propio hueso): cómo se acomoda la melena, en grados [x, y, z].
+/**
+ * Una pose de cuerpo entero para las interacciones (client/src/couple/together.ts): rotaciones fijas de cada hueso, en
+ * grados [x, y, z] (como sentarse: X positivo inclina hacia adelante la espalda y levanta la pierna hacia adelante; en la
+ * rodilla, X positivo la dobla), y cuánto se corre la cadera [x, y, z] (m, en el espacio del esqueleto). Lo que no
+ * nombra queda como lo deja la animación.
+ */
+export type BodyPose = { bones?: Partial<Record<HumanoidBoneName, readonly [number, number, number]>>; hips?: readonly [number, number, number] };
+
 export type KissPose = { spine: number; chest: number; head: number; turn: number; tilt: number; hair?: readonly number[] };
 
 // Los dedos, un poco cerrados en reposo; al tomarse de las manos se cierran entre los del otro.
@@ -335,6 +343,7 @@ export class CharacterRig {
     this.danceHairWeight += ((this.danceHair ? 1 : 0) - this.danceHairWeight) * (1 - Math.exp(-3 * dt));
     if (this.danceHair) this.lastDanceHair = this.danceHair;
     this.applySit(dt);
+    this.applyBodyPose(dt);
     this.applyKiss(dt);
     this.applyEyes(dancing, dt);
     this.root.updateMatrixWorld(true);
@@ -369,6 +378,8 @@ export class CharacterRig {
       goal.open *= 1 - closing * closing * (3 - 2 * closing);
       if (this.smileLeft > 0 && closing === 0) goal = { ...goal, happy: 1 };
     }
+    this.closed += (this.closedGoal - this.closed) * (1 - Math.exp(-4 * dt));
+    if (this.closed > 0.001) goal = { ...goal, open: goal.open * (1 - this.closed) };
     const k = 1 - Math.exp(-6 * dt);
     const look = this.eyeLook;
     look.open += (goal.open - look.open) * k;
@@ -411,6 +422,49 @@ export class CharacterRig {
 
   get sitting() {
     return this.sitWeight > 0.5;
+  }
+
+  private bodyPose: BodyPose = {};
+  private bodyPoseGoal = 0;
+  private bodyPoseWeight = 0;
+  private bodyPoseRate = 5;
+  private closedGoal = 0;
+  private closed = 0;
+
+  // La pose de una interacción (o null para volver a la animación). `rate`: qué tan rápido entra o sale.
+  setBodyPose(pose: BodyPose | null, rate = 5) {
+    if (pose) this.bodyPose = pose;
+    this.bodyPoseGoal = pose ? 1 : 0;
+    this.bodyPoseRate = rate;
+  }
+
+  // Ojos cerrados (0–1), por ejemplo abrazados o acostados.
+  setEyesClosed(amount: number) {
+    this.closedGoal = amount;
+  }
+
+  get posed() {
+    return this.bodyPoseWeight;
+  }
+
+  private applyBodyPose(dt: number) {
+    this.bodyPoseWeight += (this.bodyPoseGoal - this.bodyPoseWeight) * (1 - Math.exp(-this.bodyPoseRate * dt));
+    const w = this.bodyPoseWeight;
+    if (w < 0.001) return;
+    const { bones, hips } = this.bodyPose;
+    if (bones) {
+      for (const name of Object.keys(bones) as HumanoidBoneName[]) {
+        const [x, y, z] = bones[name]!;
+        sitQuat.setFromEuler(sitEuler.set(x * DEG, y * DEG, z * DEG));
+        this.touch(this.bones[name]).quaternion.slerp(sitQuat, w);
+      }
+    }
+    if (hips) {
+      const position = this.touch(this.bones.Hips).position;
+      position.x += hips[0] * w;
+      position.y += hips[1] * w;
+      position.z += hips[2] * w;
+    }
   }
 
   private applyKiss(dt: number) {

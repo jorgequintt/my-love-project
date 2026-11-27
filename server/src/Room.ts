@@ -44,6 +44,7 @@ import {
   type Seat,
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
+import { LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, isProposedTogether, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
@@ -188,6 +189,7 @@ export class Room {
       dance: this.dance?.message ?? null,
       successes: this.dance ? [...this.dance.state.successes] : [],
       proposal: this.proposal,
+      together: this.state.together ?? null,
       night: this.night,
       worldRevision: this.doc.revision,
       portal: this.portal,
@@ -203,6 +205,8 @@ export class Room {
     if (client.seat === null || this.seats[client.seat] !== client) return;
     this.seats[client.seat] = null;
     this.inputs[client.seat] = IDLE_INPUT;
+    // Sin uno de los dos no hay abrazo.
+    this.endTogether();
     this.broadcast({ type: 'typing', seat: client.seat, typing: false });
     this.broadcastPresence();
     // Sin nadie en el jardín, el próximo que entre lo encuentra con el mundo más reciente.
@@ -307,6 +311,20 @@ export class Room {
     // Bailar en el claro y el beso: los propone cualquiera de los dos, y el otro acepta.
     if (message.type === 'propose') return this.propose(client.seat, message.kind);
     if (message.type === 'respond') return this.respond(client.seat, message.accept === true);
+    if (message.type === 'together') {
+      // Cargarla es de Él y tumbarlo es de Ella (JU-13, JU-16): sin pedir permiso.
+      if ((message.kind === 'cargar' && client.seat === 0) || (message.kind === 'tumbar' && client.seat === 1)) this.startTogether(message.kind);
+      return;
+    }
+    if (message.type === 'togetherEnd') return this.endTogetherBy(client.seat);
+    if (message.type === 'togetherVariant') {
+      const together = this.state.together;
+      if (together?.kind === 'cama' && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < 8) {
+        together.variant = message.variant;
+        this.broadcast({ type: 'together', together });
+      }
+      return;
+    }
     // Lo que cambia el rumbo de la experiencia solo lo decide Él.
     if (client.seat !== 0) return;
     switch (message.type) {
@@ -623,6 +641,7 @@ export class Room {
     } else {
       // Una invitación a bailar se retira sola si alguno sale del claro.
       if (this.proposal?.kind === 'dance' && !this.bothInGlade()) this.setProposal(null);
+      this.updateTogether(1 / TICK_RATE);
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world);
       stepCritters(this.critters, this.state.bodies, 1 / TICK_RATE, this.world, performance.now() / 1000, this.critterRandom);
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
@@ -669,6 +688,63 @@ export class Room {
     return glade !== null && this.state.bodies.every((body) => insideZone(glade, body.pos.x, body.pos.z));
   }
 
+  // Las interacciones de los dos (docs/juntos.md): cerca, de pie, sin baile ni juego, y sin otra en curso.
+  private canTogether(kind: TogetherKind) {
+    if (this.phase !== 'experience' || this.minigame || this.dance || this.state.together) return false;
+    if (!this.seats[0] || !this.seats[1]) return false;
+    const [el, ella] = this.state.bodies;
+    return Math.hypot(el.pos.x - ella.pos.x, el.pos.z - ella.pos.z) <= TOGETHER_REACH[kind];
+  }
+
+  private startTogether(kind: TogetherKind) {
+    if (!this.canTogether(kind)) return;
+    if (this.proposal) this.setProposal(null);
+    const [el, ella] = this.state.bodies;
+    const together: Together = { kind, ...togetherAnchor(kind, el, ella), startedAt: performance.now() + TOGETHER_LEAD_MS, variant: 0 };
+    this.state.together = together;
+    this.leaveHeld = [0, 0];
+    this.broadcast({ type: 'together', together });
+    console.log(`[sala ${this.id}] juntos: ${kind}`);
+  }
+
+  private endTogether() {
+    if (!this.state.together) return;
+    this.state.together = null;
+    this.broadcast({ type: 'together', together: null });
+  }
+
+  // Quién la puede terminar: cargándola, solo Él (ella no se suelta, JU-13); tumbado, Él después de los besos; el beso,
+  // nadie (termina solo); lo demás, cualquiera.
+  private endTogetherBy(seat: Seat) {
+    const together = this.state.together;
+    if (!together) return;
+    const t = (performance.now() - together.startedAt) / 1000;
+    if (together.kind === 'beso') return;
+    if (together.kind === 'cargar' && seat !== 0) return;
+    if (together.kind === 'tumbar' && (seat !== 0 || t < TUMBAR_LOCK_S)) return;
+    this.endTogether();
+  }
+
+  // Cada cuadro: las que terminan solas, y levantarse moviendo el joystick un momento (JU-11, JU-12).
+  private leaveHeld: [number, number] = [0, 0];
+  private updateTogether(dt: number) {
+    const together = this.state.together;
+    if (!together) return;
+    const t = (performance.now() - together.startedAt) / 1000;
+    const limit = TOGETHER_SECONDS[together.kind];
+    if (limit !== undefined && t > limit) return this.endTogether();
+    if (together.kind === 'beso' || together.kind === 'cargar') return;
+    ([0, 1] as const).forEach((seat) => {
+      const move = this.inputs[seat].move;
+      this.leaveHeld[seat] = Math.hypot(move.x, move.z) > LEAVE_MOVE ? this.leaveHeld[seat] + dt : 0;
+    });
+    for (const seat of [0, 1] as const) {
+      if (this.leaveHeld[seat] < LEAVE_HOLD_S) continue;
+      if (together.kind === 'tumbar' && (seat !== 0 || t < TUMBAR_LOCK_S)) continue;
+      return this.endTogether();
+    }
+  }
+
   private setProposal(proposal: Proposal | null) {
     this.proposal = proposal;
     this.broadcast({ type: 'proposal', proposal });
@@ -676,6 +752,7 @@ export class Room {
 
   private propose(from: Seat, kind: Proposal['kind']) {
     if (this.phase !== 'experience' || this.minigame) return;
+    if (this.state.together || (isProposedTogether(kind) && !this.canTogether(kind))) return;
     if (kind === 'dance' && (this.dance || !this.bothInGlade())) return;
     if (kind === 'kiss' && (!this.dance?.message.zoneId || this.dance.message.kissAt !== undefined || this.songTime() < kissReadyTime(FABLE))) return;
     // Si el otro ya había propuesto lo mismo, proponerlo también es aceptar.
@@ -689,6 +766,7 @@ export class Room {
     this.setProposal(null);
     // Quien propuso solo puede retirarla.
     if (!accept || seat === proposal.from) return;
+    if (isProposedTogether(proposal.kind)) return this.startTogether(proposal.kind);
     if (proposal.kind === 'dance') {
       const glade = this.glade();
       if (glade && this.bothInGlade()) this.startDance(glade.id, { x: glade.x, z: glade.z });
