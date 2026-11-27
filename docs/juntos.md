@@ -110,6 +110,8 @@ Estados: *decidido* (regla de Jorge), *tentativo*, *borrador* (propuesta de Clau
 *borrador* (rienda suelta de Jorge): cosas que todavía no pueden hacer juntos en persona. Jorge eligió la fogata y pidió
 una más, sorpresa, que elige Claude (26 nov):
 
+- **JU-65** *borrador* (la sorpresa que eligió Claude) — **Farolitos de deseos:** de noche, cada uno escribe un deseo
+  secreto y sueltan sus farolitos juntos; quedan en el cielo para siempre.
 - **JU-60** — **Fotos juntos:** un modo foto con poses (abrazados, beso, haciendo caras) que guarda la imagen en un
   álbum en la pared de la cabaña, para los dos. Pesa poco (unos 60 KB cada una).
 - **JU-61** — **Nuestra constelación:** de noche, acostados de picnic, unen estrellas tocándolas y le ponen nombre;
@@ -189,4 +191,16 @@ siguiente. Nada se publica sin Jorge.
   sonidos, hechos en el teléfono y bajitos: pajaritos de mañana y de día, brisa de día, grillos de tarde y de noche, el
   búho de noche y la lluvia (más apagada adentro). El baile del claro sigue mandando sobre el cielo. Para probar:
   `window.__hora` (0–1) y `window.__lluvia` (0–1). *Falta*: un control de volumen.
+- **Fogata (JU-62, hecha, 27 nov).** Delante del porche, a la izquierda: anillo de piedras, leños y llamas, y un tronco
+  para sentarse. ♡ → «Fogata» (el otro acepta): se sientan en el tronco, ella recostada en su hombro y él abrazándola,
+  cada uno con su palito sobre el fuego. «Tostar 🔥» (se mantiene) lo pasa de blanco a dorado y a marrón; si se deja de
+  más, arde y vuelve a empezar («¡Se quemó! 😂»); «Comer 😋» se lo come (con corazoncitos; «¡Perfecto!» si estaba
+  dorado). Cada uno ve el malvavisco del otro. Mientras dura una interacción, los botones de caminar se esconden.
+- **La sorpresa: farolitos de deseos (JU-65, hecha, 27 nov).** ♡ → «Farolitos» (el otro acepta): lado a lado, cada uno
+  con su farolito encendido en las manos; cada uno escribe un deseo (secreto: el otro no lo ve) y lo suelta; la cámara
+  mira al cielo mientras suben. Todos los farolitos que suelten quedan en el cielo para siempre, como lucecitas tibias
+  (más de noche). Guardados en lo que queda ('farolito').
+- **Para revisar con Jorge:** el brillo de los farolitos en el cielo y la fogata desde su cámara (el navegador de
+  pruebas quedó oculto y casi no dibujaba, así que no pude verlos bien); los tiempos del malvavisco; el volumen de los
+  sonidos.
 
