@@ -14,7 +14,6 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  MeshPhongMaterial,
   PlaneGeometry,
   PointLight,
   Quaternion,
@@ -38,6 +37,7 @@ import { FountainWater } from './FountainWater';
 import { lightLevel } from './gladeLights';
 import { Horizon } from './Horizon';
 import { Cabin } from '../house/Cabin';
+import { creekWaterMaterial, markRim, pondWater, updateWater } from './PondWater';
 import { radialGlow } from './radialGlow';
 import { reactiveGeometry, reactiveLayers, swayTime, type ReactiveLayer } from './reactive';
 
@@ -119,7 +119,6 @@ const thin = fading(new MeshLambertMaterial({ vertexColors: true, side: DoubleSi
 // El sendero y la orilla se dibujan apenas por encima del suelo sin pelear con él.
 const decal = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const mud = new MeshLambertMaterial({ color: GARDEN_COLORS.mud, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-const water = new MeshPhongMaterial({ color: GARDEN_COLORS.water, specular: new Color(PALETTE.rose), shininess: 40, flatShading: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 // Las luces de los farolitos no reciben iluminación: brillan con el color de la vela, con un halo suave.
 const glow = new MeshBasicMaterial({ color: PALETTE.candle });
 // Los halos de una capa son un solo dibujo (SC-101: un sprite por farol eran cientos de dibujos): puntos con su propio
@@ -183,6 +182,7 @@ export function WorldScene({ doc, atmosphere, cull = false }: { doc: WorldDoc; a
           <PondMesh key={pond.id} pond={pond} />
         ))}
       <CreekMesh ponds={doc.ponds} />
+      <WaterClock atmosphere={atmosphere} />
       {ASSET_TYPES.map((type) => {
         const items = doc.objects[type];
         return items && items.length > 0 ? (
@@ -242,10 +242,16 @@ function PathMesh({ path }: { path: Path }) {
 }
 
 // Estanque: orilla de barro y agua quieta que devuelve un brillo rosado del cielo.
+// El agua se mueve: el tiempo y los colores del cielo, cada cuadro (PondWater.ts).
+function WaterClock({ atmosphere }: { atmosphere: LiveAtmosphere }) {
+  useFrame(({ clock }) => updateWater(atmosphere, clock.elapsedTime));
+  return null;
+}
+
 function PondMesh({ pond }: { pond: Pond }) {
   const [shore, surface] = useMemo(() => {
     const random = createRandom(`estanque:${pond.id}`);
-    return [irregularDisc(pond, pond.radius + 0.7, 0.015, random), irregularDisc(pond, pond.radius, 0.03, random)];
+    return [irregularDisc(pond, pond.radius + 0.7, 0.015, random), markRim(irregularDisc(pond, pond.radius, 0.03, random))];
   }, [pond]);
   useEffect(
     () => () => {
@@ -257,13 +263,12 @@ function PondMesh({ pond }: { pond: Pond }) {
   return (
     <>
       <mesh geometry={shore} material={mud} />
-      <mesh geometry={surface} material={water} />
+      <mesh geometry={surface} material={pondWater} />
     </>
   );
 }
 
 // El arroyo (BQ-21): sus charcos poco hondos, juntos en un solo dibujo (eran dos por charco), con agua más clara.
-const creekWater = new MeshPhongMaterial({ color: '#7d93c4', emissive: '#2c3f66', specular: new Color(PALETTE.rose), shininess: 60, flatShading: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 function CreekMesh({ ponds }: { ponds: Pond[] }) {
   const merged = useMemo(() => {
     const shallow = ponds.filter((pond) => pond.shallow);
@@ -273,7 +278,7 @@ function CreekMesh({ ponds }: { ponds: Pond[] }) {
     for (const pond of shallow) {
       const random = createRandom(`estanque:${pond.id}`);
       shores.push(irregularDisc(pond, pond.radius + 0.6, 0.015, random));
-      surfaces.push(irregularDisc(pond, pond.radius, 0.03, random));
+      surfaces.push(markRim(irregularDisc(pond, pond.radius, 0.03, random)));
     }
     const result = [mergeGeometries(shores), mergeGeometries(surfaces)] as const;
     for (const geometry of [...shores, ...surfaces]) geometry.dispose();
@@ -289,7 +294,7 @@ function CreekMesh({ ponds }: { ponds: Pond[] }) {
   return (
     <>
       <mesh geometry={merged[0]} material={mud} />
-      <mesh geometry={merged[1]} material={creekWater} />
+      <mesh geometry={merged[1]} material={creekWaterMaterial} />
     </>
   );
 }
