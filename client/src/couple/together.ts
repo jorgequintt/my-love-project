@@ -4,6 +4,7 @@ import { HOLD_GAP, partnerPoses, type Figure } from '@shared/dance.ts';
 import { danceBody, updateDanceArmGoals } from './danceArms';
 import { bedEntry, bedExitMotion, blendBedPose, picnicEntry, PICNIC_ENTRY_SECONDS, BED_ENTRY_SECONDS } from './bedEntry';
 import { PICNIC_SPREAD_S, spreadArms, spreadPose, spreadRoot } from './picnicSpread';
+import { biteLift } from './picnicFood';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
@@ -350,6 +351,7 @@ export class TogetherAnimator {
   arms(rigs: Rigs) {
     fireSticks.active = false;
     lanternHands.active = false;
+    picnicHands.active = false;
     if (this.active?.kind === 'picnic' && this.frame && this.activeTime < PICNIC_SPREAD_S) {
       spreadArms(rigs, this.active, this.activeTime, this.ground);
       // Las manos a la manta cuando ya llegaron a su lado.
@@ -542,6 +544,10 @@ function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3,
   rig.setArmGoal(side, target, weight, style, grip, { ...extra, pole });
 }
 
+// Desde cuándo (s del picnic) sale la comida, y dónde va cada mano con su sándwich (lo dibuja PicnicFood.tsx).
+export const PICNIC_FOOD_AT = PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS + 0.6;
+export const picnicHands = { active: false, at: [new Vector3(), new Vector3()] };
+
 // JU-12: de picnic, en la manta, mirando al cielo: él boca arriba con un brazo bajo ella, ella de costado hacia él con
 // la cabeza en su hombro y el brazo sobre su pecho; las rodillas un poco dobladas.
 export const PICNIC = {
@@ -591,13 +597,19 @@ function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
       her.basis(herFront, herLeft);
       back.addScaledVector(herFront, -0.1);
       restingHand(him, 'Right', back, weight, 'embrace', herFront.clone(), { curl: 30 });
-      const belly = him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
-      restingHand(him, 'Left', belly, weight, 'relaxed', null, { curl: 20 });
       // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido junto a su cara.
       const chest = him.boneWorld('Chest', scratch.c).addScaledVector(UP, 0.1);
       restingHand(her, 'Right', chest, weight, 'relaxed', UP.clone().negate(), { curl: 30 });
+      // Con la comida (picnicFood.ts): él tiene su sándwich sobre el pecho y ella junto a la cara; al morder, a la boca.
+      const food = time > PICNIC_FOOD_AT;
+      picnicHands.active = food;
+      const belly = food ? him.boneWorld('Chest', scratch.b).addScaledVector(UP, 0.14) : him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
       const near = her.boneWorld('Head', scratch.d).addScaledVector(UP, -0.05).addScaledVector(herFront, 0.12);
-      restingHand(her, 'Left', near, weight, 'relaxed', null, { curl: 40 });
+      ([[him, belly], [her, near]] as const).forEach(([rig, rest], i) => {
+        const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.13);
+        picnicHands.at[i].copy(rest).lerp(mouth, food ? biteLift(i) : 0);
+        restingHand(rig, 'Left', picnicHands.at[i], weight, 'relaxed', null, { curl: food ? 55 : i === 0 ? 20 : 40 });
+      });
     },
   };
 }
@@ -1004,7 +1016,7 @@ export { PICNIC_SIDE };
  */
 export const SHOTS = {
   standing: { distance: 2.5, height: 1.45, look: 1.2, orbit: 0, start: 0.35 },
-  picnic: { side: 1.2, along: 2.4, height: 3.2, look: 0.1 },
+  picnic: { side: 1.9, along: 3.6, height: 4.2, look: 0.2 },
   tackle: { side: 1.9, along: -0.7, height: 1.35, look: 0.3 },
   bed: { side: 1.2, along: 3.4, height: 3.5, look: 0.72 },
 };
@@ -1027,7 +1039,14 @@ export function togetherShot(t: Together, time: number, ground: number, position
       look.set(t.x, ground + s.look, t.z);
       return true;
     }
-    // El picnic: sin toma propia, la cámara de siempre mirando a la manta (Jorge, 27 nov: «evitemos acercar la cámara»).
+    case 'picnic': {
+      // Ya acostados, la cámara se acerca un poco (no tanto: Jorge, 27 nov); mientras extienden la manta, la de siempre.
+      if (time < PICNIC_SPREAD_S + 1) return false;
+      const s = SHOTS.picnic;
+      position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
+      look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
+      return true;
+    }
     case 'farolitos': {
       // De frente y un poco de lado; cuando alguno ya soltó el suyo, la cámara mira hacia arriba, al cielo.
       const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));

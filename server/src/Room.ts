@@ -326,6 +326,13 @@ export class Room {
       other?.send({ type: 'marshmallow', seat: client.seat, doneness: Math.max(0, Math.min(1.2, message.doneness)), ate: message.ate === true });
       return;
     }
+    if (message.type === 'picnicBite') {
+      // Igual: solo se lo cuenta al otro (cada uno come el suyo).
+      if (this.state.together?.kind !== 'picnic' || typeof message.bites !== 'number' || !Number.isFinite(message.bites)) return;
+      const other = this.seats[client.seat === 0 ? 1 : 0];
+      other?.send({ type: 'picnicBite', seat: client.seat, bites: Math.max(0, Math.min(9, Math.round(message.bites))) });
+      return;
+    }
     if (message.type === 'togetherVariant') {
       const together = this.state.together;
       if (together?.kind === 'cama' && together.gettingUpAt === undefined && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < BED_POSES.length) {

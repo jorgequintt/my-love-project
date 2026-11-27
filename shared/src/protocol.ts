@@ -139,6 +139,8 @@ export type ClientMessage =
   | { type: 'togetherVariant'; variant: number }
   // En la fogata (JU-62): cuán tostado está el malvavisco de este teléfono (0–1, más es quemado) y si se lo comió.
   | { type: 'marshmallow'; doneness: number; ate?: boolean }
+  // De picnic, un mordisco al sándwich (cuántos lleva el de ahora; al terminarlo vuelve a 0 con otro).
+  | { type: 'picnicBite'; bites: number }
   // Segundo de la canción, medido con el reloj de audio del propio teléfono.
   | { type: 'press'; songTime: number }
   | { type: 'netSim'; sim: NetSim }
@@ -256,6 +258,7 @@ export type ServerMessage =
   | { type: 'proposal'; proposal: Proposal | null }
   | { type: 'together'; together: Together | null }
   | { type: 'marshmallow'; seat: Seat; doneness: number; ate?: boolean }
+  | { type: 'picnicBite'; seat: Seat; bites: number }
   // Terminó el baile del claro: el jardín se queda de noche.
   | { type: 'night' }
   | { type: 'kiss'; kissAt: number }

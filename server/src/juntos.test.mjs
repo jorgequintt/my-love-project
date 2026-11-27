@@ -106,3 +106,16 @@ test('al levantarse de tumbado, él queda donde tenía la cadera y ella a su lad
   assert.equal(room.state.together, null);
   room.state.bodies.forEach((body, i) => assert.deepEqual(body.pos, tackleExit(t, i).pos));
 });
+
+test('de picnic, cada mordisco se le cuenta solo al otro; fuera del picnic, nada', () => {
+  const sent = [[], []];
+  const { room, clients } = fixture();
+  clients.forEach((client, i) => { client.send = (message) => sent[i].push(message); });
+  room.handle(clients[0], { type: 'picnicBite', bites: 1 });
+  assert.equal(sent[1].length, 0);
+  start(room, clients, 'picnic');
+  sent[0].length = sent[1].length = 0;
+  room.handle(clients[0], { type: 'picnicBite', bites: 2 });
+  assert.deepEqual(sent[1], [{ type: 'picnicBite', seat: 0, bites: 2 }]);
+  assert.equal(sent[0].length, 0);
+});

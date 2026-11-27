@@ -259,6 +259,14 @@ siguiente. Nada se publica sin Jorge.
 - **JU-126** *decidido* — Al empezar una interacción, primero se acomodan los cuerpos y las manos llegan después (de la
   mitad de la entrada al final); extendiendo la manta, cuando ya llegaron a su lado.
 
+## Octava vuelta (27 nov, tarde, `observations/juntos-10.md`)
+
+- **JU-127** *decidido* — De picnic, ya acostados, cada uno tiene un sándwich (él sobre el pecho, ella junto a la cara).
+  «Comer» le da un mordisco (la mano lo lleva a la boca, caen miguitas); cada toque es un mordisco, se puede apretar
+  rápido. Al cuarto se acaba y al rato sale otro. Cada uno ve el del otro (`picnicBite`, solo de picnic).
+- **JU-128** *decidido* — De picnic, ya acostados, la cámara se acerca, pero menos que antes (JU-123 queda para
+  mientras extienden la manta).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
