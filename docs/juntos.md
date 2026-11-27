@@ -319,6 +319,13 @@ siguiente. Nada se publica sin Jorge.
   juego levantaba el cuerpo hasta que los pies, o la falda de ella, no atravesaran el suelo, y quedaban flotando) y las
   piernas están medidas para que los pies queden sobre la manta (los tacones de ella, apenas hundidos).
 
+## Decimosexta vuelta (27 nov, `observations/juntos-18.md`)
+
+- **JU-141** *decidido* — Sentados en la manta, sin las rodillas en el pecho: él con la pierna de afuera doblada y
+  abierta (la rodilla a unos 30 cm) y la otra estirada; ella con las piernas hacia adelante apenas dobladas, juntas en
+  los tobillos, y las dos manos sobre los muslos. Medido para que la cola y los pies toquen la manta. Reemplaza las
+  piernas de JU-139 y JU-140.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

@@ -618,11 +618,12 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   // (En las piernas, +z abre la izquierda hacia afuera y −z la derecha.)
   const pose: BodyPose =
     seat === 0
-      ? // (Medido para que la cola y los pies toquen la manta: Jorge, 27 nov: «el trasero flotando».)
-        { hips, bones: { LeftUpperLeg: [-155, 0, 10], LeftLowerLeg: [155, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-92, 0, -12], RightLowerLeg: [8, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
-      : // Ella, derecha (Jorge, 27 nov: «no me gusta que quede tan inclinada»), con las rodillas juntas levantadas y los
-        // pies apoyados en la manta, apenas girada hacia él.
-        { hips, bones: { LeftUpperLeg: [-162, 0, 4], LeftLowerLeg: [165, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-159, 0, -2], RightLowerLeg: [162, 0, 0], RightFoot: [-10, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };
+      ? // (Medido para que la cola y los pies toquen la manta sin las rodillas en el pecho: Jorge, 27 nov.) Él con la
+        // pierna de afuera doblada y abierta, la otra estirada.
+        { hips, bones: { LeftUpperLeg: [-90, -60, 40], LeftLowerLeg: [120, 0, 0], RightUpperLeg: [-92, 0, -12], RightLowerLeg: [8, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
+      : // Ella, derecha (no inclinada), con las piernas hacia adelante apenas dobladas y juntas en los tobillos, apenas
+        // girada hacia él.
+        { hips, bones: { LeftUpperLeg: [-112, 0, -5], LeftLowerLeg: [44, 0, 0], LeftFoot: [-20, 0, 0], RightUpperLeg: [-104, 0, 7], RightLowerLeg: [30, 0, 0], RightFoot: [-20, 0, 0], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [6, 12, 3] } };
   return { root, pose };
 }
 
@@ -660,10 +661,9 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number, eating: boolean): F
           const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.06).addScaledVector(f, 0.03);
           rig.setArmGoal(outer, knee, 1, 'relaxed', null, { curl: 30, pole: pole(outer, 0.2) });
         } else {
-          // Ella: la mano de afuera apoyada en la manta, junto a la cadera.
-          const beside = hips.clone().addScaledVector(outward, 0.22).addScaledVector(fwd, -0.05);
-          beside.y = ground + 0.04;
-          restingHand(rig, outer, beside, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
+          // Ella: la mano de afuera sobre su muslo (en la manta, con el brazo estirado, se veía incómoda: Jorge, 27 nov).
+          const thigh = hips.clone().addScaledVector(fwd, 0.2).addScaledVector(outward, 0.07).addScaledVector(UP, 0.1);
+          rig.setArmGoal(outer, thigh, 1, 'relaxed', null, { curl: 25, pole: pole(outer, 0.12) });
         }
         if (i === 0) {
           // Él: la mano de adentro apoyada atrás en la manta, echado hacia atrás.
@@ -671,9 +671,9 @@ function picnicMeal(t: Together, rigs: Rigs, ground: number, eating: boolean): F
           behind.y = ground + 0.04;
           restingHand(rig, inner, behind, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
         } else {
-          // Ella: la mano de adentro sobre sus rodillas.
-          const knee = rig.boneWorld('LeftLowerLeg', new Vector3()).addScaledVector(UP, 0.07).addScaledVector(outward, 0.05);
-          rig.setArmGoal(inner, knee, 1, 'relaxed', null, { curl: 22, pole: pole(inner, -0.1) });
+          // Ella: la mano de adentro sobre su otro muslo.
+          const thigh = hips.clone().addScaledVector(fwd, 0.24).addScaledVector(outward, -0.06).addScaledVector(UP, 0.1);
+          rig.setArmGoal(inner, thigh, 1, 'relaxed', null, { curl: 22, pole: pole(inner, -0.1) });
         }
       });
     },
