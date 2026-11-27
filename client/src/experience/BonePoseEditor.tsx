@@ -6,7 +6,7 @@ import type { TransformControls as TransformImpl, OrbitControls as OrbitImpl } f
 import { lapSofaModel } from '../garden/cottage';
 import { createRandom } from '@shared/random.ts';
 import { CharacterRig, HIS_SIT_SPREAD } from '../characters/CharacterRig';
-import { authoredPoses, savedAuthoredPoses, replacePoseLibrary, POSE_LABELS, BONE_LABELS, type PoseId, type EditableBone, type Effector, type PoseLibrary, type RigCorrection, type Rotation, type Triple } from '../couple/poseLibrary';
+import { authoredPoses, savedAuthoredPoses, replacePoseLibrary, copyPoseLibrary, samplePoseTimeline, ensurePoseKeyframe, POSE_LABELS, BONE_LABELS, type PoseId, type EditableBone, type Effector, type PoseLibrary, type RigCorrection, type Rotation, type Triple } from '../couple/poseLibrary';
 import { EDITABLE_BONES, EFFECTORS, POSE_IDS, validatePoseLibrary } from '../couple/poseSchema.mjs';
 import { TogetherAnimator, togetherShot } from '../couple/together';
 import { makeBlanket } from '../couple/PicnicBlanket';
@@ -32,9 +32,10 @@ function initialLibrary(): PoseLibrary {
   return clone(savedAuthoredPoses);
 }
 function togetherFor(pose: PoseId): Together | null {
+  if (pose === 'picnic:comer') return { kind: 'picnic', variant: 1, x: 0, z: 0, yaw: 0, startedAt: 1 };
   return pose === 'vals' ? null : { kind: pose.startsWith('cama:') ? 'cama' : pose as Together['kind'], variant: pose.startsWith('cama:') ? Number(pose.slice(-1)) : 0, x: 0, z: 0, yaw: 0, startedAt: 1 };
 }
-function patchFor(doc: PoseLibrary, pose: PoseId, who: 0 | 1): RigCorrection { return (doc.poses[pose] ??= [{}, {}])[who]; }
+function patchFor(doc: PoseLibrary, pose: PoseId, who: 0 | 1, time: number): RigCorrection { return pose === 'tumbar' ? ensurePoseKeyframe(doc, time).pair[who] : (doc.poses[pose] ??= [{}, {}])[who]; }
 
 function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }: {
   control: Control; bridge: RefObject<SceneBridge>; select: (selection: Selection) => void;
@@ -84,10 +85,10 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
         // Preserve a natural bend when the limb begins straight; the user can then move its elbow/knee handle.
         const lowerName = bone.replace('Hand', 'LowerArm').replace('Foot', 'LowerLeg') as EditableBone;
         const pole = rig.root.worldToLocal(rig.editableBone(lowerName)!.getWorldPosition(new Vector3())).toArray() as Triple;
-        edit(patch => { const ik = (patch.ik ??= {})[bone] ??= {}; ik.target = target; ik.pole ??= pole; });
+        edit(patch => { const ik = (patch.ik ??= {})[bone] ??= {}; ik.target = target; ik.pole ??= pole; if (control.pose === 'tumbar') ik.weight = 1; });
       } else {
         const effector = poleFor(bone)!;
-        edit(patch => { const ik = (patch.ik ??= {})[effector] ??= {}; ik.pole = local.toArray() as Triple; ik.target ??= [0, 0, 0]; });
+        edit(patch => { const ik = (patch.ik ??= {})[effector] ??= {}; ik.pole = local.toArray() as Triple; ik.target ??= [0, 0, 0]; if (control.pose === 'tumbar') ik.weight = 1; });
       }
     }
   };
@@ -131,7 +132,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
     }
     sample(anim.t, control.playing ? dt : 0);
     sofa.visible = control.pose === 'regazo';
-    bed.visible = control.pose.startsWith('cama:'); blanket.visible = control.pose === 'picnic'; blanket.scale.setScalar(1); blanket.position.y = .01;
+    bed.visible = control.pose.startsWith('cama:'); blanket.visible = control.pose.startsWith('picnic'); blanket.scale.setScalar(1); blanket.position.y = .01;
     rigs.forEach((rig, i) => {
       let count = 0;
       for (const [name, marker] of Object.entries(markers[i])) {
@@ -187,7 +188,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
     </group>)}
     <primitive object={proxy} />
     <OrbitControls makeDefault minDistance={.3} maxDistance={16} />
-    {!control.phone && !control.playing && (control.pose === 'vals' || (control.time >= 4 && control.time <= 6)) && <TransformControls ref={transform} object={proxy} mode={control.mode} space={control.space} size={.85} rotationSnap={control.snap ? Math.PI / 36 : null} translationSnap={control.snap ? .01 : null} onMouseDown={mouseDown} onMouseUp={() => { if (drag.current) { drag.current = null; end(); } }} onObjectChange={objectChanged} />}
+    {!control.phone && !control.playing && (control.pose === 'tumbar' || control.pose === 'vals' || (control.time >= 4 && control.time <= 6)) && <TransformControls ref={transform} object={proxy} mode={control.mode} space={control.space} size={.85} rotationSnap={control.snap ? Math.PI / 36 : null} translationSnap={control.snap ? .01 : null} onMouseDown={mouseDown} onMouseUp={() => { if (drag.current) { drag.current = null; end(); } }} onObjectChange={objectChanged} />}
   </>;
 }
 
@@ -211,7 +212,7 @@ export function BonePoseEditor() {
       if (!response.ok) throw new Error('No se pudieron leer las poses guardadas');
       const file = validatePoseLibrary(await response.json());
       if (!live) return;
-      saved.current = clone(file); savedAuthoredPoses.poses = clone(file.poses);
+      saved.current = clone(file); copyPoseLibrary(savedAuthoredPoses, file);
       if (!localStorage.getItem(DRAFT) && docRef.current === initial) { docRef.current = clone(file); replacePoseLibrary(file); }
       setDoc(clone(docRef.current));
     }).catch(() => { if (live) setStatus('No se pudo leer el archivo del proyecto. El borrador local sigue disponible.'); });
@@ -226,7 +227,7 @@ export function BonePoseEditor() {
     history.current.past = [...history.current.past.slice(-79), before]; history.current.future = []; setHistoryTick(n => n + 1);
   };
   const change = (mutate: (next: PoseLibrary) => void) => { const before = clone(docRef.current), next = clone(before); mutate(next); update(next); commit(before); };
-  const edit = (mutate: (patch: RigCorrection) => void) => { const next = clone(docRef.current); mutate(patchFor(next, state.current.pose, state.current.selection.who)); update(next); };
+  const edit = (mutate: (patch: RigCorrection) => void) => { const next = clone(docRef.current); mutate(patchFor(next, state.current.pose, state.current.selection.who, state.current.time)); update(next); };
   const undo = () => {
     if (history.current.gesture) { cancel(); return; }
     const previous = history.current.past.pop(); if (!previous) return;
@@ -239,7 +240,7 @@ export function BonePoseEditor() {
   };
   const cancel = () => { bridge.current.cancel?.(); if (history.current.gesture) update(history.current.gesture); history.current.gesture = null; };
   const select = (selection: Selection) => setControl(c => {
-    const jump = c.pose !== 'vals' && (c.time < 4 || c.time > 6);
+    const jump = c.pose !== 'vals' && c.pose !== 'tumbar' && (c.time < 4 || c.time > 6);
     return { ...c, selection, playing: false, time: jump ? 5 : c.time, seek: c.seek + (jump || c.playing ? 1 : 0), mode: canMove(selection.bone) ? c.mode : 'rotate' };
   });
   const save = async () => {
@@ -250,7 +251,7 @@ export function BonePoseEditor() {
       validatePoseLibrary(snapshot);
       const response = await fetch('/__pose-library', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot) });
       if (!response.ok) throw new Error((await response.json()).error ?? `HTTP ${response.status}`);
-      saved.current = snapshot; savedAuthoredPoses.poses = clone(snapshot.poses); setStatus('Guardado en el proyecto. Recarga la vista de desarrollo para verlas en el juego.');
+      saved.current = snapshot; copyPoseLibrary(savedAuthoredPoses, snapshot); setStatus('Guardado en el proyecto. Recarga la vista de desarrollo para verlas en el juego.');
       if (JSON.stringify(docRef.current) === JSON.stringify(snapshot)) localStorage.removeItem(DRAFT);
     } catch (error) { setStatus(`No se pudo guardar: ${error instanceof Error ? error.message : String(error)}. El borrador sigue disponible; también puedes exportarlo.`); }
     finally { savePending.current = false; setSaving(false); }
@@ -271,7 +272,7 @@ export function BonePoseEditor() {
   }, []);
   useEffect(() => { const leave = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } }; window.addEventListener('beforeunload', leave); return () => window.removeEventListener('beforeunload', leave); }, [dirty]);
   const resetSelected = () => change(next => {
-    const patch = next.poses[control.pose]?.[control.selection.who]; if (!patch) return;
+    const patch = control.pose === 'tumbar' ? patchFor(next, control.pose, control.selection.who, control.time) : next.poses[control.pose]?.[control.selection.who]; if (!patch) return;
     const bone = control.selection.bone;
     if (bone === 'Root') delete patch.root;
     else { delete patch.bones?.[bone]; const effector = isEffector(bone) ? bone : poleFor(bone); if (effector) delete patch.ik?.[effector]; }
@@ -279,29 +280,42 @@ export function BonePoseEditor() {
   const exportDoc = () => { const url = URL.createObjectURL(new Blob([JSON.stringify(docRef.current, null, 2) + '\n'], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'casita-poses.json'; a.click(); URL.revokeObjectURL(url); };
   const importDoc = async (file: File | undefined) => {
     if (!file) return;
-    try { if (file.size > 262144) throw new Error('Archivo demasiado grande'); const next = validatePoseLibrary(JSON.parse(await file.text())); change(doc => { doc.poses = clone(next.poses); }); setStatus('Poses importadas. Puedes deshacer o guardar en el proyecto.'); }
+    try { if (file.size > 262144) throw new Error('Archivo demasiado grande'); const next = validatePoseLibrary(JSON.parse(await file.text())); change(doc => { copyPoseLibrary(doc, next); }); setStatus('Poses importadas. Puedes deshacer o guardar en el proyecto.'); }
     catch (error) { setStatus(`No se pudo importar: ${String(error)}`); }
     if (input.current) input.current.value = '';
   };
-  const patch = doc.poses[control.pose]?.[control.selection.who];
-  const count = Object.keys(doc.poses).length;
-  const setPose = (pose: PoseId) => { if (history.current.gesture) cancel(); setControl(c => ({ ...c, pose, time: pose === 'vals' ? .5 : 5, seek: c.seek + 1, playing: false, frame: c.frame + 1 })); };
+  const patch = (samplePoseTimeline(doc, control.pose, control.time) ?? doc.poses[control.pose])?.[control.selection.who];
+  const timed = control.pose === 'tumbar';
+  const keys = timed ? doc.timelines?.tumbar ?? [] : [];
+  const currentKey = keys.find(key => Math.abs(key.time - control.time) < .0005);
+  const seek = (time: number) => setControl(c => ({ ...c, time: Math.max(0, Math.min(8, time)), seek: c.seek + 1, playing: false }));
+  const count = new Set([...Object.keys(doc.poses), ...Object.keys(doc.timelines ?? {})]).size;
+  const setPose = (pose: PoseId) => { if (history.current.gesture) cancel(); setControl(c => ({ ...c, pose, time: pose === 'tumbar' ? 0 : pose === 'vals' ? .5 : 5, seek: c.seek + 1, playing: false, frame: c.frame + 1 })); };
   return <main className="pose-studio">
     <header className="studio-header"><div><span className="studio-kicker">NUESTRA CASITA / HERRAMIENTAS</span><h1>Estudio de poses <span className={dirty ? 'studio-dirty' : 'studio-clean'}>{dirty ? 'Borrador' : 'Guardado'}</span></h1></div><div className="studio-actions"><button onClick={undo} disabled={!history.current.past.length} title="Ctrl Z">↶ <span>Deshacer</span></button><button onClick={redo} disabled={!history.current.future.length} title="Ctrl Shift Z">↷ <span>Rehacer</span></button><button className="studio-primary" onClick={() => void save()} disabled={saving}>{saving ? 'Guardando…' : 'Guardar poses'}</button></div></header>
     <div className="studio-workspace">
-      <section className={`studio-left ${control.phone ? 'has-phone' : ''}`}>
+      <section className={`studio-left ${control.phone ? 'has-phone' : ''} ${timed ? 'has-keyframes' : ''}`}>
         <div className="studio-viewport-toolbar"><div><button className={control.mode === 'rotate' ? 'active' : ''} onClick={() => setControl(c => ({ ...c, mode: 'rotate' }))}>◎ Rotar <kbd>R</kbd></button><button className={control.mode === 'translate' ? 'active' : ''} disabled={!canMove(control.selection.bone)} onClick={() => setControl(c => ({ ...c, mode: 'translate' }))}>✥ Mover <kbd>G</kbd></button><button onClick={() => setControl(c => ({ ...c, space: c.space === 'local' ? 'world' : 'local' }))}>{control.space === 'local' ? 'Ejes locales' : 'Ejes del mundo'}</button><button aria-pressed={control.snap} onClick={() => setControl(c => ({ ...c, snap: !c.snap }))}>Ajuste {control.snap ? '✓' : '—'}</button></div><button className={control.phone ? 'active' : ''} aria-pressed={control.phone} onClick={() => setControl(c => ({ ...c, phone: !c.phone, view: !c.phone ? 'juego' : 'perspectiva', frame: c.frame + 1 }))}>▯ iPhone 7</button></div>
         <div className={`studio-stage ${control.phone ? 'phone-mode' : ''}`}><div className="studio-canvas-frame">
           <Canvas dpr={[1, 1.5]} camera={{ fov: 45, position: [3, 2, 4], near: .02 }}><Suspense fallback={null}><StudioScene control={control} bridge={bridge} select={select} begin={() => { history.current.gesture = clone(docRef.current); setControl(c => ({ ...c, playing: false })); }} edit={edit} end={() => { if (history.current.gesture) commit(history.current.gesture); history.current.gesture = null; }} clockChanged={time => setControl(c => ({ ...c, time }))} /></Suspense></Canvas>
           <div className="studio-scene-label"><span>{POSE_LABELS[control.pose]}</span><small>{control.phone ? 'iPhone 7 · Proporción 375 × 667' : `${control.selection.who ? 'Ella' : 'Él'} · ${BONE_LABELS[control.selection.bone]}`}</small></div>
         </div></div>
-        <div className="studio-timeline"><div className="studio-play-row"><button onClick={() => setControl(c => ({ ...c, playing: !c.playing }))}>{control.playing ? '❚❚ Pausar' : '▶ Reproducir'}</button><strong>{control.time.toFixed(2)} <small>s</small></strong><span>Revisar la transición · Los cambios corrigen la pose final</span><button onClick={() => setControl(c => ({ ...c, time: 5, seek: c.seek + 1, playing: false }))}>Pose final</button></div><input aria-label="Momento de la animación" type="range" min="0" max="8" step=".01" value={control.time} onChange={e => setControl(c => ({ ...c, time: Number(e.target.value), seek: c.seek + 1, playing: false }))} /><div className="studio-time-marks"><span>0 s · Entrada</span><span>2 s</span><span>4 s · Descanso</span><span>6 s</span><span>8 s</span></div></div>
+        <div className="studio-timeline">
+          <div className="studio-play-row"><button onClick={() => setControl(c => ({ ...c, playing: !c.playing }))}>{control.playing ? '❚❚ Pausar' : '▶ Reproducir'}</button><strong>{control.time.toFixed(2)} <small>s</small></strong><span>{timed ? 'Edita cualquier instante · Los huesos crean una clave al moverlos' : 'Revisar la transición · Los cambios corrigen la pose final'}</span><button onClick={() => setControl(c => ({ ...c, time: 5, seek: c.seek + 1, playing: false }))}>Pose final</button></div>
+          <input aria-label="Momento de la animación" type="range" min="0" max="8" step=".01" value={control.time} onChange={e => setControl(c => ({ ...c, time: Number(e.target.value), seek: c.seek + 1, playing: false }))} />
+          {timed && <div className="studio-key-markers" aria-label="Claves de la animación">{keys.map(key => <button key={key.time} title={`Clave ${key.time.toFixed(2)} s`} aria-label={`Ir a clave ${key.time.toFixed(2)} segundos`} aria-pressed={key === currentKey} style={{ left: `${key.time / 8 * 100}%` }} onClick={() => seek(key.time)}>◆</button>)}</div>}
+          <div className="studio-time-marks"><span>0 s · Entrada</span><span>2 s</span><span>4 s · Descanso</span><span>6 s</span><span>8 s</span></div>
+          {timed && <div className="studio-key-tools">
+            <div><button aria-label="Retroceder un fotograma" onClick={() => seek(Math.round((Math.round(control.time * 30) - 1) / 30 * 1000) / 1000)}>−1 frame</button><button aria-label="Avanzar un fotograma" onClick={() => seek(Math.round((Math.round(control.time * 30) + 1) / 30 * 1000) / 1000)}>+1 frame</button><button onClick={() => seek(.3)}>Salto</button><button onClick={() => seek(.7)}>Caída</button><button onClick={() => seek(1.15)}>Suelo</button></div>
+            <div><button disabled={!!currentKey} onClick={() => change(next => { ensurePoseKeyframe(next, control.time); })}>{currentKey ? 'Clave en este instante' : 'Añadir clave aquí'}</button><button disabled={!currentKey} onClick={() => change(next => { const remaining = next.timelines!.tumbar!.filter(key => Math.abs(key.time - control.time) >= .0005); if (remaining.length) next.timelines!.tumbar = remaining; else delete next.timelines!.tumbar; })}>Eliminar clave</button></div>
+          </div>}
+        </div>
       </section>
       <aside className="studio-sidebar">
         <section><label className="studio-label" htmlFor="studio-pose">MOMENTO</label><select id="studio-pose" value={control.pose} onChange={e => setPose(e.target.value as PoseId)}>{POSE_IDS.map(id => <option value={id} key={id}>{POSE_LABELS[id]}</option>)}</select><p>Selecciona un hueso en la escena y arrastra los aros. Usa Mover para el cuerpo, manos, pies, codos o rodillas.</p></section>
         <section><div className="studio-section-title"><span>PERSONAJE</span><button aria-pressed={control.bones} onClick={() => setControl(c => ({ ...c, bones: !c.bones }))}>{control.bones ? 'Ocultar huesos' : 'Ver huesos'}</button></div><div className="studio-character-tabs">{([0, 1] as const).map(who => <button key={who} className={control.selection.who === who ? 'active' : ''} onClick={() => select({ ...control.selection, who })}><i className={who ? 'ella' : 'el'} />{who ? 'Ella' : 'Él'}</button>)}</div><div className="studio-bones" role="group" aria-label="Huesos del personaje">{(['Root', ...EDITABLE_BONES] as const).filter(bone => bone !== 'Hair' || control.selection.who === 1).map(bone => <button key={bone} aria-pressed={control.selection.bone === bone} className={control.selection.bone === bone ? 'selected' : ''} onClick={() => select({ ...control.selection, bone })}><span>{BONE_LABELS[bone]}</span><small>{(bone === 'Root' ? patch?.root : patch?.bones?.[bone] || patch?.ik?.[bone as Effector]) ? '●' : ''}</small></button>)}</div><button className="studio-reset" onClick={resetSelected}>Restablecer {BONE_LABELS[control.selection.bone].toLowerCase()}</button></section>
         <section><span className="studio-label">CÁMARA</span><div className="studio-camera-buttons">{(['perspectiva', 'frente', 'lado', 'arriba', 'juego'] as CameraView[]).map(view => <button className={control.view === view ? 'active' : ''} key={view} onClick={() => setControl(c => ({ ...c, view, frame: c.frame + 1 }))}>{view === 'juego' ? 'Juego' : view.charAt(0).toUpperCase() + view.slice(1)}</button>)}<button onClick={() => setControl(c => ({ ...c, frame: c.frame + 1 }))}>Encuadrar <kbd>F</kbd></button></div></section>
-        <section className="studio-files"><span className="studio-label">TUS POSES · {count} MOMENTOS EDITADOS</span><div><button onClick={exportDoc}>Exportar JSON</button><button onClick={() => input.current?.click()}>Importar</button><input type="file" ref={input} accept="application/json,.json" hidden onChange={e => void importDoc(e.target.files?.[0])} /></div><button onClick={() => change(next => { delete next.poses[control.pose]; })}>Restablecer este momento</button><a href="/?modelos=pose-numeros" target="_blank" rel="noreferrer">Abrir el editor numérico anterior ↗</a><p>El borrador se conserva en este navegador. Guardar escribe las poses del proyecto. Para el juego compilado, vuelve a compilar y reiniciar el servidor. El encuadre de iPhone comprueba tamaño, no rendimiento ni Safari.</p></section>
+        <section className="studio-files"><span className="studio-label">TUS POSES · {count} MOMENTOS EDITADOS</span><div><button onClick={exportDoc}>Exportar JSON</button><button onClick={() => input.current?.click()}>Importar</button><input type="file" ref={input} accept="application/json,.json" hidden onChange={e => void importDoc(e.target.files?.[0])} /></div><button onClick={() => change(next => { delete next.poses[control.pose]; if (control.pose === 'tumbar') delete next.timelines?.tumbar; })}>Restablecer este momento</button><a href="/?modelos=pose-numeros" target="_blank" rel="noreferrer">Abrir el editor numérico anterior ↗</a><p>El borrador se conserva en este navegador. Guardar escribe las poses del proyecto. Para el juego compilado, vuelve a compilar y reiniciar el servidor. El encuadre de iPhone comprueba tamaño, no rendimiento ni Safari.</p></section>
       </aside>
     </div>
     <footer className="studio-footer" role="status"><span>{status || (dirty ? 'Cambios sin guardar · Borrador local recuperable' : 'Elige un hueso para comenzar')}</span><span>Arrastrar: cámara · R: rotar · G: mover · Esc: cancelar · Ctrl S: guardar</span></footer>

@@ -46,7 +46,7 @@ import {
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
 import { BED_AT, LAP_REACH, bedExit, FIRE_AT, FIRE_BENCH, lapSofa, toWorld } from '../../shared/src/world/cottage.ts';
-import { BED_POSES, BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, canChainTogether, carryDrop, isProposedTogether, lapExit, tackleExit, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, PICNIC_MEAL, canChainTogether, carryDrop, isProposedTogether, lapExit, tackleExit, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { GOLDEN_BOOST, callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
@@ -337,6 +337,11 @@ export class Room {
       const together = this.state.together;
       if (together?.kind === 'cama' && together.gettingUpAt === undefined && Number.isInteger(message.variant) && message.variant >= 0 && message.variant < BED_POSES.length) {
         together.variant = message.variant;
+        this.broadcast({ type: 'together', together });
+      }
+      // De picnic: «Sacar sándwiches» los sienta lado a lado a comer (variante 1). Cualquiera de los dos.
+      if (together?.kind === 'picnic' && together.variant === 0 && message.variant === PICNIC_MEAL) {
+        together.variant = PICNIC_MEAL;
         this.broadcast({ type: 'together', together });
       }
       return;

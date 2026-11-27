@@ -267,6 +267,15 @@ siguiente. Nada se publica sin Jorge.
 - **JU-128** *decidido* — De picnic, ya acostados, la cámara se acerca, pero menos que antes (JU-123 queda para
   mientras extienden la manta).
 
+## Novena vuelta (27 nov, tarde, `observations/juntos-11.md`)
+
+- **JU-129** *decidido* — El picnic sin acercamiento de cámara en ningún momento (JU-128 queda sin efecto).
+- **JU-130** *decidido* — Reemplaza a JU-127: ya acostados, «Sacar sándwiches» (cualquiera de los dos) los sienta lado a
+  lado en la manta (variante `PICNIC_MEAL` del picnic); de la canasta sale flotando un sándwich a la mano de afuera de
+  cada uno. «Comer» le da un mordisco (la mano a la boca, miguitas); al cuarto se acaba y sale otro flotando, cada uno a
+  su ritmo. Al levantarse, recogen las piernas y se paran. La pose se puede afinar en el estudio («Picnic · Comiendo
+  sándwiches»).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

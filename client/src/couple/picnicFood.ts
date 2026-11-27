@@ -2,24 +2,42 @@ import type { Seat } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 
 /**
- * Comer de picnic (Jorge, 27 nov): ya acostados, cada uno saca un sándwich. «Comer» le da un mordisco (la mano lo lleva
- * a la boca); al cuarto se acaba y enseguida sale otro de la canasta, para comer todo lo que quieran. Lo del otro llega
- * por el servidor, así cada uno ve el sándwich del otro. *borrador*: los tiempos.
+ * Comer de picnic (Jorge, 27 nov): «Sacar sándwiches» los sienta lado a lado en la manta y de la canasta sale flotando
+ * un sándwich a la mano de cada uno. «Comer» le da un mordisco (la mano lo lleva a la boca); al cuarto se acaba y sale
+ * otro flotando, cada uno a su ritmo. Lo del otro llega por el servidor. *borrador*: los tiempos.
  */
 export const SANDWICH_BITES = 4;
-// Cuánto dura llevárselo a la boca y volver (s), y cuánto tarda en salir otro al terminar uno.
+// Cuánto dura llevárselo a la boca y volver (s).
 export const BITE_S = 0.42;
-const NEXT_S = 0.7;
+// Cuánto tardan en sentarse antes de que salga el primero, y cuánto tarda en flotar de la canasta a la mano (ms).
+const SIT_MS = 1300;
+export const FLOAT_MS = 900;
+// Al terminar uno, cuánto hasta que sale el siguiente (ms).
+const NEXT_MS = 250;
 
 export const picnicFood = {
+  // performance.now() de cuando se sentaron a comer (o −1: todavía no).
+  servedAt: -1,
   bites: [0, 0] as [number, number],
-  // performance.now() del último mordisco y de cuándo se acabó el sándwich de cada uno.
   biteAt: [-1e9, -1e9] as [number, number],
+  // Cuándo se terminó (el último mordisco llega a la boca) el sándwich de cada uno.
   doneAt: [-1e9, -1e9] as [number, number],
 };
 
-/** Si ahora hay sándwich en la mano (no recién terminado). */
-export const hasSandwich = (seat: Seat, now = performance.now()) => now - picnicFood.doneAt[seat] > NEXT_S * 1000;
+/** Cuándo empieza a flotar el sándwich de ahora de cada uno (ms). */
+const floatStart = (seat: number) => Math.max(picnicFood.servedAt + SIT_MS, picnicFood.doneAt[seat] + NEXT_MS);
+
+/** Cuánto va del vuelo de la canasta a la mano (0–1; 1, en la mano). −1 si no hay. */
+export function floatProgress(seat: number, now = performance.now()) {
+  if (picnicFood.servedAt < 0) return -1;
+  return Math.max(-1, Math.min(1, (now - floatStart(seat)) / FLOAT_MS));
+}
+
+/** Si está terminando el último mordisco (todavía con un pedacito en la mano). */
+export const finishing = (seat: number, now = performance.now()) => now < picnicFood.doneAt[seat];
+
+/** Si hay un sándwich entero en la mano para morder. */
+export const hasSandwich = (seat: number, now = performance.now()) => !finishing(seat, now) && floatProgress(seat, now) >= 1;
 
 /** Cuánto lleva la mano hacia la boca (0 en reposo, 1 en la boca), según el último mordisco. */
 export function biteLift(seat: number, now = performance.now()) {
@@ -48,7 +66,13 @@ export function otherBite(seat: Seat, bites: number) {
   picnicFood.bites[seat] = bites;
 }
 
+/** Se sentaron a comer (la primera vez que se ve la variante de comer). */
+export function serveSandwiches() {
+  if (picnicFood.servedAt < 0) picnicFood.servedAt = performance.now();
+}
+
 export function resetPicnicFood() {
+  picnicFood.servedAt = -1;
   picnicFood.bites = [0, 0];
   picnicFood.biteAt = [-1e9, -1e9];
   picnicFood.doneAt = [-1e9, -1e9];

@@ -1,4 +1,4 @@
-import { authoredPoses, poseId, blendCorrection, type PairCorrection } from './poseLibrary';
+import { authoredPoses, poseId, blendCorrection, samplePoseTimeline, type PairCorrection } from './poseLibrary';
 import { DANCE_KISS, danceKissNear } from '@shared/danceEnding.ts';
 import { HOLD_GAP, partnerPoses, type Figure } from '@shared/dance.ts';
 import { danceBody, updateDanceArmGoals } from './danceArms';
@@ -8,7 +8,7 @@ import { biteLift } from './picnicFood';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
-import { FACE_GAP, FIRE_SEAT_SIDE, LAP_AHEAD, PICNIC_SIDE, isStandingTogether } from '@shared/together.ts';
+import { FACE_GAP, FIRE_SEAT_SIDE, LAP_AHEAD, PICNIC_MEAL, PICNIC_SIDE, isStandingTogether } from '@shared/together.ts';
 import { BED_VARIANT_SECONDS } from '@shared/bedMotion.ts';
 import { BED, bedExit, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
@@ -72,7 +72,7 @@ export class TogetherAnimator {
   private activeTime = 0;
   private previousCorrection: PairCorrection | undefined;
   private previousPoses: Frame['poses'] | null = null;
-  private picnicOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
+  private picnicOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame; meal?: boolean } | null = null;
   private tackleOutro: { roots: [Root, Root]; poses: Frame['poses']; ground: number; frame: Frame } | null = null;
   private bedOutro: { at: number; roots: [Root, Root]; poses: Frame['poses']; ground: number } | null = null;
   private bedSupport: (ReturnType<typeof bedEntry> | ReturnType<typeof picnicEntry> | null)[] = [null, null];
@@ -125,12 +125,12 @@ export class TogetherAnimator {
     }
     if (together) { this.active = { ...together }; this.ground = ground; this.activeTime = t; }
     if (!together && this.active) {
-      this.outroCorrection = authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw; this.outroKind = this.active.kind;
+      this.outroCorrection = samplePoseTimeline(authoredPoses, poseId(this.active), this.activeTime) ?? authoredPoses.poses[poseId(this.active)]; this.outroYaw = this.active.yaw; this.outroKind = this.active.kind;
       if (this.active.kind === 'tumbar' && this.frame) {
         this.tackleOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
       }
       if (this.active.kind === 'picnic' && this.frame && this.bedSupport.every(entry => entry === null)) {
-        this.picnicOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame };
+        this.picnicOutro = { roots: this.last.map(root => ({ pos: root.pos.clone(), quat: root.quat.clone() })) as [Root, Root], poses: this.frame.poses, ground: this.ground, frame: this.frame, meal: this.active.variant === PICNIC_MEAL };
       }
       this.active = null;
       this.exiting = 0;
@@ -145,6 +145,10 @@ export class TogetherAnimator {
       this.exiting += dt;
       if (this.tackleOutro) {
         this.applyTackleOutro(rigs, dt);
+        return;
+      }
+      if (this.picnicOutro?.meal) {
+        this.applyMealOutro(rigs, dt);
         return;
       }
       if (this.picnicOutro) {
@@ -203,6 +207,7 @@ export class TogetherAnimator {
     if (this.previousPoses && enter < 1) {
       frame.poses = frame.poses.map((pose, i) => blendPose(this.previousPoses![i], pose, enter)) as Frame['poses'];
     }
+    const timedCorrection = samplePoseTimeline(authoredPoses, poseId(active), t);
     rigs.forEach((rig, i) => {
       const goal = frame.roots[i];
       rig.root.position.lerpVectors(this.from[i].pos, goal.pos, enter);
@@ -258,7 +263,7 @@ export class TogetherAnimator {
       const blended = this.previousPoses && enter < 1 ? blendCorrection(this.previousCorrection?.[i], patch, enter) : patch;
       const weight = this.bedSupport[i]?.cuddle ?? (active.kind === 'beso' ? frame.kiss : this.previousPoses ? 1 : enter);
       const yaw = active.kind === 'cargar' ? Math.atan2(rigs[0].root.matrixWorld.elements[8], rigs[0].root.matrixWorld.elements[10]) : active.yaw;
-      rig.setPoseCorrection(blended, weight, yaw);
+      rig.setPoseCorrection(timedCorrection?.[i] ?? blended, timedCorrection ? 1 : weight, yaw);
     });
     rigs[0].setKiss(frame.kiss, dancePose.kiss.el);
     rigs[1].setKiss(frame.kiss, dancePose.kiss.ella);
@@ -309,6 +314,31 @@ export class TogetherAnimator {
       this.frame = null;
       this.bedSupport = [null, null];
       rigs.forEach(rig => rig.setBodyPose(null, 18));
+    }
+  }
+
+  /** Levantarse de comer sentados en la manta: recogen las piernas, se paran y van a donde los deja la simulación. */
+  private applyMealOutro(rigs: Rigs, dt: number) {
+    const outro = this.picnicOutro!;
+    const u = this.exiting / MEAL_STAND_S;
+    const rise = smooth(u / 0.75);
+    const move = smooth((u - 0.25) / 0.75);
+    rigs.forEach((rig, i) => {
+      rig.root.position.lerpVectors(outro.roots[i].pos, rig.root.position, move);
+      rig.root.quaternion.slerpQuaternions(outro.roots[i].quat, rig.root.quaternion, move);
+      rig.setBodyPose(blendBedPose(outro.poses[i], null, rise), 30);
+      rig.animate({ mode: 'walk', speed: move > 0 && move < 1 ? 0.8 : 0 }, dt);
+      rig.supportOnSurface(outro.ground + .015, 1);
+      rig.setPoseCorrection(this.outroCorrection?.[i], 1 - rise, this.outroYaw);
+      this.last[i].pos.copy(rig.root.position);
+      this.last[i].quat.copy(rig.root.quaternion);
+    });
+    this.frame = null;
+    this.bedSupport = [null, null];
+    if (u >= 1) {
+      this.exiting = -1;
+      this.picnicOutro = null;
+      rigs.forEach((rig) => rig.setBodyPose(null, 18));
     }
   }
 
@@ -379,6 +409,9 @@ export class TogetherAnimator {
       if (this.active && this.variantAt === 0) {
         const enter = ENTER_S[this.active.kind];
         rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - enter * 0.5) / (enter * 0.5))));
+      } else if (this.active?.kind === 'picnic') {
+        // Sentándose a comer: las manos cuando ya están sentados.
+        rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - this.variantAt - 0.75) / 0.4)));
       }
     }
     return true;
@@ -544,9 +577,57 @@ function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3,
   rig.setArmGoal(side, target, weight, style, grip, { ...extra, pole });
 }
 
-// Desde cuándo (s del picnic) sale la comida, y dónde va cada mano con su sándwich (lo dibuja PicnicFood.tsx).
-export const PICNIC_FOOD_AT = PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS + 0.6;
-export const picnicHands = { active: false, at: [new Vector3(), new Vector3()] };
+// Sentados a comer (Jorge, 27 nov): lado a lado en la manta, las piernas estiradas hacia los pies de la manta, cada uno
+// con su sándwich en la mano de afuera; al morder, la mano a la boca. Dónde está cada sándwich (lo dibuja
+// PicnicFood.tsx) y de dónde salen (la canasta).
+export const picnicHands = { active: false, at: [new Vector3(), new Vector3()], basket: new Vector3() };
+export const MEAL = { side: 0.27, back: 0.25, hips: 0.17 };
+
+/** Dónde queda sentado cada uno para comer: la raíz y la pose (sentado en el suelo). */
+export function mealSeat(t: Together, seat: number, ground: number, hipHeight: number): { root: Root; pose: BodyPose } {
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  const root = newRoot();
+  root.pos.set(t.x, ground, t.z).addScaledVector(l, (seat === 0 ? 1 : -1) * MEAL.side).addScaledVector(f, -MEAL.back);
+  yawQuat(t.yaw, root.quat);
+  const spread = seat === 0 ? 6 : 2;
+  return {
+    root,
+    pose: { hips: [0, MEAL.hips + .015 - hipHeight, 0], bones: {
+      LeftUpperLeg: [-84, 0, -spread], RightUpperLeg: [-84, 0, spread], LeftLowerLeg: [14, 0, 0], RightLowerLeg: [18, 0, 0], Spine: [8, 0, 0], Chest: [4, 0, 0], Head: [6, 0, 0],
+    } },
+  };
+}
+
+function picnicMeal(t: Together, rigs: Rigs, ground: number): Frame {
+  const seats = [0, 1].map((i) => mealSeat(t, i, ground, rigs[i].hipHeight));
+  const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+  return {
+    roots: [seats[0].root, seats[1].root],
+    poses: [seats[0].pose, seats[1].pose],
+    closed: [0, 0],
+    kiss: 0,
+    lean: [0, 0],
+    arms: (r) => {
+      picnicHands.active = true;
+      // La canasta (PicnicBlanket.tsx): al costado de la manta, del lado de él.
+      picnicHands.basket.set(t.x, ground + 0.28, t.z).addScaledVector(l, 1.15).addScaledVector(f, 0.2);
+      r.forEach((rig, i) => {
+        const side = i === 0 ? 'Left' : 'Right';
+        const rest = rig.boneWorld('Chest', new Vector3()).addScaledVector(f, 0.26).addScaledVector(UP, -0.16).addScaledVector(l, (i === 0 ? 1 : -1) * 0.1);
+        const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(f, 0.12).addScaledVector(UP, -0.04);
+        picnicHands.at[i].copy(rest).lerp(mouth, biteLift(i));
+        rig.setArmGoal(side, picnicHands.at[i], 1, 'relaxed', UP.clone().negate(), { curl: 55 });
+        // La otra mano, apoyada en la manta a su lado.
+        const other = side === 'Left' ? 'Right' : 'Left';
+        const beside = rig.boneWorld('Hips', new Vector3()).addScaledVector(l, (i === 0 ? -1 : 1) * 0.12).addScaledVector(f, -0.12);
+        beside.y = ground + 0.04;
+        restingHand(rig, other, beside, 1, 'relaxed', UP.clone().negate(), { curl: 15 });
+      });
+    },
+  };
+}
 
 // JU-12: de picnic, en la manta, mirando al cielo: él boca arriba con un brazo bajo ella, ella de costado hacia él con
 // la cabeza en su hombro y el brazo sobre su pecho; las rodillas un poco dobladas.
@@ -568,6 +649,7 @@ export const PICNIC = {
 };
 
 function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
+  if (t.variant === PICNIC_MEAL) return picnicMeal(t, rigs, ground);
   const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
   const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
   const headward = f.clone().negate();
@@ -600,16 +682,10 @@ function picnic(t: Together, rigs: Rigs, time: number, ground: number): Frame {
       // Ella: el brazo de arriba sobre el pecho de él; el otro, recogido junto a su cara.
       const chest = him.boneWorld('Chest', scratch.c).addScaledVector(UP, 0.1);
       restingHand(her, 'Right', chest, weight, 'relaxed', UP.clone().negate(), { curl: 30 });
-      // Con la comida (picnicFood.ts): él tiene su sándwich sobre el pecho y ella junto a la cara; al morder, a la boca.
-      const food = time > PICNIC_FOOD_AT;
-      picnicHands.active = food;
-      const belly = food ? him.boneWorld('Chest', scratch.b).addScaledVector(UP, 0.14) : him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
+      const belly = him.boneWorld('Spine', scratch.b).addScaledVector(UP, 0.08);
+      restingHand(him, 'Left', belly, weight, 'relaxed', null, { curl: 20 });
       const near = her.boneWorld('Head', scratch.d).addScaledVector(UP, -0.05).addScaledVector(herFront, 0.12);
-      ([[him, belly], [her, near]] as const).forEach(([rig, rest], i) => {
-        const mouth = rig.boneWorld('Head', new Vector3()).addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.13);
-        picnicHands.at[i].copy(rest).lerp(mouth, food ? biteLift(i) : 0);
-        restingHand(rig, 'Left', picnicHands.at[i], weight, 'relaxed', null, { curl: food ? 55 : i === 0 ? 20 : 40 });
-      });
+      restingHand(her, 'Left', near, weight, 'relaxed', null, { curl: 40 });
     },
   };
 }
@@ -682,6 +758,8 @@ function carry(rigs: Rigs, time: number): Frame {
 
 // --- Ella lo tumba --------------------------------------------------------------------------------------------------
 
+// Cuánto tardan en pararse después de comer sentados (s).
+const MEAL_STAND_S = 1.2;
 // Cuánto tardan en levantarse (s): ella, y él (que empieza un poco después).
 const TACKLE_EXIT = { her: 1.1, himDelay: 0.45, him: 2.0 };
 
@@ -1039,14 +1117,7 @@ export function togetherShot(t: Together, time: number, ground: number, position
       look.set(t.x, ground + s.look, t.z);
       return true;
     }
-    case 'picnic': {
-      // Ya acostados, la cámara se acerca un poco (no tanto: Jorge, 27 nov); mientras extienden la manta, la de siempre.
-      if (time < PICNIC_SPREAD_S + 1) return false;
-      const s = SHOTS.picnic;
-      position.set(t.x, ground + s.height, t.z).addScaledVector(l, s.side).addScaledVector(f, s.along);
-      look.set(t.x, ground + s.look, t.z).addScaledVector(f, -0.25);
-      return true;
-    }
+    // El picnic: sin toma propia, la cámara de siempre mirando a la manta (Jorge, 27 nov: «quitemos el acercamiento»).
     case 'farolitos': {
       // De frente y un poco de lado; cuando alguno ya soltó el suyo, la cámara mira hacia arriba, al cielo.
       const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));

@@ -1,13 +1,15 @@
 import { BED_ENTRY_SECONDS } from '../couple/bedEntry';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { KeepStore } from '../keep/store';
-import { PICNIC_FOOD_AT, lanternHands } from '../couple/together';
+import { lanternHands } from '../couple/together';
+import { PICNIC_SPREAD_S } from '../couple/picnicSpread';
+import { PICNIC_ENTRY_SECONDS } from '../couple/bedEntry';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
-import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
+import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, PICNIC_MEAL, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
 import { LAP_REACH } from '@shared/world/cottage.ts';
 import { campfire, eatMarshmallow } from '../couple/campfire';
-import { biteSandwich } from '../couple/picnicFood';
+import { biteSandwich, hasSandwich } from '../couple/picnicFood';
 import { coupleView } from '../couple/Couple';
 import type { Connection } from '../net/Connection';
 import { useContextAction } from './ContextActions';
@@ -196,15 +198,23 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
       );
     }
     if (together.kind === 'picnic') {
-      // Ya acostados: «Comer» le da un mordisco al sándwich (cada toque, uno; Jorge, 27 nov).
-      const ready = t > PICNIC_FOOD_AT;
+      // Ya acostados: «Sacar sándwiches» los sienta a comer; sentados, «Comer» le da un mordisco al sándwich (cada
+      // toque, uno; Jorge, 27 nov).
+      const settled = t > PICNIC_SPREAD_S + PICNIC_ENTRY_SECONDS;
+      const eating = together.variant === PICNIC_MEAL;
+      const ready = hasSandwich(me);
       return (
         <div style={leaveRow} onPointerDown={(e) => e.stopPropagation()}>
           <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
             {label}
           </button>
-          {ready && (
-            <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle, touchAction: 'manipulation' }} onClick={() => biteSandwich(net, me)}>
+          {settled && !eating && (
+            <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle }} onClick={() => net.send({ type: 'togetherVariant', variant: PICNIC_MEAL })}>
+              Sacar sándwiches 🥪
+            </button>
+          )}
+          {eating && (
+            <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle, opacity: ready ? 1 : 0.6, touchAction: 'manipulation' }} onClick={() => biteSandwich(net, me)}>
               Comer 🥪
             </button>
           )}

@@ -3,16 +3,15 @@ import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Vector3 } from 'three';
 import type { Connection } from '../net/Connection';
 import { picnicHands } from './together';
-import { SANDWICH_BITES, hasSandwich, otherBite, picnicFood, resetPicnicFood } from './picnicFood';
+import { SANDWICH_BITES, finishing, floatProgress, otherBite, picnicFood, resetPicnicFood, serveSandwiches } from './picnicFood';
+import { PICNIC_MEAL } from '@shared/together.ts';
 
 /**
- * Los sándwiches del picnic (picnicFood.ts): uno en la mano de cada uno, que se achica con cada mordisco (se ve
- * mordido de un lado), con miguitas al morder; al acabarse, sale otro que crece en la mano.
+ * Los sándwiches del picnic (picnicFood.ts): salen flotando de la canasta a la mano de cada uno; se achican con cada
+ * mordisco (se ve mordido de un lado), con miguitas; al acabarse uno, sale otro flotando.
  */
-const POP_S = 0.35;
-// (El mismo que NEXT_S de picnicFood.ts: cuándo sale el siguiente.)
-const NEXT_DELAY_S = 0.7;
 const fall = new Vector3();
+const UP = new Vector3(0, 1, 0);
 
 export function PicnicFood({ net }: { net: Connection | null }) {
   const parts = useMemo(() => {
@@ -59,28 +58,36 @@ export function PicnicFood({ net }: { net: Connection | null }) {
     if (!net) return;
     return net.onMessage((message) => {
       if (message.type === 'picnicBite') otherBite(message.seat, message.bites);
-      if (message.type === 'together' && message.together?.kind !== 'picnic') resetPicnicFood();
+      if (message.type === 'together' && (message.together?.kind !== 'picnic' || message.together.variant !== PICNIC_MEAL)) resetPicnicFood();
     });
   }, [net]);
 
   useFrame(() => {
-    const on = picnicHands.active && net?.together?.kind === 'picnic';
+    const t = net?.together;
+    const on = picnicHands.active && t?.kind === 'picnic' && t.variant === PICNIC_MEAL;
+    if (on) serveSandwiches();
     parts.group.visible = on;
     if (!on) return;
     const now = performance.now();
     parts.sandwiches.forEach(({ sandwich, body, crumbs }, i) => {
       const seat = i as 0 | 1;
-      // Terminando el último mordisco: el pedacito que queda; después, uno nuevo que crece.
-      const finishing = now < picnicFood.doneAt[seat];
-      const left = finishing ? 1 / SANDWICH_BITES : 1 - picnicFood.bites[seat] / SANDWICH_BITES;
-      const visible = finishing || hasSandwich(seat, now);
-      sandwich.visible = visible;
-      if (!visible) return;
-      const born = finishing ? 1 : Math.min(1, ((now - picnicFood.doneAt[seat]) / 1000 - NEXT_DELAY_S) / POP_S);
-      sandwich.position.copy(picnicHands.at[i]);
-      sandwich.rotation.set(0.3, i === 0 ? 0.6 : -0.6, 0.2);
-      sandwich.scale.setScalar(Math.max(0.01, Math.min(1, born)));
-      body.scale.x = Math.max(0.12, left);
+      // Terminando el último mordisco: el pedacito que queda en la mano. Si no, el de ahora: volando desde la canasta
+      // (en un arco) o ya en la mano.
+      const ending = finishing(seat, now);
+      const flight = floatProgress(seat, now);
+      sandwich.visible = ending || flight > 0;
+      if (!sandwich.visible) return;
+      body.scale.x = ending ? 1 / SANDWICH_BITES : Math.max(0.12, 1 - picnicFood.bites[seat] / SANDWICH_BITES);
+      if (!ending && flight < 1) {
+        const k = flight * flight * (3 - 2 * flight);
+        sandwich.position.lerpVectors(picnicHands.basket, picnicHands.at[i], k).addScaledVector(UP, Math.sin(Math.PI * k) * 0.45);
+        sandwich.rotation.set(0.3, (i === 0 ? 0.6 : -0.6) + (1 - k) * 6, 0.2 + Math.sin(k * 9) * 0.2 * (1 - k));
+        sandwich.scale.setScalar(0.6 + 0.4 * k);
+      } else {
+        sandwich.position.copy(picnicHands.at[i]);
+        sandwich.rotation.set(0.3, i === 0 ? 0.6 : -0.6, 0.2);
+        sandwich.scale.setScalar(1);
+      }
       // Miguitas al morder: caen desde la boca.
       const since = (now - picnicFood.biteAt[seat]) / 1000;
       crumbs.forEach((crumb, c) => {

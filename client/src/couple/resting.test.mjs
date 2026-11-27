@@ -199,3 +199,58 @@ test('every game interaction is selectable and saveable in the editor, including
     assert(rigs[1].editableBone('Head').quaternion.angleTo(expected) < 1e-6);
   } finally { replacePoseLibrary(saved); }
 });
+
+test('tackle keyframes preserve saved poses, interpolate smoothly, and serialize without changing other actions', async () => {
+  const { ensurePoseKeyframe, samplePoseTimeline } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+  const { validatePoseLibrary } = await import('./poseSchema.mjs');
+  const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .6).toArray();
+  const doc = { version: 1, poses: { tumbar: [{ bones: { Head: q }, ik: { LeftHand: { target: [.1, 0, 0] } } }, {}], picnic: [{ root: { position: [.1, 0, 0] } }, {}] } };
+  const original = structuredClone(doc.poses);
+  ensurePoseKeyframe(doc, .7);
+  assert.deepEqual(doc.poses, original);
+  for (const t of [0, .1, .3, .45, 1.2, 7]) {
+    const u = Math.min(t / .45, 1), weight = u * u * (3 - 2 * u);
+    const actual = samplePoseTimeline(doc, 'tumbar', t)[0], expected = blendCorrection({}, original.tumbar[0], weight);
+    assert(new Quaternion(...actual.bones.Head).angleTo(new Quaternion(...expected.bones.Head)) < 1e-6);
+    assert(new Vector3(...actual.ik.LeftHand.target).distanceTo(new Vector3(...expected.ik.LeftHand.target)) < 1e-10);
+    assert(Math.abs(actual.ik.LeftHand.weight - expected.ik.LeftHand.weight) < 1e-10);
+  }
+  ensurePoseKeyframe(doc, 0).pair[1].root = { position: [.2, .1, 0] };
+  assert.equal(ensurePoseKeyframe(doc, 0), doc.timelines.tumbar[0]);
+  const restored = validatePoseLibrary(JSON.parse(JSON.stringify(doc)));
+  assert.deepEqual(samplePoseTimeline(restored, 'tumbar', 0)[1].root.position, [.2, .1, 0]);
+  assert.deepEqual(samplePoseTimeline(restored, 'tumbar', .225)[1].root.position, [.1, .05, 0]);
+  assert.equal(samplePoseTimeline(restored, 'picnic', .2), undefined);
+  assert.deepEqual(restored.poses, original);
+});
+
+test('tackle corrections apply fully at time zero and during the fall in the real rigs, without accumulation', async () => {
+  const { ensurePoseKeyframe, samplePoseTimeline } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+  const saved = structuredClone(authoredPoses);
+  try {
+    const doc = { version: 1, poses: {} };
+    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .25);
+    for (const t of [0, .3, .7]) {
+      const key = ensurePoseKeyframe(doc, t);
+      key.pair[1] = { bones: { Head: q.toArray() }, root: { position: [.05, .1, 0] } };
+    }
+    replacePoseLibrary(JSON.parse(JSON.stringify(doc)));
+    for (const yaw of [0, Math.PI / 2]) {
+      const rigs = makeRigs(), animator = new TogetherAnimator(); rigs.forEach(rig => { rig.capturePoseBaseline = true; });
+      const together = { kind: 'tumbar', variant: 0, x: 0, z: 0, yaw, startedAt: 1 };
+      for (const t of [0, .3, .7, 5, 0, .7]) {
+        for (let n = 0; n < 12; n++) step(rigs, animator, together, t);
+        const rig = rigs[1], patch = samplePoseTimeline(doc, 'tumbar', t)[1];
+        const expected = rig.poseBaseline.bones.Head.rotation.clone().multiply(new Quaternion(...(patch.bones?.Head ?? [0, 0, 0, 1])));
+        assert(rig.editableBone('Head').quaternion.angleTo(expected) < 1e-6, `head at ${t}`);
+        const hip = rig.poseBaseline.hip.clone().add(new Vector3(...(patch.root?.position ?? [0, 0, 0])).applyAxisAngle(new Vector3(0, 1, 0), yaw));
+        assert(bone(rig, 'Hips').distanceTo(hip) < 1e-6, `body at ${t}`);
+      }
+      // Releasing a timeline must not leave a body offset or bone rotation on walking.
+      for (let n = 0; n < 240; n++) step(rigs, animator, null, 0);
+      assert(rigs[1].editableBone('Head').quaternion.angleTo(rigs[1].poseBaseline.bones.Head.rotation) < 1e-6);
+    }
+    replacePoseLibrary({ version: 1, poses: {} });
+    assert.equal(authoredPoses.timelines, undefined);
+  } finally { replacePoseLibrary(saved); }
+});
