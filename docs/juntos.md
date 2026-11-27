@@ -182,4 +182,11 @@ siguiente. Nada se publica sin Jorge.
   iOS 15 dice cuánto tapa el teclado), con los últimos 3 mensajes (y los puntitos) encima del campo; el juego y sus
   botones quedan tapados detrás mientras se escribe; tocar fuera cierra el teclado y guarda el borrador. El chat completo
   ya se ajustaba al teclado; ahora también tapa el juego.
+- **Paso 5 (hecho, 27 nov).** El día del bosque (`shared/dayCycle.ts`): 40 min por día, de la hora del teléfono, igual
+  para los dos (también sin conexión): mañana rosada y dorada, día claro, la tarde de siempre (el cielo del mundo) y la
+  noche (con estrellas). La lluvia, dos por día de juego, de 3 a 5 min, a horas que salen del número del día: gotas
+  finas solo cerca de la cámara, cielo gris y niebla más cerca; bajo el techo de la cabaña (y el porche) no llueve. Los
+  sonidos, hechos en el teléfono y bajitos: pajaritos de mañana y de día, brisa de día, grillos de tarde y de noche, el
+  búho de noche y la lluvia (más apagada adentro). El baile del claro sigue mandando sobre el cielo. Para probar:
+  `window.__hora` (0–1) y `window.__lluvia` (0–1). *Falta*: un control de volumen.
 

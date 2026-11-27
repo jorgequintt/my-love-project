@@ -27,6 +27,43 @@ const NIGHT: Atmosphere = {
   fogNear: 18,
   fogFar: 120,
 };
+// El día del bosque (JU-40): la mañana y el día (la tarde es el cielo del mundo, el que se edita; la noche, la de
+// arriba). Y la lluvia (JU-41), que oscurece y acerca la niebla. *borrador*
+const MORNING: Atmosphere = {
+  skyTop: '#86a4d8',
+  skyHorizon: '#f4c6b6',
+  skyGlow: '#ffd7a6',
+  sunColor: '#ffe0c0',
+  sunIntensity: 1.7,
+  ambientColor: '#cdbad8',
+  ambientIntensity: 1.15,
+  fogNear: 26,
+  fogFar: 150,
+};
+const DAY: Atmosphere = {
+  skyTop: '#78a8e2',
+  skyHorizon: '#d4e6f1',
+  skyGlow: '#fff0cf',
+  sunColor: '#fff3df',
+  sunIntensity: 2.1,
+  ambientColor: '#d8d3e8',
+  ambientIntensity: 1.3,
+  fogNear: 34,
+  fogFar: 175,
+};
+const RAIN: Atmosphere = {
+  skyTop: '#59607a',
+  skyHorizon: '#8d90a3',
+  skyGlow: '#a9a9b8',
+  sunColor: '#b9bccb',
+  sunIntensity: 0.9,
+  ambientColor: '#9a9cb0',
+  ambientIntensity: 1.1,
+  fogNear: 12,
+  fogFar: 80,
+};
+export type DayWeights = { noche: number; mañana: number; dia: number; tarde: number };
+
 // Cuánto tardan las estrellas en seguir a lo pedido (segundos, más o menos).
 const STARS_RATE = 0.6;
 
@@ -44,6 +81,11 @@ export class LiveAtmosphere {
   stars = 0;
   private base: Values;
   private night: Values = toValues(NIGHT);
+  private morning: Values = toValues(MORNING);
+  private day: Values = toValues(DAY);
+  private rain: Values = toValues(RAIN);
+  // El cielo del momento del día (si el día corre); si no, el del mundo.
+  private cycle: Values | null = null;
   private resting: Values;
   private from: Values;
   private to: Values;
@@ -95,11 +137,39 @@ export class LiveAtmosphere {
     this.stars += (this.starsAmount - this.stars) * (1 - Math.exp(-STARS_RATE * dt));
   }
 
+  /**
+   * El momento del día (cuánto pesa cada uno) y cuánto llueve (0–1): el cielo de reposo pasa a ser esa mezcla (la tarde
+   * es el cielo del mundo). La noche del baile sigue mandando encima.
+   */
+  setDay(weights: DayWeights, rain: number) {
+    const cycle = (this.cycle ??= this.copy(this.base));
+    const parts: [Values, number][] = [
+      [this.night, weights.noche],
+      [this.morning, weights.mañana],
+      [this.day, weights.dia],
+      [this.base, weights.tarde],
+    ];
+    for (const key of COLOR_KEYS) {
+      cycle[key].setRGB(0, 0, 0);
+      for (const [values, w] of parts) {
+        cycle[key].r += values[key].r * w;
+        cycle[key].g += values[key].g * w;
+        cycle[key].b += values[key].b * w;
+      }
+      cycle[key].lerp(this.rain[key], rain * 0.6);
+    }
+    for (const key of NUMBER_KEYS) {
+      cycle[key] = parts.reduce((sum, [values, w]) => sum + values[key] * w, 0);
+      cycle[key] += (this.rain[key] - cycle[key]) * rain * 0.6;
+    }
+  }
+
   // El cielo de reposo, ya llevado hacia la noche lo que corresponda.
   private restingSky() {
     const n = Math.min(Math.max(this.nightAmount, 0), 1);
-    for (const key of COLOR_KEYS) this.resting[key].copy(this.base[key]).lerp(this.night[key], n);
-    for (const key of NUMBER_KEYS) this.resting[key] = this.base[key] + (this.night[key] - this.base[key]) * n;
+    const base = this.cycle ?? this.base;
+    for (const key of COLOR_KEYS) this.resting[key].copy(base[key]).lerp(this.night[key], n);
+    for (const key of NUMBER_KEYS) this.resting[key] = base[key] + (this.night[key] - base[key]) * n;
     return this.resting;
   }
 

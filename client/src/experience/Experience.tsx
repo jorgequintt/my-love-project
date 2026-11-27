@@ -38,6 +38,10 @@ import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
 import { stressWorld } from '../world/stressWorld';
 import { GoldenToast } from '../ui/GoldenToast';
+import { dayClock } from '../world/dayClock';
+import { Rain } from '../world/Rain';
+import { Ambience } from '../world/Ambience';
+import { cottageRoom } from '@shared/world/cottage.ts';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
@@ -175,7 +179,10 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
       approach = u * u * (3 - 2 * u);
     }
     atmosphere.nightAmount = Math.max(ramp.value, approach);
-    atmosphere.starsAmount = Math.max(approach, NIGHT_STARS * ramp.value);
+    // El día del bosque (JU-40) y la lluvia (JU-41): de noche también hay estrellas (menos si llueve).
+    const clock = dayClock();
+    atmosphere.setDay(clock.weights, clock.rain);
+    atmosphere.starsAmount = Math.max(approach, NIGHT_STARS * ramp.value, clock.weights.noche * 0.8 * (1 - clock.rain));
   };
   // Cuánto anocheció por el baile (no por acercarse a la fuente): la cámara de la caminata se va hacia el cielo.
   const afterDance = () => nightRamp.current?.value ?? 0;
@@ -183,6 +190,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   // Un reloj común a los dos teléfonos, en segundos.
   const sharedClock = useMemo(() => () => (net ? net.serverNow() : performance.now()) / 1000, [net]);
   const audioContext = useMemo(() => () => song.audioContext, [song]);
+  // Los cuartos de la cabaña: bajo techo no llueve y los sonidos de afuera se oyen apagados.
+  const rooms = useMemo(() => (world.objects.cottage ?? []).map(cottageRoom), [world]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
 
   const toggleDance = () => {
@@ -294,6 +303,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
         <>
           <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }} onCreated={({ gl }) => watchContext(gl.domElement)}>
             <WorldScene doc={sceneWorld} atmosphere={atmosphere} cull />
+            <Rain rooms={rooms} />
+            <Ambience audio={audioContext} rooms={rooms} />
             <GamePortalMarker />
             <EffectsLayer effects={director.effects} />
             <FpsProbe stats={stats} />
