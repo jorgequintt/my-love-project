@@ -816,19 +816,26 @@ function byTheFire(t: Together, ground: number): Frame {
 // La altura de arriba del tronco de la fogata (m).
 const FIRE_LOG_TOP = 0.42;
 
-export const LAP = { lift: 0.13, headTurn: 18, lean: 6 };
+export const LAP = { lift: 0.17, ahead: -0.1, side: 0.12, turn: -0.45, headTurn: 14, lean: 6 };
 
 function onTheLap(t: Together, ground: number): Frame {
   const f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+  const l = new Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
   const el = newRoot();
   el.pos.set(t.x, ground, t.z);
   yawQuat(t.yaw, el.quat);
+  // Ella: la cadera sobre los muslos de él (un poco hacia su izquierda), mirando hacia la izquierda de él y un poco al
+  // frente, así se le ve la cara.
   const ella = newRoot();
-  ella.pos.set(t.x, ground + LAP.lift, t.z).addScaledVector(f, LAP_AHEAD);
-  yawQuat(t.yaw + Math.PI / 2, ella.quat);
+  ella.pos.set(t.x, ground + LAP.lift, t.z).addScaledVector(f, LAP_AHEAD + LAP.ahead).addScaledVector(l, LAP.side);
+  yawQuat(t.yaw + Math.PI / 2 + LAP.turn, ella.quat);
   return {
     roots: [el, ella],
-    poses: [{ bones: { Spine: [-LAP.lean, 0, 0], Head: [6, 12, 0] } }, { bones: { Head: [4, LAP.headTurn, 0] } }],
+    // Él, con las rodillas juntas (abiertas, ella caía entre sus piernas: Jorge, 27 nov).
+    poses: [
+      { bones: { Spine: [-LAP.lean, 0, 0], Head: [6, 12, 0], LeftUpperLeg: [-88, 0, 0], RightUpperLeg: [-88, 0, 0], LeftLowerLeg: [92, 0, 0], RightLowerLeg: [92, 0, 0] } },
+      { bones: { Head: [4, LAP.headTurn, 0] } },
+    ],
     closed: [0, 0.15],
     kiss: 0,
     sit: [true, true],
@@ -842,11 +849,11 @@ function onTheLap(t: Together, ground: number): Frame {
       const sl = scratch.l;
       her.basis(sf, sl);
       // Él: una mano en la espalda de ella y la otra en sus rodillas.
-      him.setArmGoal('Right', her.boneWorld('Chest', scratch.a).addScaledVector(sf, -0.12), 1, 'embrace', sf.clone(), { curl: 35 });
-      him.setArmGoal('Left', her.boneWorld('LeftLowerLeg', scratch.b).addScaledVector(UP, 0.08), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
-      // Ella: un brazo por el cuello de él y la otra mano en su pecho.
-      her.setArmGoal('Left', him.boneWorld('Neck', new Vector3()).addScaledVector(hf, -0.07).addScaledVector(hl, 0.05), 1, 'embrace', hf.clone(), { curl: 35 });
-      her.setArmGoal('Right', him.boneWorld('Chest', new Vector3()).addScaledVector(hf, 0.12), 1, 'relaxed', hf.clone().negate(), { curl: 30 });
+      him.setArmGoal('Right', her.boneWorld('Chest', scratch.a).addScaledVector(sf, -0.13), 1, 'embrace', sf.clone(), { curl: 35 });
+      him.setArmGoal('Left', her.boneWorld('LeftLowerLeg', scratch.b).addScaledVector(UP, 0.07), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
+      // Ella: el brazo de adentro por detrás del cuello de él (hasta su otro hombro) y la otra mano en su propio regazo.
+      her.setArmGoal('Left', him.boneWorld('Neck', new Vector3()).addScaledVector(hf, -0.07).addScaledVector(hl, -0.08), 1, 'embrace', hf.clone(), { curl: 35 });
+      her.setArmGoal('Right', her.boneWorld('Hips', new Vector3()).addScaledVector(sf, 0.22).addScaledVector(sl, 0.04).addScaledVector(UP, 0.1), 1, 'relaxed', UP.clone().negate(), { curl: 25 });
     },
   };
 }
@@ -950,8 +957,9 @@ export function togetherShot(t: Together, time: number, ground: number, position
       // De frente al sofá y un poco hacia donde mira ella: las dos caras, con el fuego detrás de la cámara.
       const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
       const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-      position.set(t.x, ground + 1.35, t.z).addScaledVector(fb, 2.2).addScaledVector(lb, 0.9);
-      look.set(t.x, ground + 0.85, t.z).addScaledVector(fb, 0.25);
+      // (Más lejos: Jorge, 27 nov.)
+      position.set(t.x, ground + 1.6, t.z).addScaledVector(fb, 3.3).addScaledVector(lb, 1.3);
+      look.set(t.x, ground + 0.8, t.z).addScaledVector(fb, 0.25);
       return true;
     }
     case 'fogata': {

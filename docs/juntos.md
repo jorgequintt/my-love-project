@@ -228,6 +228,14 @@ siguiente. Nada se publica sin Jorge.
 - **JU-117** *decidido* — En la fogata, más juntos (0,24 m a cada lado), y la mano de ella en el tronco con la palma
   hacia abajo.
 
+## Cuarta vuelta (27 nov, tarde, `observations/juntos-6.md`)
+
+- **JU-118** *decidido* — Vuelve el desvanecimiento con tramado de SV-15 (JU-110 queda sin efecto), con un túnel más
+  ancho (1,9 m) para que empiece antes; adentro de la casa, lo cercano a la cámara se desvanece igual. Lo bajito no.
+- **JU-119** *decidido* — En sus piernas: él con las rodillas juntas (abiertas, ella caía entre ellas), ella sobre sus
+  muslos un poco hacia la izquierda de él y girada hacia el frente, un brazo por detrás de su cuello y la otra mano en su
+  regazo; la cámara más lejos. *borrador*: se afina en el estudio de poses (`regazo`).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
