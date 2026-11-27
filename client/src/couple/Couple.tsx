@@ -622,9 +622,10 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
     if (lying.current > 0.01) aim.add(lieShift.set(-Math.sin(mine.yaw) * 0.8, 0, -Math.cos(mine.yaw) * 0.8).multiplyScalar(lying.current));
     input.cameraYaw = cameraYaw.current;
-    // Adentro de la cabaña: la cámara se acerca y baja (SC-29a).
     const room = world.rooms?.find((r) => insideRoom(r, aim.x, aim.z));
-    indoor.current += ((room ? 1 : 0) - indoor.current) * (1 - Math.exp(-INDOOR_RATE * dt));
+    // La cámara ya no entra a la cabaña (Jorge, 27 nov): se queda a su distancia de siempre y lo que tapa se vuelve
+    // transparente (house/Cabin.tsx).
+    indoor.current += (0 - indoor.current) * (1 - Math.exp(-INDOOR_RATE * dt));
     if (room) lastRoom.current = room;
     turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current);
     cameraGoal.copy(aim).add(turnedOffset);

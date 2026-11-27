@@ -29,27 +29,28 @@ const NIGHT: Atmosphere = {
 };
 // El día del bosque (JU-40): la mañana y el día (la tarde es el cielo del mundo, el que se edita; la noche, la de
 // arriba). Y la lluvia (JU-41), que oscurece y acerca la niebla. *borrador*
+// Más vivos (Jorge, 27 nov: «se ve algo gris»): cielo más azul, horizonte claro, luz menos gris y menos neblina.
 const MORNING: Atmosphere = {
-  skyTop: '#86a4d8',
-  skyHorizon: '#f4c6b6',
-  skyGlow: '#ffd7a6',
-  sunColor: '#ffe0c0',
-  sunIntensity: 1.7,
-  ambientColor: '#cdbad8',
+  skyTop: '#6f9fe6',
+  skyHorizon: '#ffc4a0',
+  skyGlow: '#ffcf86',
+  sunColor: '#ffd9ab',
+  sunIntensity: 2.0,
+  ambientColor: '#ecd2d8',
   ambientIntensity: 1.15,
-  fogNear: 26,
-  fogFar: 150,
+  fogNear: 34,
+  fogFar: 190,
 };
 const DAY: Atmosphere = {
-  skyTop: '#78a8e2',
-  skyHorizon: '#d4e6f1',
-  skyGlow: '#fff0cf',
-  sunColor: '#fff3df',
-  sunIntensity: 2.1,
-  ambientColor: '#d8d3e8',
-  ambientIntensity: 1.3,
-  fogNear: 34,
-  fogFar: 175,
+  skyTop: '#4a92ea',
+  skyHorizon: '#a6d6f2',
+  skyGlow: '#fff1c4',
+  sunColor: '#fff1d4',
+  sunIntensity: 2.5,
+  ambientColor: '#e2ebf3',
+  ambientIntensity: 1.2,
+  fogNear: 45,
+  fogFar: 230,
 };
 const RAIN: Atmosphere = {
   skyTop: '#59607a',

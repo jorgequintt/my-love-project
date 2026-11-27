@@ -1,7 +1,7 @@
 import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Random } from '@shared/random.ts';
-import { BED, BED_AT, BEDROOM, COTTAGE, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
+import { BED, BED_AT, BEDROOM, COTTAGE, FIRE_AT, FIRE_BENCH, HEARTH } from '@shared/world/cottage.ts';
 import { bake, piece, place, tilt } from './assets';
 
 /**
@@ -44,8 +44,6 @@ export const WINDOWS: { wall: 'front' | 'back' | 'left' | 'right'; at: number }[
   { wall: 'right', at: -2.1 },
 ];
 export const WINDOW = { width: 1.3, height: 1.25, sill: 0.85 };
-// La chimenea, en la pared izquierda (z del centro).
-const HEARTH = { z: 0, width: 1.9, depth: 0.7, height: 1.25 };
 
 const box = (w: number, h: number, d: number, color: string, random: Random, x: number, y: number, z: number) => place(piece(new BoxGeometry(w, h, d), color, random), x, y, z);
 
@@ -184,6 +182,46 @@ export function cabinGlass(): { wall: CabinWall['id']; geometry: BufferGeometry 
   });
 }
 
+/** El techo (las dos aguas, la cumbrera, los frentes triangulares y el techito del porche), aparte de lo fijo. */
+export function cabinRoof(random: Random) {
+  const { width, depth, wall, height, porch } = COTTAGE;
+  const hd = depth / 2;
+  const hw = width / 2;
+  const porchTop = height - 0.35;
+  const pieces: BufferGeometry[] = [];
+  // El techito del porche: tablas en pendiente suave desde la pared hasta los postes.
+  const porchRun = porch + 0.35;
+  const drop = height - porchTop;
+  const porchSlope = Math.atan2(drop, porchRun);
+  pieces.push(place(piece(new BoxGeometry(width + 0.6, 0.1, Math.hypot(porchRun, drop)), ROOF, random), 0, porchTop + drop / 2 + 0.12, hd + porchRun / 2, tilt(X, porchSlope)));
+  pieces.push(box(width + 0.1, 0.16, 0.18, TIMBER, random, 0, porchTop - 0.05, hd + porch - 0.15));
+  // ——— El techo a dos aguas, de tejas de madera oscura, con la cumbrera a lo largo ———
+  const run = hd + ROOF_OVERHANG;
+  const rise = run * Math.tan(ROOF_PITCH);
+  const slope = run / Math.cos(ROOF_PITCH);
+  const strips = 7;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < strips; i++) {
+      const t = (i + 0.5) / strips;
+      const z = side * (run * (1 - t));
+      const y = height - 0.05 + rise * t + 0.03 * (i % 2);
+      pieces.push(place(piece(new BoxGeometry(width + 0.9, 0.14, slope / strips + 0.1), i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.05 }), 0, y, z, tilt(X, side * ROOF_PITCH)));
+    }
+  }
+  pieces.push(place(piece(new CylinderGeometry(0.15, 0.15, width + 1, 6), ROOF_DARK, random), 0, height - 0.05 + rise + 0.05, 0, tilt(Z, Math.PI / 2)));
+  // Los frentes triangulares del techo (de troncos más cortos), con una ventanita.
+  for (const x of [-hw + wall / 2, hw - wall / 2]) {
+    const gable = new Shape();
+    gable.moveTo(-hd, 0);
+    gable.lineTo(hd, 0);
+    gable.lineTo(0, rise * (hd / run));
+    gable.closePath();
+    const geometry = new ExtrudeGeometry(gable, { depth: wall, bevelEnabled: false }).translate(0, 0, -wall / 2);
+    pieces.push(place(piece(geometry, LOG, random), x, height - 0.05, 0, tilt(Y, Math.PI / 2)));
+  }
+  return bake(pieces);
+}
+
 /** Lo fijo de la cabaña (todo menos las paredes y los vidrios): piso, porche, techo, chimenea, la cocinita. */
 export function cottage(random: Random) {
   const { width, depth, wall, height, door, porch, porchFloor } = COTTAGE;
@@ -244,40 +282,12 @@ export function cottage(random: Random) {
   rail(1.6, hw - 0.2, hd + porch - 0.12, hd + porch - 0.12);
   // Escalones de la entrada.
   pieces.push(box(3, 0.05, 0.4, PLANK_DARK, random, 0, 0.025, hd + porch + 0.2));
-  // El techito del porche: tablas en pendiente suave desde la pared hasta los postes.
-  const porchRun = porch + 0.35;
-  const drop = height - porchTop;
-  const porchSlope = Math.atan2(drop, porchRun);
-  pieces.push(place(piece(new BoxGeometry(width + 0.6, 0.1, Math.hypot(porchRun, drop)), ROOF, random), 0, porchTop + drop / 2 + 0.12, hd + porchRun / 2, tilt(X, porchSlope)));
-  pieces.push(box(width + 0.1, 0.16, 0.18, TIMBER, random, 0, porchTop - 0.05, hd + porch - 0.15));
   // Un farol junto a la puerta.
   pieces.push(box(0.05, 0.3, 0.05, TIMBER, random, door / 2 + 0.55, 2.1, hd + 0.12));
   pieces.push(box(0.2, 0.26, 0.2, '#3b2b2b', random, door / 2 + 0.55, 1.85, hd + 0.2));
 
-  // ——— El techo a dos aguas, de tejas de madera oscura, con la cumbrera a lo largo ———
-  const run = hd + ROOF_OVERHANG;
-  const rise = run * Math.tan(ROOF_PITCH);
-  const slope = run / Math.cos(ROOF_PITCH);
-  const strips = 7;
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < strips; i++) {
-      const t = (i + 0.5) / strips;
-      const z = side * (run * (1 - t));
-      const y = height - 0.05 + rise * t + 0.03 * (i % 2);
-      pieces.push(place(piece(new BoxGeometry(width + 0.9, 0.14, slope / strips + 0.1), i % 2 ? ROOF : ROOF_DARK, random, { vary: 0.05 }), 0, y, z, tilt(X, side * ROOF_PITCH)));
-    }
-  }
-  pieces.push(place(piece(new CylinderGeometry(0.15, 0.15, width + 1, 6), ROOF_DARK, random), 0, height - 0.05 + rise + 0.05, 0, tilt(Z, Math.PI / 2)));
-  // Los frentes triangulares del techo (de troncos más cortos), con una ventanita.
-  for (const x of [-hw + wall / 2, hw - wall / 2]) {
-    const gable = new Shape();
-    gable.moveTo(-hd, 0);
-    gable.lineTo(hd, 0);
-    gable.lineTo(0, rise * (hd / run));
-    gable.closePath();
-    const geometry = new ExtrudeGeometry(gable, { depth: wall, bevelEnabled: false }).translate(0, 0, -wall / 2);
-    pieces.push(place(piece(geometry, LOG, random), x, height - 0.05, 0, tilt(Y, Math.PI / 2)));
-  }
+  // El techo va aparte (cabinRoof): se vuelve transparente cuando tapa a alguno de los dos.
+  const rise = (hd + ROOF_OVERHANG) * Math.tan(ROOF_PITCH);
   // Vigas a la vista por dentro.
   for (let x = -hw + 1.4; x < hw - 1; x += 2.2) pieces.push(box(0.18, 0.2, depth - wall * 2, TIMBER, random, x, height - 0.1, 0));
 
@@ -326,26 +336,13 @@ export function cottage(random: Random) {
   return bake(pieces);
 }
 
-/** Lo que brilla (sin luz, color vela): el fuego de la chimenea y el farol de la puerta. */
+/** Lo que brilla (sin luz, color vela): el farol de la puerta. */
 export function cottageGlow() {
-  const { width, wall, door } = COTTAGE;
-  const hw = width / 2;
+  const { door } = COTTAGE;
   const hd = COTTAGE.depth / 2;
-  const hx = -hw + wall;
+  // Las llamas de la chimenea y de la fogata se mueven: las dibuja house/Fires.tsx.
   const flames: BufferGeometry[] = [];
-  for (const [dz, h] of [
-    [-0.15, 0.42],
-    [0.05, 0.55],
-    [0.2, 0.38],
-  ]) flames.push(place(new ConeGeometry(0.1, h, 5), hx + 0.42, 0.26 + h / 2, HEARTH.z + dz));
   flames.push(place(new BoxGeometry(0.14, 0.2, 0.14), door / 2 + 0.55, 1.85, hd + 0.2));
-  // Las llamas de la fogata.
-  for (const [dx, dz, h] of [
-    [0, 0, 0.75],
-    [0.12, 0.08, 0.5],
-    [-0.12, 0.06, 0.55],
-    [0.02, -0.12, 0.45],
-  ]) flames.push(place(new ConeGeometry(0.13, h, 5), FIRE_AT.x + dx, 0.16 + h / 2, FIRE_AT.z + dz));
   return bakePlain(flames);
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CUT_STUB, cutKey, wallCut } from './Cabin';
+import { cutKey, wallCut } from './Cabin';
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Path, Shape, ShapeGeometry, type BufferGeometry, type Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COTTAGE } from '@shared/world/cottage.ts';
@@ -70,7 +70,8 @@ export function HouseDecor({ house, keep }: { house: Item; keep: KeepStore }) {
   useFrame(() => {
     for (const child of group.children) {
       const wall = child.userData.wall as string | undefined;
-      if (wall) child.scale.y = 1 - (1 - CUT_STUB) * (wallCut.get(cutKey(house, wall as 'front')) ?? 0);
+      // La pared se vuelve transparente: lo pintado encima se esconde con ella.
+      if (wall) child.visible = (wallCut.get(cutKey(house, wall as 'front')) ?? 0) < 0.4;
     }
   });
 

@@ -28,6 +28,9 @@ export const BED_AT = { x: 3.35, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.06 + 1
 // El cofre de las notitas (adentro, junto a la ventana del frente a la derecha) y el buzón (afuera, junto al porche).
 export const CHEST_AT = { x: 3.6, z: COTTAGE.depth / 2 - COTTAGE.wall - 0.45 };
 export const MAILBOX_AT = { x: 4.2, z: COTTAGE.depth / 2 + COTTAGE.porch + 1.2 };
+// La chimenea (en la pared izquierda, z del centro) y la cocinita (al fondo a la izquierda).
+export const HEARTH = { z: 0, width: 1.9, depth: 0.7, height: 1.25 };
+export const KITCHEN = { x: -COTTAGE.width / 2 + COTTAGE.wall + 1.5, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.32, width: 2.6, depth: 0.6 };
 // La fogata (JU-62): delante del porche, a la izquierda; el tronco para sentarse, del otro lado del fuego, mirando hacia
 // el fuego y la cabaña.
 export const FIRE_AT = { x: -3.4, z: COTTAGE.depth / 2 + COTTAGE.porch + 3.6 };
@@ -77,6 +80,10 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(-hw / 2 - 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
     box(hw / 2 + 0.8, hd + porch - 0.12, hw / 2 - 0.8, 0.06),
     ...posts,
+    // La chimenea: el hogar adentro y el tiro por fuera (Jorge, 27 nov: «Puedo atravesar la chimenea»). La cocinita.
+    box(-hw + wall + HEARTH.depth / 2, HEARTH.z, HEARTH.depth / 2, HEARTH.width / 2),
+    box(-hw - 0.42, HEARTH.z, 0.45, 0.55),
+    box(KITCHEN.x, KITCHEN.z, KITCHEN.width / 2, KITCHEN.depth / 2),
     // La fogata (su anillo de piedras) y el tronco para sentarse.
     (() => {
       const at = toWorld(item, FIRE_AT.x, FIRE_AT.z);

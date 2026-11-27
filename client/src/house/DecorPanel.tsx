@@ -7,7 +7,7 @@ import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 import { FURNITURE, furnitureEntry } from './furniture';
 import { decorLayout } from './layout';
 import { FIND_HOME, PLACES, type PlaceId } from '@shared/world/places.ts';
-import { MATERIALS, RECIPES, materialCount, materialLabel, ownedCounts, placedCounts, type MaterialId } from '../finds/finds';
+import { GATHERING, MATERIALS, RECIPES, materialCount, materialLabel, ownedCounts, placedCounts, type MaterialId } from '../finds/finds';
 import { DEFAULT_PAINT, FLOORS, PAINT_COLORS, PAINT_TARGETS, WALL_PATTERNS, type PaintTarget } from './paint';
 
 /**
@@ -195,26 +195,26 @@ export function DecorPanel({ house, keep, seat }: { house: Item; keep: KeepStore
       {tab === 'manualidades' && (
         <div style={body}>
           {/* La mesita de manualidades (SC-85): los materiales que se juntan en el bosque se vuelven adornos. */}
-          <div style={chips}>
+          {GATHERING && <div style={chips}>
             {MATERIALS.map((m) => (
               <span key={m.id} style={chip(false)}>
                 {materialCount(keep, m.id)} {m.label}
               </span>
             ))}
-          </div>
+          </div>}
           {RECIPES.map((recipe) => {
-            const can = Object.entries(recipe.needs).every(([m, n]) => materialCount(keep, m as MaterialId) >= (n ?? 0));
+            const can = !GATHERING || Object.entries(recipe.needs).every(([m, n]) => materialCount(keep, m as MaterialId) >= (n ?? 0));
             return (
               <div key={recipe.item} style={recipeRow}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 600 }}>{recipe.label}</div>
-                  <div style={{ ...note, fontSize: 12 }}>{Object.entries(recipe.needs).map(([m, n]) => `${n} ${materialLabel(m)}`).join(' · ')}</div>
+                  {GATHERING && <div style={{ ...note, fontSize: 12 }}>{Object.entries(recipe.needs).map(([m, n]) => `${n} ${materialLabel(m)}`).join(' · ')}</div>}
                 </div>
                 <button
                   style={{ ...action, opacity: can ? 1 : 0.45 }}
                   disabled={!can}
                   onClick={() => {
-                    for (const [m, n] of Object.entries(recipe.needs)) keep.add(m, -(n ?? 0));
+                    if (GATHERING) for (const [m, n] of Object.entries(recipe.needs)) keep.add(m, -(n ?? 0));
                     keep.set('hecho', keep.newKey('h'), { item: recipe.item });
                     setTab('muebles');
                   }}

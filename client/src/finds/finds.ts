@@ -14,6 +14,11 @@ import type { KeepStore } from '../keep/store';
  * - contadores: los materiales.
  */
 
+// La recolección de recursos (materiales que se juntan en el bosque, secretos, recetas que los gastan): apagada (Jorge,
+// 27 nov: «quiero desactivar lo de la recolección de recursos»). Los regalitos de muebles siguen; los adornos se hacen
+// sin gastar nada, y plantar flores es gratis.
+export const GATHERING = false;
+
 export const MATERIALS = [
   { id: 'petalos', label: 'pétalos' },
   { id: 'pinas', label: 'piñas' },
@@ -73,6 +78,11 @@ export type Find = { id: string; spot: Spot; item: string | null; material: Mate
 
 /** Lo que hay para encontrar hoy (con lo de los últimos días que nadie recogió). */
 export function availableFinds(spots: Spot[], keep: KeepStore, now = Date.now()): Find[] {
+  const all = allFinds(spots, keep, now);
+  return GATHERING ? all : all.filter((find) => find.item);
+}
+
+function allFinds(spots: Spot[], keep: KeepStore, now: number): Find[] {
   const today = dayNumber(now);
   const owned = ownedCounts(keep);
   const assigned = new Set<string>();

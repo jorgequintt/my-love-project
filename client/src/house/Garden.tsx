@@ -4,7 +4,7 @@ import type { Seat } from '@shared/protocol.ts';
 import { cottageRoom, insideRoom } from '@shared/world/cottage.ts';
 import type { AssetType, Item } from '@shared/world/types.ts';
 import { coupleView } from '../couple/Couple';
-import { materialCount } from '../finds/finds';
+import { GATHERING, materialCount } from '../finds/finds';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 import { assetGeometry } from '../world/builders';
@@ -64,12 +64,13 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
   }, [house, seat]);
 
   if (!inGarden) return null;
-  const flowers = materialCount(keep, 'flores');
+  // Sin recolección, plantar es gratis.
+  const flowers = GATHERING ? materialCount(keep, 'flores') : Infinity;
   const plant = (type: AssetType) => {
     const yaw = coupleView.yaw[seat];
     const x = coupleView.x[seat] + Math.sin(yaw) * 0.6;
     const z = coupleView.z[seat] + Math.cos(yaw) * 0.6;
-    keep.add('flores', -1);
+    if (GATHERING) keep.add('flores', -1);
     keep.set('planta', keep.newKey('p'), { tipo: type, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, v: Math.floor(Math.random() * 3) });
   };
 
@@ -86,7 +87,7 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
         </div>
       ) : (
         <button style={pill} onClick={() => setChoosing(true)}>
-          Plantar una flor ({flowers})
+          {GATHERING ? `Plantar una flor (${flowers})` : 'Plantar una flor'}
         </button>
       )}
       {choosing && flowers < 1 && <div style={hint}>Junta flores en el bosque para plantar</div>}

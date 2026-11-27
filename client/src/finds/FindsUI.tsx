@@ -8,7 +8,7 @@ import { furnitureEntry } from '../house/furniture';
 import type { KeepStore } from '../keep/store';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
 import { onForest } from './events';
-import { availableFinds, dayNumber, materialLabel, type MaterialId, type Spot } from './finds';
+import { GATHERING, availableFinds, dayNumber, materialLabel, type MaterialId, type Spot } from './finds';
 
 /**
  * Encontrar y juntar (SC-65, SC-81, SC-85), para quien juega en este teléfono: recoger el regalito cercano, sumar los
@@ -49,6 +49,7 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
 
   // Un secreto: si hoy todavía no dio su regalo (para ninguno de los dos), lo da.
   const trySecret = (secret: Secret) => {
+    if (!GATHERING) return;
     const key = `${secret.id}-${dayNumber()}`;
     if (keep.get('secreto', key)) return;
     if (secret.night && !isNight()) return;
@@ -63,6 +64,7 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
   // Lo que da el bosque (solo lo propio) y los gestos.
   useEffect(() => {
     const offForest = onForest((event) => {
+      if (event.kind === 'material' && !GATHERING) return;
       if (event.kind === 'material') pending.current[event.material] = (pending.current[event.material] ?? 0) + event.amount;
       else if (event.seat === seat) for (const secret of SECRETS) if (secret.trigger === 'jump' && within(secret)) trySecret(secret);
     });
@@ -107,7 +109,7 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
       }
       setNear(best);
       const now = Date.now();
-      if (now - lastCreek.current > CREEK_EVERY_MS && creek.some((pond) => Math.hypot(pond.x - me.x, pond.z - me.z) < pond.radius)) {
+      if (GATHERING && now - lastCreek.current > CREEK_EVERY_MS && creek.some((pond) => Math.hypot(pond.x - me.x, pond.z - me.z) < pond.radius)) {
         lastCreek.current = now;
         pending.current.piedritas = (pending.current.piedritas ?? 0) + 1;
       }
