@@ -42,17 +42,26 @@ function step(rigs, animator, together, time, ground = 0) {
 function settle(kind, variant = 0, yaw = 0, ground = 0) {
   const rigs = makeRigs(), animator = new TogetherAnimator();
   const together = { kind, variant, yaw, x: 0, z: 0, startedAt: 1 };
-  for (let n = 0; n < 300; n++) step(rigs, animator, together, n / 60, ground);
+  // (El picnic empieza extendiendo la manta: 2,4 s más antes de acostarse.)
+  for (let n = 0; n < 480; n++) step(rigs, animator, together, n / 60, ground);
   return { rigs, animator, together };
 }
 
-test('picnic faces inward, uses the nearby arms and rests above the blanket', () => {
+test('picnic faces inward, uses the nearby arms and rests above the blanket', async () => {
+  // La pose de fábrica: lo que Jorge corrige en el estudio de poses (authoredPoses.json) puede mover las manos a propósito.
+  const { authoredPoses: saved, replacePoseLibrary: replace } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+  const kept = structuredClone(saved);
+  replace({ version: 1, poses: {} });
+  try {
   for (const yaw of [0, Math.PI / 2, 2.8]) {
     const { rigs: [him, her] } = settle('picnic', 0, yaw, .3);
     assert(face(her).dot(bone(him, 'Chest').sub(bone(her, 'Chest'))) > .15, 'she must face him');
     assert(bone(her, 'RightHand').distanceTo(bone(him, 'Chest')) < .14, 'her upper hand rests on his chest');
-    assert(bone(him, 'RightHand').distanceTo(bone(her, 'Chest')) < .15, 'his nearby arm embraces her');
+    assert(bone(him, 'RightHand').distanceTo(bone(her, 'Chest')) < .15, `his nearby arm embraces her (${bone(him, 'RightHand').distanceTo(bone(her, 'Chest')).toFixed(3)} at yaw ${yaw})`);
     for (const rig of [him, her]) assert(geometryFloor(rig) >= .3 - .005, 'skin must stay above the ground');
+  }
+  } finally {
+    replace(kept);
   }
 });
 
@@ -95,7 +104,8 @@ test('picnic gets up through sitting and releases the animation on raised ground
 });
 
 test('game cameras fit both bodies in the iPhone 7 portrait viewport', () => {
-  for (const kind of ['cama', 'picnic']) {
+  // (El picnic ya no tiene toma propia: usa la cámara de siempre, JU-123.)
+  for (const kind of ['cama']) {
     const { rigs, together } = settle(kind, 0, Math.PI / 2);
     const camera = new PerspectiveCamera(45, 375 / 667, .1, 100);
     const look = new Vector3();
