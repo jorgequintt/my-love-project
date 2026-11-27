@@ -296,6 +296,12 @@ siguiente. Nada se publica sin Jorge.
   afina en el estudio («Picnic · Sentados», «Picnic · Comiendo sándwiches»; «Picnic · Acostados» es el de antes).
 - **JU-136** *decidido* — Las piernas abiertas hacia afuera (estaban al revés: se cruzaban).
 
+## Duodécima vuelta (27 nov, `observations/juntos-14.md`)
+
+- **JU-137** *decidido* — En el picnic, ella sentada de lado («como sirena»): las piernas dobladas y acostadas en la
+  manta, las rodillas hacia él y los pies hacia su lado de afuera (antes, las canillas dobladas bajo la cadera parecían
+  de cuclillas).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

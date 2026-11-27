@@ -596,7 +596,7 @@ function restingHand(rig: CharacterRig, side: 'Left' | 'Right', target: Vector3,
 }
 
 // Sentados en la manta (Jorge, 27 nov: «más natural y diferente para cada uno»): él con la rodilla de afuera levantada y
-// la otra pierna estirada, un poco echado hacia atrás; ella con las piernas dobladas hacia un costado (hacia él), un poco
+// la otra pierna estirada, un poco echado hacia atrás; ella sentada de lado, las piernas dobladas hacia afuera, un poco
 // recostada hacia él. Comiendo, cada uno con su sándwich en la mano de afuera. Dónde está cada sándwich (lo dibuja
 // PicnicFood.tsx) y de dónde salen (la canasta).
 export const picnicHands = { active: false, at: [new Vector3(), new Vector3()], basket: new Vector3() };
@@ -615,7 +615,9 @@ export function mealSeat(t: Together, seat: number, ground: number, hipHeight: n
   const pose: BodyPose =
     seat === 0
       ? { hips, bones: { LeftUpperLeg: [-128, 0, 10], LeftLowerLeg: [118, 0, 0], LeftFoot: [-10, 0, 0], RightUpperLeg: [-84, 0, -12], RightLowerLeg: [16, 0, 0], Spine: [-2, 0, 0], Chest: [2, 0, 0], Head: [8, -6, 0] } }
-      : { hips, bones: { LeftUpperLeg: [-72, 0, 12], LeftLowerLeg: [150, 0, 0], LeftFoot: [-30, 0, 0], RightUpperLeg: [-66, 0, 4], RightLowerLeg: [152, 0, 0], RightFoot: [-30, 0, 0], Spine: [6, 0, 8], Chest: [3, 0, 4], Head: [8, 14, 6] } };
+      : // Ella, sentada de lado («como sirena», no en cuclillas: Jorge, 27 nov): los muslos apoyados hacia él, girados para
+        // que las canillas queden acostadas en la manta, con los pies hacia su lado de afuera.
+        { hips, bones: { LeftUpperLeg: [-92, 70, 35], LeftLowerLeg: [140, 0, 0], RightUpperLeg: [-88, 70, 22], RightLowerLeg: [148, 0, 0], Spine: [6, 0, 8], Chest: [3, 0, 4], Head: [8, 14, 6] } };
   return { root, pose };
 }
 
