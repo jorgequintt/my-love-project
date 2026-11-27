@@ -10,6 +10,7 @@
     "start": "npm --prefix server start",
     "password": "npm --prefix server run password --",
     "bot": "npm --prefix server run bot --",
-    "produccion": "node scripts/produccion.mjs"
+    "produccion": "node scripts/produccion.mjs",
+    "publicar": "npm run build && node scripts/publicar.mjs"
   }
 }

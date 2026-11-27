@@ -4,6 +4,7 @@ import { CHAT_MAX_LENGTH } from '@shared/protocol.ts';
 import type { Connection } from '../net/Connection';
 import { useConnection } from '../net/useConnection';
 import { COLORS, PALETTE, SANS, alpha } from './theme';
+import { TypingDots } from './TypingDots';
 
 /**
  * Escribir sin abrir el chat: un botón entre el joystick y la mano abre una barra arriba con el teclado ya
@@ -16,6 +17,7 @@ export function QuickChat({ net }: { net: Connection }) {
   const field = useRef<HTMLInputElement>(null);
   const canSend = net.status === 'online';
   const recent = net.chat.slice(-RECENT);
+  const otherTyping = net.seat !== null && net.typing[net.seat === 0 ? 1 : 0];
 
   // El foco tiene que darse dentro del mismo toque: si no, iOS no abre el teclado.
   const show = () => {
@@ -49,9 +51,15 @@ export function QuickChat({ net }: { net: Connection }) {
               ref={field}
               style={input}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                net.typed(e.target.value);
+              }}
               // Al cerrar el teclado (o tocar fuera) se va la barra; el borrador queda para la próxima.
-              onBlur={() => setOpen(false)}
+              onBlur={() => {
+                setOpen(false);
+                net.stopTyping();
+              }}
               maxLength={CHAT_MAX_LENGTH}
               placeholder="Escribe algo bonito…"
               enterKeyHint="send"
@@ -64,7 +72,7 @@ export function QuickChat({ net }: { net: Connection }) {
             </button>
           </form>
           {/* Los últimos mensajes, para contestar sin abrir la conversación entera (SV-19). */}
-          {recent.length > 0 && (
+          {(recent.length > 0 || otherTyping) && (
             <div style={recentList}>
               {recent.map((message) => {
                 const mine = message.seat === net.seat;
@@ -74,6 +82,13 @@ export function QuickChat({ net }: { net: Connection }) {
                   </div>
                 );
               })}
+              {otherTyping && (
+                <div style={{ display: 'flex' }}>
+                  <span style={{ ...recentBubble(false), padding: '8px 12px' }}>
+                    <TypingDots color={COLORS.overlayText} />
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

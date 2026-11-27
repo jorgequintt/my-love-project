@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { BED, clampToRoom, insideRoom, type Room } from '@shared/world/cottage.ts';
 import { critterView } from '../experience/critterView';
 import { emitCall } from '../experience/calls';
@@ -50,6 +50,7 @@ import { orbitEndAngle } from '@shared/orbit.ts';
 import { occluderFade } from '../world/WorldScene';
 import { dancePose } from './dancePose';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
+import { TypingDots } from '../ui/TypingDots';
 
 const WALK_SPEED = 1.25;
 // Caminando antes del baile: un poco más arriba y mirando hacia el camino, con menos cielo y más jardín.
@@ -113,8 +114,9 @@ const screenB = new Vector3();
 type Rigs = readonly [CharacterRig, CharacterRig];
 
 // Dónde se ve a cada uno ahora (no donde dice la simulación): para lo que va con ellos, como un animalito en brazos.
-export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6] };
+export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6], hands: [new Vector3(), new Vector3()] };
 type Bubble = { id: number; text: string };
+const noSubscribe = () => () => {};
 
 type DanceSession = {
   dance: DanceState;
@@ -215,6 +217,11 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
   const [bubbles, setBubbles] = useState<[Bubble[], Bubble[]]>([[], []]);
+  // Los puntitos sobre la cabeza del otro mientras escribe (los propios no: ya se ve el teclado).
+  const typingBits = useSyncExternalStore(net?.subscribe ?? noSubscribe, () =>
+    net && net.seat !== null ? (net.typing[0] && net.seat !== 0 ? 1 : 0) | (net.typing[1] && net.seat !== 1 ? 2 : 0) : 0,
+  );
+  const typing: [boolean, boolean] = [(typingBits & 1) !== 0, (typingBits & 2) !== 0];
   // Cerca el uno del otro, cada pila de burbujas se corre hacia su lado de la pantalla, para no pisarse (SV-18):
   // −1 hacia la izquierda, 1 hacia la derecha, 0 centrada sobre la cabeza.
   const [bubbleSides, setBubbleSides] = useState<[number, number]>([0, 0]);
@@ -630,6 +637,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       coupleView.z[i] = rig.root.position.z;
       coupleView.yaw[i] = rig.root.rotation.y;
       coupleView.height[i] = rig.height;
+      // Las manos de verdad (después de la pose del cuadro): ahí va sentado el animalito que se carga.
+      rig.handsMidpoint(coupleView.hands[i]);
     });
     // Quién queda a la izquierda en la pantalla (cambia al girar la cámara).
     const [a, b] = rigs;
@@ -649,8 +658,13 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   return (
     <>
       <pointLight ref={spot} color="#ffd9bd" intensity={0} distance={9} decay={1.4} />
-      <primitive object={rigs[0].root}>{bubbles[0].length > 0 && <ChatBubbles stack={bubbles[0]} height={rigs[0].height + BUBBLE_HEIGHT} side={bubbleSides[0]} />}</primitive>
-      <primitive object={rigs[1].root}>{bubbles[1].length > 0 && <ChatBubbles stack={bubbles[1]} height={rigs[1].height + BUBBLE_HEIGHT} side={bubbleSides[1]} />}</primitive>
+      {([0, 1] as const).map((seat) => (
+        <primitive key={seat} object={rigs[seat].root}>
+          {(bubbles[seat].length > 0 || typing[seat]) && (
+            <ChatBubbles stack={bubbles[seat]} typing={typing[seat]} height={rigs[seat].height + BUBBLE_HEIGHT} side={bubbleSides[seat]} />
+          )}
+        </primitive>
+      ))}
     </>
   );
 }
@@ -663,7 +677,7 @@ const BUBBLE_KEYFRAMES = `@keyframes mlp-bubble {
   100% { opacity: 0; transform: translateY(-4px); }
 }`;
 
-function ChatBubbles({ stack, height, side }: { stack: Bubble[]; height: number; side: number }) {
+function ChatBubbles({ stack, typing, height, side }: { stack: Bubble[]; typing: boolean; height: number; side: number }) {
   // Centrada sobre la cabeza, o corrida hacia su lado (un poco pasada la cabeza) si el otro está cerca.
   const shift = side < 0 ? 'translateX(calc(-100% + 14px))' : side > 0 ? 'translateX(-14px)' : 'translateX(-50%)';
   return (
@@ -679,6 +693,12 @@ function ChatBubbles({ stack, height, side }: { stack: Bubble[]; height: number;
             </div>
           );
         })}
+        {/* Mientras escribe, los tres puntitos debajo de lo último que dijo (sin desvanecerse). */}
+        {typing && (
+          <div style={{ ...bubbleStyle, animation: undefined, padding: '8px 12px' }}>
+            <TypingDots color={COLORS.overlayText} size={5} />
+          </div>
+        )}
       </div>
     </Html>
   );
@@ -765,18 +785,35 @@ const carryForward = new Vector3();
 const carryLeft = new Vector3();
 const carryAt = new Vector3();
 // Los dos brazos delante del pecho, las manos a cada lado del animalito.
+// Cargando un animalito, como acunándolo: las manos juntas delante del pecho (lo bastante arriba para que los brazos
+// se doblen y los codos se abran a los costados), cerca del cuerpo, con las palmas
+// hacia arriba e inclinadas una hacia la otra (como un nido), los dedos hacia adelante y un poco curvados. El animalito
+// va sentado encima (Critters lo pone a CARRY_HANDS de la altura).
+export const CARRY_HANDS = 0.52;
+export const CARRY_AHEAD_HANDS = 0.25;
+// Qué tan separadas van las manos (m, desde el medio) y cuánto se inclinan las palmas hacia adentro (0 = arriba).
+const CARRY_APART = 0.085;
+const CARRY_CUP = 0.45;
+// Hacia dónde van los codos (en alturas del cuerpo: abajo, atrás, afuera): bien hacia los costados, no pegados.
+const CARRY_ELBOWS = [-0.35, -0.05, 0.85];
 function carryInArms(rig: CharacterRig) {
   rig.basis(carryForward, carryLeft);
-  carryAt.copy(rig.root.position).addScaledVector(carryForward, 0.3);
-  carryAt.y += rig.height * 0.52;
+  carryAt.copy(rig.root.position).addScaledVector(carryForward, CARRY_AHEAD_HANDS);
+  carryAt.y += rig.height * CARRY_HANDS;
   for (const [side, sign] of [
     ['Left', 1],
     ['Right', -1],
   ] as const) {
-    target.copy(carryAt).addScaledVector(carryLeft, 0.1 * sign);
-    rig.setArmGoal(side, target, 1, 'relaxed');
+    target.copy(carryAt).addScaledVector(carryLeft, CARRY_APART * sign);
+    // La palma: arriba, y hacia el medio (la izquierda mira a la derecha y al revés).
+    carryPalm.set(0, 1, 0).addScaledVector(carryLeft, -CARRY_CUP * sign).normalize();
+    // Los dedos: adelante y un poco hacia el medio.
+    carryFingers.copy(carryForward).addScaledVector(carryLeft, -0.35 * sign).normalize();
+    rig.setArmGoal(side, target, 1, 'relaxed', carryPalm, { fingers: carryFingers, curl: 28, bend: CARRY_ELBOWS });
   }
 }
+const carryPalm = new Vector3();
+const carryFingers = new Vector3();
 function updateWalkArmGoals(rigs: Rigs, state: CoupleState) {
   const [rigA, rigB] = rigs;
   const [a, b] = state.bodies;

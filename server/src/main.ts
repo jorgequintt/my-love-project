@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
 import { MAIN_ROOM, ROLE_SEAT, type ClientMessage, type LoginResponse, type RoomSummary } from '../../shared/src/protocol.ts';
 import { hasPasswords, login, verifyToken } from './auth.ts';
@@ -158,6 +158,34 @@ async function handleVoiceUpload(id: string, request: IncomingMessage, response:
   return json(response, { ok: true });
 }
 
+// Lo que cuenta cada teléfono (ver client/src/net/remoteLog.ts): a la consola y a telefono-log.txt.
+const PHONE_LOG = new URL('telefono-log.txt', DATA_DIR);
+async function handlePhoneLog(role: string, request: IncomingMessage, response: ServerResponse) {
+  let entries: unknown;
+  try {
+    entries = JSON.parse(await readBody(request, 256 * 1024));
+  } catch {
+    return json(response, { error: 'No se pudo leer.' }, 400);
+  }
+  if (!Array.isArray(entries)) return json(response, { error: 'No se pudo leer.' }, 400);
+  const lines: string[] = [];
+  for (const entry of entries.slice(0, 300)) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { at, event, detail } = entry as { at?: unknown; event?: unknown; detail?: unknown };
+    const time = new Date(typeof at === 'number' ? at : Date.now()).toLocaleTimeString('es', { hour12: false });
+    lines.push(`[teléfono ${role}] ${time} ${String(event).slice(0, 200)}${typeof detail === 'string' ? ` · ${detail.slice(0, 1500)}` : ''}`);
+  }
+  if (lines.length) {
+    console.log(lines.join('\n'));
+    try {
+      appendFileSync(PHONE_LOG, `${lines.join('\n')}\n`);
+    } catch {
+      // Solo la consola.
+    }
+  }
+  return json(response, { ok: true });
+}
+
 async function handleLogin(request: IncomingMessage, response: ServerResponse) {
   const address = request.socket.remoteAddress ?? '?';
   const now = Date.now();
@@ -225,6 +253,11 @@ const http = createServer((request, response) => {
   }
   if (request.url === '/login' && request.method === 'POST') return void handleLogin(request, response);
   if (request.url === '/health') return json(response, { ok: true, rooms: rooms.size });
+  if (url.pathname === '/log' && request.method === 'POST') {
+    const role = roleOf(request, url);
+    if (!role) return json(response, { error: 'Sin autorización.' }, 401);
+    return void handlePhoneLog(role, request, response);
+  }
   if (request.url === '/rooms') {
     const list: RoomSummary[] = [...rooms.values()].map((room) => ({ id: room.id, connected: room.connected }));
     return json(response, list);

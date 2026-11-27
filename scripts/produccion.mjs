@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { deploy, isPublished, writeServer } from './pages.mjs';
 
 /**
- * Para jugar (SC-8a): levanta el servidor de producción y el túnel, y cuando el túnel da su enlace de hoy, lo deja en
+ * Para jugar: levanta el servidor de producción y el túnel, y cuando el túnel da su enlace de hoy, lo deja en
  * `servidor.json` de Pages para que la app instalada lo encuentre. Ctrl-C apaga todo.
  * Uso: npm run produccion
  */

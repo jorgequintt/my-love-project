@@ -17,7 +17,8 @@ import {
 import { EMPTY_STATS, type MinigameStats } from '@shared/minigames/catalog.ts';
 import { CLOSED_PORTAL, type PortalState } from '@shared/portal.ts';
 import type { BodyInput, BodyParams } from '@shared/simulation.ts';
-import { serverWsUrl } from './server';
+import { remoteLog } from './remoteLog';
+import { serverReady, serverWsUrl } from './server';
 
 // 'unauthorized': el servidor rechazó la sesión (por ejemplo, cambió la contraseña).
 // 'replaced': el mismo personaje entró desde otra pestaña o teléfono.
@@ -31,7 +32,14 @@ const REPLACED_CODE = 4000;
 export type PeerReport = { report: ClientReport; receivedAt: number };
 
 const PING_INTERVAL_MS = 1000;
+// El servidor contesta cada ping; si pasa esto sin oír nada, la conexión quedó colgada (en el iPhone pasa al volver de
+// otra app o tras un corte de la red, sin que el socket se cierre) y se reconecta.
+const STALE_MS = 8000;
 const RECONNECT_DELAY_MS = 1500;
+let serverSettled = false;
+// Mientras se teclea, se repite el aviso de que se escribe; sin teclear un rato, se apaga.
+const TYPING_REPEAT_MS = 3000;
+const TYPING_IDLE_MS = 5000;
 const INPUT_HEARTBEAT_MS = 150;
 const CLOCK_SAMPLES = 10;
 
@@ -59,6 +67,8 @@ export class Connection {
   welcomed = false;
   phase: RoomPhase = 'lobby';
   chat: ChatMessage[] = [];
+  // Quién está escribiendo en el chat ahora (los tres puntitos).
+  typing: [boolean, boolean] = [false, false];
   reports: [PeerReport | null, PeerReport | null] = [null, null];
   // Cambia con cada novedad para la interfaz; sirve de instantánea para useSyncExternalStore.
   version = 0;
@@ -87,10 +97,14 @@ export class Connection {
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private pingId = 0;
+  private lastHeard = 0;
   private inputSeq = 0;
   private lastInputKey = '';
   private lastInputSentAt = 0;
   private closed = false;
+  private typingSentAt = 0;
+  private typingIdle: number | null = null;
+  private readonly typingExpiry: [number | null, number | null] = [null, null];
 
   // Lo escrito sin conexión (SC-13): se guarda en el teléfono y se manda al volver.
   private pendingChat: { text: string; sentAt: number }[] = [];
@@ -122,10 +136,19 @@ export class Connection {
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     this.closed = false;
     this.setStatus('connecting');
+    // La primera vez, después de saber dónde quedó hoy el servidor.
+    if (!serverSettled) {
+      void serverReady.then(() => {
+        serverSettled = true;
+        if (!this.closed) this.connect();
+      });
+      return;
+    }
     const socket = new WebSocket(serverWsUrl());
     this.socket = socket;
 
     socket.addEventListener('open', () => {
+      this.lastHeard = performance.now();
       this.send({ type: 'hello', token: this.options.token, room: this.options.room, params: this.options.params });
       if (this.netPreset !== 'local') this.send({ type: 'netSim', sim: NET_PRESETS[this.netPreset].sim });
       this.ping();
@@ -133,23 +156,30 @@ export class Connection {
     });
     // Un socket reemplazado (reconexión, o el doble montaje de StrictMode) ya no habla por esta conexión.
     socket.addEventListener('message', (event) => {
-      if (socket === this.socket) this.receive(JSON.parse(String(event.data)) as ServerMessage);
+      if (socket !== this.socket) return;
+      this.lastHeard = performance.now();
+      this.receive(JSON.parse(String(event.data)) as ServerMessage);
     });
     socket.addEventListener('close', (event) => {
-      if (socket !== this.socket) return;
-      if (event.code === REPLACED_CODE) {
-        this.closed = true;
-        this.status = 'replaced';
-      }
-      if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
-      this.pingTimer = null;
-      this.connected = [false, false];
-      // Las fotos viejas del servidor ya no valen: sin conexión manda el teléfono.
-      this.snapshot = null;
-      if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
-      else this.setStatus('offline');
-      if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
+      if (socket === this.socket) this.lost(event.code);
     });
+  }
+
+  // Se perdió el socket actual (se cerró, o quedó colgado): sin él, y a reconectar.
+  private lost(code: number) {
+    if (code === REPLACED_CODE) {
+      this.closed = true;
+      this.status = 'replaced';
+    }
+    if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.connected = [false, false];
+    this.typing = [false, false];
+    // Las fotos viejas del servidor ya no valen: sin conexión manda el teléfono.
+    this.snapshot = null;
+    if (this.status === 'unauthorized' || this.status === 'replaced') this.changed();
+    else this.setStatus('offline');
+    if (!this.closed) this.reconnectTimer = window.setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
   }
 
   close() {
@@ -199,6 +229,12 @@ export class Connection {
       this.chat = this.withPending(this.chat.filter((m) => !m.pending));
       this.changed();
     }
+    // Al otro, el mensaje mismo ya le quita los puntitos; el próximo que se escriba vuelve a avisar enseguida.
+    if (message.type === 'chat') {
+      if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+      this.typingIdle = null;
+      this.typingSentAt = 0;
+    }
   }
 
   // Se envía al cambiar y, si no cambia, como latido periódico para que el servidor no la dé por perdida.
@@ -228,6 +264,40 @@ export class Connection {
     for (const m of pending) this.send({ type: 'chat', text: m.text, sentAt: m.sentAt });
   }
 
+  /**
+   * Lo que hay escrito en el campo del chat, a cada tecla: avisa que se está escribiendo (repetido cada tanto mientras
+   * se teclea) y deja de avisar al vaciar el campo, al mandar, o tras unos segundos sin teclear, como WhatsApp.
+   */
+  typed(draft: string) {
+    if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+    this.typingIdle = null;
+    if (!draft.trim()) return this.stopTyping();
+    const now = performance.now();
+    if (now - this.typingSentAt > TYPING_REPEAT_MS) {
+      this.typingSentAt = now;
+      this.send({ type: 'typing', typing: true });
+    }
+    this.typingIdle = window.setTimeout(() => this.stopTyping(), TYPING_IDLE_MS);
+  }
+
+  stopTyping() {
+    if (this.typingIdle !== null) window.clearTimeout(this.typingIdle);
+    this.typingIdle = null;
+    if (this.typingSentAt === 0) return;
+    this.typingSentAt = 0;
+    this.send({ type: 'typing', typing: false });
+  }
+
+  // Si el aviso de que paró se pierde, los puntitos se van solos.
+  private showTyping(seat: Seat, typing: boolean) {
+    const expiry = this.typingExpiry[seat];
+    if (expiry !== null) window.clearTimeout(expiry);
+    this.typingExpiry[seat] = typing ? window.setTimeout(() => this.showTyping(seat, false), TYPING_REPEAT_MS * 2) : null;
+    if (this.typing[seat] === typing) return;
+    this.typing = seat === 0 ? [typing, this.typing[1]] : [this.typing[0], typing];
+    this.changed();
+  }
+
   private changed() {
     this.version++;
     for (const listener of this.changeListeners) listener();
@@ -235,6 +305,7 @@ export class Connection {
 
   private setStatus(status: ConnectionStatus) {
     if (status === this.status) return;
+    remoteLog(`conexión: ${status}`);
     this.status = status;
     this.changed();
   }
@@ -244,6 +315,15 @@ export class Connection {
   }
 
   private ping() {
+    const socket = this.socket;
+    if (socket && performance.now() - this.lastHeard > STALE_MS) {
+      // Colgado: se suelta (su cierre, si llega, ya no cuenta) y se conecta uno nuevo.
+      this.socket = null;
+      socket.close();
+      remoteLog('conexión colgada', `${Math.round(performance.now() - this.lastHeard)} ms sin oír al servidor`);
+      this.lost(1006);
+      return;
+    }
     this.send({ type: 'ping', id: this.pingId++, sentAt: performance.now() });
   }
 
@@ -254,6 +334,7 @@ export class Connection {
         this.setStatus('unauthorized');
         break;
       case 'welcome':
+        remoteLog(`bienvenida (fase: ${message.phase})`);
         this.status = 'online';
         this.welcomed = true;
         this.seat = message.seat;
@@ -291,6 +372,7 @@ export class Connection {
         this.changed();
         break;
       case 'phase':
+        remoteLog(`fase: ${message.phase}`);
         this.phase = message.phase;
         // Cada vez empieza al atardecer (el servidor también lo olvida).
         this.night = false;
@@ -298,7 +380,11 @@ export class Connection {
         break;
       case 'chat':
         this.chat = [...this.chat, message.message].sort((a, b) => a.sentAt - b.sentAt);
+        this.showTyping(message.message.seat, false);
         this.changed();
+        break;
+      case 'typing':
+        this.showTyping(message.seat, message.typing);
         break;
       case 'report':
         this.storeReport(message.seat, message.report, message.ageMs);

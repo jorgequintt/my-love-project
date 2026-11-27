@@ -1,6 +1,6 @@
-// El juego guardado en el teléfono (SC-6, SC-7). Lo genera `offlinePlugin` (vite.config.ts) en cada compilación con
-// su versión y la lista de archivos; al cambiar, el teléfono baja la versión nueva en silencio y la usa la próxima vez
-// que se abre.
+// El juego guardado en el teléfono. Lo genera `offlinePlugin` (vite.config.ts) en cada compilación con su versión y
+// cada archivo con su huella. Al cambiar, el teléfono baja en silencio solo los archivos cuya huella cambió (lo demás lo
+// copia de lo que ya tenía) y usa la versión nueva la próxima vez que se abre.
 const VERSION = '__VERSION__';
 const FILES = __FILES__;
 const APP = `app-${VERSION}`;
@@ -8,11 +8,24 @@ const APP = `app-${VERSION}`;
 // con el túnel) ni la contraseña.
 const MEDIA = 'media';
 
+// Cada archivo se guarda con su huella: si no cambió de una versión a otra, es el mismo.
+const key = (file) => `${file}?v=${FILES[file]}`;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(APP);
-      await cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })));
+      for (const file of Object.keys(FILES)) {
+        if (await cache.match(key(file))) continue;
+        const kept = await caches.match(key(file));
+        if (kept) {
+          await cache.put(key(file), kept);
+          continue;
+        }
+        const response = await fetch(new Request(file, { cache: 'reload' }));
+        if (!response.ok) throw new Error(`${file}: ${response.status}`);
+        await cache.put(key(file), response);
+      }
       await self.skipWaiting();
     })(),
   );
@@ -38,14 +51,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
-  // Lo que cambia (el mundo, dónde está el servidor) siempre se pregunta; el juego ya sabe qué hacer sin conexión.
-  if (url.pathname === '/world' || url.pathname === '/servidor.json' || url.pathname === '/sw.js') return;
-  // Abrir la app: la página guardada, aunque traiga ?room= u otros parámetros.
+  // Abrir la app: la página guardada, aunque traiga ?room= u otros parámetros (las otras páginas, como instalar.html,
+  // son ellas mismas).
   if (request.mode === 'navigate') {
-    event.respondWith(cacheFirst(APP, new Request('/index.html'), request));
+    const page = url.pathname !== '/' && FILES[url.pathname] ? url.pathname : '/index.html';
+    event.respondWith(cacheFirst(APP, new Request(key(page)), new Request(page)));
     return;
   }
-  event.respondWith(cacheFirst(APP, new Request(url.pathname), request));
+  // Lo que no es parte del juego (el mundo, dónde está el servidor, sw.js) siempre se pregunta.
+  if (!FILES[url.pathname]) return;
+  event.respondWith(cacheFirst(APP, new Request(key(url.pathname)), new Request(url.pathname)));
 });
 
 async function cacheFirst(cacheName, key, request) {

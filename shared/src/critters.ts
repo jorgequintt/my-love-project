@@ -1,4 +1,5 @@
 import { createRandom, type Random } from './random.ts';
+import type { WorldDoc } from './world/types.ts';
 import { obstaclesNear, type BodyState, type World } from './simulation.ts';
 
 /**
@@ -30,10 +31,15 @@ export type Critter = {
   // Llamado (SV-25): a quién acude y hasta cuándo.
   calledBy: 0 | 1 | null;
   calledUntil: number;
+  // Los del paseo hacia la glorieta viven ahí: al pasear no se alejan de su lugar.
+  home?: { x: number; z: number };
+  // El conejito dorado: uno solo, muy tímido (ver GOLDEN).
+  golden?: boolean;
 };
 
 // Lo que viaja en cada foto de la sala: [id, especie (0 conejo, 1 zorro), tamaño, x, z, giro, modo, quién lo carga (-1 nadie)].
-export type CritterSnapshot = [number, number, number, number, number, number, number, number];
+// …y al final, si es el conejito dorado (1) o no (0).
+export type CritterSnapshot = [number, number, number, number, number, number, number, number, number];
 
 // Cuántos y dónde: *borrador*.
 // Uno cada tanto bosque: en el jardín de 61 m eran 9 y 3; en el bosque grande (BQ-51) crecen con el área.
@@ -56,6 +62,11 @@ const SPEED: Record<CritterKind, { wander: number; curious: number; flee: number
   zorro: { wander: 0.7, curious: 0.8, flee: 3.4 },
 };
 const WANDER_REACH = 5;
+// El conejito dorado (*borrador*): desde qué distancia huye (m) de quien se mueve, a qué velocidad (m/s: corriendo se
+// va a ~2,2), cuánto corre y cuánto se queda cansado después (s).
+const GOLDEN = { range: 6, speed: 3, run: 1.4, tired: 2.2 };
+// Hasta dónde se alejan de su lugar los que tienen uno (m).
+const HOME_RANGE = 5;
 const PAUSE = [1.5, 5] as const;
 const TURN_RATE = 8;
 // Agarrar: qué tan cerca tiene que estar; y dónde va mientras lo cargan (delante del pecho).
@@ -72,12 +83,58 @@ const CALL_RADIUS = 14;
 const CALL_SECONDS = 9;
 const CALL_HURRY = 2.6;
 
-export function spawnCritters(world: World, seed: string): Critter[] {
+/**
+ * Dónde viven los animalitos del paseo hacia la glorieta (eran los que solo cruzaban el camino): tres lugares a un
+ * costado del paseo, en su último tramo. El paseo es el camino que termina más cerca del claro del baile.
+ */
+export function walkHomes(doc: WorldDoc): { x: number; z: number; kind: CritterKind }[] {
+  const glade = doc.zones.find((zone) => zone.trigger === 'dance');
+  if (!glade || doc.paths.length === 0) return [];
+  const end = (path: WorldDoc['paths'][number]) => path.points[path.points.length - 1];
+  const path = [...doc.paths].sort((a, b) => Math.hypot(end(a).x - glade.x, end(a).z - glade.z) - Math.hypot(end(b).x - glade.x, end(b).z - glade.z))[0];
+  const lengths = path.points.slice(1).map((p, i) => Math.hypot(p.x - path.points[i].x, p.z - path.points[i].z));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const from = total * 0.25;
+  const to = total - 6;
+  if (to <= from) return [];
+  const kinds: CritterKind[] = ['conejo', 'zorro', 'conejo'];
+  return kinds.map((kind, k) => {
+    let left = from + ((to - from) * (k + 0.5)) / kinds.length;
+    for (let i = 1; i < path.points.length; i++) {
+      const a = path.points[i - 1];
+      const b = path.points[i];
+      const length = lengths[i - 1];
+      if (left <= length || i === path.points.length - 1) {
+        const u = Math.min(1, left / length);
+        // A un costado del paseo (alternando), entre las plantas.
+        const side = k % 2 === 0 ? 1 : -1;
+        const nx = -(b.z - a.z) / length;
+        const nz = (b.x - a.x) / length;
+        return { x: a.x + (b.x - a.x) * u + nx * 2.4 * side, z: a.z + (b.z - a.z) * u + nz * 2.4 * side, kind };
+      }
+      left -= length;
+    }
+    return { x: path.points[0].x, z: path.points[0].z, kind };
+  });
+}
+
+export function spawnCritters(world: World, seed: string, homes: { x: number; z: number; kind: CritterKind }[] = []): Critter[] {
   const random = createRandom(`bichos-${seed}`);
   const critters: Critter[] = [];
+  // Primero los del paseo, en su lugar; después el resto por todo el jardín.
+  for (const home of homes) {
+    for (let tries = 0; tries < 30; tries++) {
+      const x = home.x + (random() - 0.5) * 1.5 * Math.min(tries, 4);
+      const z = home.z + (random() - 0.5) * 1.5 * Math.min(tries, 4);
+      if (blocked(world, x, z, CLEARANCE * 0.6)) continue;
+      critters.push({ id: critters.length, kind: home.kind, size: home.kind === 'conejo' ? 0.85 + random() * 0.3 : 1, x, z, yaw: random() * Math.PI * 2, mode: 'idle', heldBy: null, target: null, until: random() * 4, calm: 0, calledBy: null, calledUntil: 0, home: { x: home.x, z: home.z } });
+      break;
+    }
+  }
   const spawnRadius = Math.max(20, (world.boundsRadius ?? 58) - SPAWN_MARGIN);
   const area = (Math.PI * spawnRadius * spawnRadius) / 1e6;
-  const kinds: CritterKind[] = [...Array(Math.round(RABBITS_PER_KM2 * area)).fill('conejo'), ...Array(Math.round(FOXES_PER_KM2 * area)).fill('zorro')];
+  // Y uno más al final: el conejito dorado.
+  const kinds: CritterKind[] = [...Array(Math.round(RABBITS_PER_KM2 * area)).fill('conejo'), ...Array(Math.round(FOXES_PER_KM2 * area)).fill('zorro'), 'conejo'];
   for (const kind of kinds) {
     for (let tries = 0; tries < 200; tries++) {
       const angle = random() * Math.PI * 2;
@@ -103,6 +160,9 @@ export function spawnCritters(world: World, seed: string): Critter[] {
       break;
     }
   }
+  // El último conejito es el dorado (uno solo en todo el jardín).
+  const golden = critters[critters.length - 1];
+  if (golden?.kind === 'conejo') golden.golden = true;
   return critters;
 }
 
@@ -172,6 +232,29 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
       }
     }
     const speeds = SPEED[critter.kind];
+    // El conejito dorado: no acude a los llamados ni se acerca; si alguien se mueve cerca, huye más rápido de lo que
+    // se corre, y después de cada carrera se cansa un ratito (ahí se lo puede alcanzar).
+    if (critter.golden) {
+      critter.calledBy = null;
+      if (critter.mode === 'flee') {
+        if (now > critter.until) {
+          critter.mode = 'idle';
+          critter.calm = now + GOLDEN.tired;
+          critter.until = now + GOLDEN.tired;
+        } else {
+          const away = Math.atan2(critter.x - nearest.pos.x, critter.z - nearest.pos.z) + Math.sin(now * 3 + critter.id) * 0.5;
+          moveToward(critter, critter.x + Math.sin(away) * 3, critter.z + Math.cos(away) * 3, GOLDEN.speed, dt);
+        }
+        pushOut(critter, world);
+        continue;
+      }
+      if (distance < GOLDEN.range && nearest.speed > STILL_SPEED && now > critter.calm) {
+        critter.mode = 'flee';
+        critter.until = now + GOLDEN.run;
+        continue;
+      }
+      if (critter.mode === 'curious') critter.mode = 'idle';
+    }
     // Llamado: viene corriendo hasta quien lo llamó y se queda mirándolo (cada uno a su distancia, para no amontonarse).
     if (critter.calledBy !== null) {
       if (now > critter.calledUntil) critter.calledBy = null;
@@ -185,7 +268,8 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
         continue;
       }
     }
-    if (distance < FLEE_RANGE && nearest.speed > RUN_SPEED && critter.mode !== 'flee') {
+    // (El dorado cansado no huye: es el momento de atraparlo.)
+    if (distance < FLEE_RANGE && nearest.speed > RUN_SPEED && critter.mode !== 'flee' && !(critter.golden && now < critter.calm)) {
       critter.mode = 'flee';
       critter.until = now + FLEE_SECONDS;
     }
@@ -197,7 +281,7 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
         const away = Math.atan2(critter.x - nearest.pos.x, critter.z - nearest.pos.z);
         moveToward(critter, critter.x + Math.sin(away) * 3, critter.z + Math.cos(away) * 3, speeds.flee, dt);
       }
-    } else if (distance < CURIOUS_RANGE && nearest.speed < STILL_SPEED && now > critter.calm) {
+    } else if (!critter.golden && distance < CURIOUS_RANGE && nearest.speed < STILL_SPEED && now > critter.calm) {
       // Alguien quieto cerca: se acerca despacio y se queda mirándolo.
       critter.mode = 'curious';
       if (distance > CURIOUS_STOP) moveToward(critter, nearest.pos.x, nearest.pos.z, speeds.curious, dt);
@@ -211,7 +295,9 @@ export function stepCritters(critters: Critter[], bodies: readonly [BodyState, B
       }
     } else if (now > critter.until) {
       // Pasea hacia algún lugar cercano y libre.
-      const angle = random() * Math.PI * 2;
+      // Los que viven en un lugar, si se alejaron, pasean de vuelta hacia ahí.
+      const away = critter.home ? Math.hypot(critter.x - critter.home.x, critter.z - critter.home.z) : 0;
+      const angle = critter.home && away > HOME_RANGE ? Math.atan2(critter.home.x - critter.x, critter.home.z - critter.z) + (random() - 0.5) : random() * Math.PI * 2;
       const reach = 1.5 + random() * WANDER_REACH;
       const x = critter.x + Math.sin(angle) * reach;
       const z = critter.z + Math.cos(angle) * reach;
@@ -284,5 +370,5 @@ export const carrying = (critters: readonly Critter[], seat: 0 | 1) => critters.
 
 export function critterSnapshot(critters: readonly Critter[]): CritterSnapshot[] {
   const round = (v: number) => Math.round(v * 100) / 100;
-  return critters.map((c) => [c.id, c.kind === 'conejo' ? 0 : 1, round(c.size), round(c.x), round(c.z), round(c.yaw), CRITTER_MODES.indexOf(c.mode), c.heldBy ?? -1]);
+  return critters.map((c) => [c.id, c.kind === 'conejo' ? 0 : 1, round(c.size), round(c.x), round(c.z), round(c.yaw), CRITTER_MODES.indexOf(c.mode), c.heldBy ?? -1, c.golden ? 1 : 0]);
 }

@@ -105,6 +105,8 @@ export type ClientMessage =
   // restore: el servidor perdió su lista y el teléfono le devuelve todo (también lo del otro).
   | { type: 'keepSync'; since: number; changes: KeepChange[]; restore?: boolean }
   | { type: 'keep'; changes: KeepChange[] }
+  // Está escribiendo en el chat (los tres puntitos del otro): se repite mientras teclea y se apaga al parar.
+  | { type: 'typing'; typing: boolean }
   | { type: 'report'; report: ClientReport }
   // Solo Él: lanza la experiencia para ambos, o los regresa a la sala de espera.
   // Sin ella conectada entra una Ella bot, con esta red simulada.
@@ -232,6 +234,7 @@ export type ServerMessage =
   | { type: 'chat'; message: ChatMessage }
   // Cambios de lo que queda, con su número en la lista del servidor; `seq` es el último número que hay.
   | { type: 'keepChanges'; changes: KeepChange[]; seq: number }
+  | { type: 'typing'; seat: Seat; typing: boolean }
   | ReportMessage
   | DanceStartMessage
   | { type: 'danceStop' }

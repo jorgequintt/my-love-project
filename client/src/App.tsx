@@ -16,6 +16,7 @@ import { Preloader } from './session/preload';
 import { useReporter } from './session/useReporter';
 import { NetSection } from './ui/DevPanel';
 import { Curtain } from './ui/Curtain';
+import { remoteLog, setLogToken } from './net/remoteLog';
 import { Screen } from './ui/Screen';
 import { primaryButton } from './ui/theme';
 
@@ -60,6 +61,20 @@ export function App() {
       window.removeEventListener('keydown', unlock);
     };
   }, [song]);
+
+  // Con la sesión, el teléfono le puede contar al servidor qué le pasa (ver remoteLog).
+  useEffect(() => setLogToken(session?.token ?? null), [session]);
+
+  // Cada paso de la descarga y sus errores, para ver desde la computadora dónde se traba un teléfono.
+  useEffect(() => {
+    let last = '';
+    return preloader.subscribe(() => {
+      const { stage, error, done } = preloader.getState();
+      const now = `${stage}${done ? ' (listo)' : ''}${error ? ` ✗ ${error}` : ''}`;
+      if (now !== last) remoteLog(`descarga: ${now}`);
+      last = now;
+    });
+  }, [preloader]);
 
   // La sala de espera y el ingreso cargan primero; la escena y los modelos se descargan detrás.
   useEffect(() => {
@@ -128,6 +143,7 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
     () => new Connection({ token: session.token, room, params: DEFAULT_BODY_PARAMS, seat: session.role === 'el' ? 0 : 1 }),
     [session.token, room],
   );
+  if (import.meta.env.DEV) (window as unknown as { __net: Connection }).__net = net;
   const stats = useMemo<ExperienceStats>(() => ({ fps: null }), []);
   // Lo que queda (SC-40): vive mientras dure la sesión en esta sala.
   const keep = useMemo(() => new KeepStore(room, session.role === 'el' ? 0 : 1, net), [room, session.role, net]);
@@ -198,6 +214,17 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
   let curtainMessage: string | null = null;
   if (!net.welcomed && !gaveUp) curtainMessage = 'Entrando…';
   else if (target === 'loading') curtainMessage = `Ya casi empieza… ${Math.round(preload.progress * 100)}%`;
+  else if (shown === 'experience' && !sceneReady) curtainMessage = 'Preparando el jardín…';
+
+  // Si la cortina se queda abajo mucho rato, se cuenta en qué estado quedó.
+  useEffect(() => {
+    if (!curtainDown) return;
+    const timer = window.setTimeout(
+      () => remoteLog('cortina trabada', { shown, target, sceneReady, status: net.status, phase: net.phase, welcomed: net.welcomed, preload: preloader.getState() }),
+      20_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [curtainDown, shown, target, sceneReady, net, preloader]);
 
   if (net.status === 'replaced') {
     return (

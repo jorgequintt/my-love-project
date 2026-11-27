@@ -61,7 +61,8 @@ export function FountainAnimals({ world, couple, clock }: Props) {
       bz = (fountain.z - bench.z) / d;
     }
     const obstacles = worldCollision(world).obstacles;
-    return PAIRS.map((kinds, i): Pair => {
+    // Solo los del borde de la pileta (Jorge, 8 nov): los del prado de atrás aparecían y desaparecían al caminar.
+    return PAIRS.slice(0, 1).map((kinds, i): Pair => {
       let [side, back] = SPOTS[i];
       // Si hay algo sólido donde juegan, se corren un poco más atrás (los del borde de la pileta no).
       for (let tries = 0; tries < 8 && i > 0; tries++) {

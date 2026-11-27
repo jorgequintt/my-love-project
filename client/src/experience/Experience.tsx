@@ -37,12 +37,13 @@ import { gladeLights } from '../world/gladeLights';
 import { GamePortalMarker } from '../world/GamePortalMarker';
 import { WorldScene } from '../world/WorldScene';
 import { stressWorld } from '../world/stressWorld';
+import { GoldenToast } from '../ui/GoldenToast';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
 import { QuickChat } from '../ui/QuickChat';
+import { remoteLog } from '../net/remoteLog';
 import { GladeAnimals } from './GladeAnimals';
-import { WalkAnimals } from './WalkAnimals';
 import { FountainAnimals } from './FountainAnimals';
 import { Critters, useHandLabel } from './Critters';
 import { SeatControls } from '../ui/SeatControls';
@@ -177,9 +178,9 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   };
   // Cuánto anocheció por el baile (no por acercarse a la fuente): la cámara de la caminata se va hacia el cielo.
   const afterDance = () => nightRamp.current?.value ?? 0;
+
   // Un reloj común a los dos teléfonos, en segundos.
   const sharedClock = useMemo(() => () => (net ? net.serverNow() : performance.now()) / 1000, [net]);
-
   const audioContext = useMemo(() => () => song.audioContext, [song]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
 
@@ -281,6 +282,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   // Al recargar a mitad de un minijuego se entra directo a él: también es la primera escena, y la app
   // espera este aviso para quitar su pantalla de carga.
   const sceneReady = () => {
+    remoteLog('escena lista');
     onSceneReady?.();
     setShownReady(true);
   };
@@ -289,7 +291,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
     <>
       {shown === 'world' ? (
         <>
-          <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }}>
+          <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }} onCreated={({ gl }) => watchContext(gl.domElement)}>
             <WorldScene doc={sceneWorld} atmosphere={atmosphere} cull />
             <GamePortalMarker />
             <EffectsLayer effects={director.effects} />
@@ -311,9 +313,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
               />
               <SceneReady net={net} onReady={sceneReady} />
             </Suspense>
-            <WalkAnimals world={world} couple={coupleState} clock={sharedClock} />
             <FountainAnimals world={world} couple={coupleState} clock={sharedClock} />
-            {net && <Critters net={net} input={input} couple={coupleState} world={world} />}
+            {net && <Critters net={net} input={input} couple={coupleState} world={world} sounds={director.sounds} />}
             <ReactiveForest world={world} seat={net?.seat ?? null} />
             {keep && house && <HouseDecor house={house} keep={keep} />}
             {keep && <Finds3D keep={keep} spots={spots} />}
@@ -322,6 +323,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
             <GladeAnimals world={world} zone={world.zones.find((zone) => zone.trigger === 'dance')} scene={gladeScene} />
           </Canvas>
+          <GoldenToast own={net?.seat ?? null} />
           <Vignette />
           <EventOverlay overlay={director.overlay} />
           {games.portal.open && !games.session && (
@@ -441,6 +443,13 @@ function SceneReady({ net, onReady }: { net: Connection | null; onReady: () => v
     }
   });
   return null;
+}
+
+// La escena 3D creada, y si el teléfono se la quita (sin memoria) o se la devuelve: se le cuenta al servidor.
+function watchContext(canvas: HTMLCanvasElement) {
+  remoteLog('escena 3D creada');
+  canvas.addEventListener('webglcontextlost', () => remoteLog('escena 3D perdida (sin memoria)'));
+  canvas.addEventListener('webglcontextrestored', () => remoteLog('escena 3D recuperada'));
 }
 
 // Cuadros por segundo de la escena, promediados cada segundo, para el reporte que ve Él.

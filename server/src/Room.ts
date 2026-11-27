@@ -45,7 +45,7 @@ import {
   type ServerMessage,
 } from '../../shared/src/protocol.ts';
 import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
-import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, type Critter } from '../../shared/src/critters.ts';
+import { callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
 import { startPartnerBot } from './partnerBot.ts';
@@ -147,7 +147,7 @@ export class Room {
 
   constructor(id: string) {
     this.id = id;
-    this.critters = spawnCritters(this.world, id);
+    this.critters = spawnCritters(this.world, id, walkHomes(this.doc));
     this.critterRandom = createRandom(`${id}-bichos`);
     this.state = this.spawn();
     this.chat = this.loadChat();
@@ -203,6 +203,7 @@ export class Room {
     if (client.seat === null || this.seats[client.seat] !== client) return;
     this.seats[client.seat] = null;
     this.inputs[client.seat] = IDLE_INPUT;
+    this.broadcast({ type: 'typing', seat: client.seat, typing: false });
     this.broadcastPresence();
     // Sin nadie en el jardín, el próximo que entre lo encuentra con el mundo más reciente.
     if (!this.seats[0] && !this.seats[1] && this.pendingWorld) this.restart();
@@ -250,6 +251,9 @@ export class Room {
         this.broadcast({ type: 'chat', message: entry });
         break;
       }
+      case 'typing':
+        this.broadcast({ type: 'typing', seat: client.seat, typing: message.typing === true });
+        break;
       case 'report': {
         if (typeof message.report !== 'object' || message.report === null) break;
         this.reports[client.seat] = { report: message.report, receivedAt: Date.now() };
@@ -434,7 +438,7 @@ export class Room {
     if (!this.pendingWorld) return;
     this.doc = this.pendingWorld;
     this.world = worldCollision(this.doc);
-    this.critters = spawnCritters(this.world, this.id);
+    this.critters = spawnCritters(this.world, this.id, walkHomes(this.doc));
     this.pendingWorld = null;
     this.state = this.spawn();
   }

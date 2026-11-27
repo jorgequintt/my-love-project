@@ -1,15 +1,16 @@
 import { SERVER_PORT } from '@shared/protocol.ts';
 
-// En desarrollo, Vite sirve el cliente y el servidor corre aparte en su puerto.
 // En desarrollo el puerto del servidor se puede cambiar con VITE_SERVER_PORT (otra copia del proyecto al lado).
 const devPort = Number(import.meta.env.VITE_SERVER_PORT) || SERVER_PORT;
 
 /**
- * Dónde está el servidor (SC-8a). Compilado hay dos casos:
- * - El mismo servidor sirve el juego (como hasta ahora, por el túnel): se le habla en la misma dirección.
- * - El juego vive en Cloudflare Pages (dirección fija) y el servidor sigue en la computadora de Jorge, detrás de un
- *   túnel cuyo enlace cambia: Pages guarda `servidor.json` con el enlace de hoy. Se usa el último conocido enseguida
- *   (así abrir no espera a nadie) y se pregunta el nuevo de fondo; la conexión, que reintenta sola, toma el nuevo.
+ * Dónde está el servidor (SC-8a). En desarrollo, Vite sirve el cliente y el servidor corre aparte en su puerto.
+ * Compilado hay dos casos:
+ * - El mismo servidor sirve el juego (por el enlace del túnel): se le habla en la misma dirección.
+ * - El juego vive en Cloudflare Pages (dirección fija, guardado en el teléfono) y el servidor sigue en la computadora
+ *   de Jorge, detrás de un túnel cuyo enlace cambia: Pages guarda `servidor.json` con el enlace de hoy. Se usa el último
+ *   conocido enseguida (así abrir no espera a nadie) y se pregunta el nuevo de fondo; la conexión, que reintenta sola,
+ *   toma el nuevo.
  */
 const KNOWN_KEY = 'mlp.servidor';
 let base = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:${devPort}` : (known() ?? location.origin);

@@ -6,8 +6,8 @@ import { join, relative, sep } from 'node:path';
 const SKIP = [/\.blend$/, /_orig\./, /^sw\.js$/];
 
 /**
- * Al compilar, escribe dist/sw.js (desde sw-template.js) con la lista de todo lo que el teléfono tiene que guardar y
- * una versión que cambia si cambia cualquier archivo (SC-6, SC-7).
+ * Al compilar, escribe dist/sw.js (desde sw-template.js) con todo lo que el teléfono tiene que guardar, cada archivo con
+ * su huella (así una versión nueva baja solo lo que cambió), y una versión que cambia si cambia cualquier archivo.
  */
 export function offlinePlugin() {
   let outDir = 'dist';
@@ -32,9 +32,13 @@ export function offlinePlugin() {
       walk(outDir);
       files.sort();
       const hash = createHash('sha1');
-      for (const file of files) hash.update(file).update(readFileSync(join(outDir, file)));
+      const list = {};
+      for (const file of files) {
+        const data = readFileSync(join(outDir, file));
+        hash.update(file).update(data);
+        list[`/${file}`] = createHash('sha1').update(data).digest('hex').slice(0, 10);
+      }
       const version = hash.digest('hex').slice(0, 12);
-      const list = files.map((file) => `/${file}`);
       const template = readFileSync(new URL('../sw-template.js', import.meta.url), 'utf8');
       writeFileSync(join(outDir, 'sw.js'), template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(list)));
       console.log(`sw.js: versión ${version}, ${files.length} archivos`);
