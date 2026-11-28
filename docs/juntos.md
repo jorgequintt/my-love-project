@@ -349,7 +349,7 @@ siguiente. Nada se publica sin Jorge.
 - **JU-146** *decidido* — Antes de cualquier interacción, y al sentarse, se suelta el animalito que alguno tenga en
   brazos (solo ese; los demás siguen en lo suyo).
 - **JU-147** *decidido* — La lluvia más intensa: 1100 gotas (antes 420), más rápidas y largas, un poco más visibles e
-  inclinadas, y su sonido más fuerte.
+  inclinadas (el sonido, igual que antes).
 
 ## Respuestas de Jorge (26 nov)
 

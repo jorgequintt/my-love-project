@@ -49,7 +49,7 @@ class ForestSounds {
 
   update(weights: { noche: number; mañana: number; dia: number; tarde: number }, rain: number, indoor: boolean, dt: number) {
     const now = this.context.currentTime;
-    const rainGoal = 0.17 * rain * (indoor ? 0.55 : 1);
+    const rainGoal = 0.1 * rain * (indoor ? 0.55 : 1);
     this.rainGain.gain.setTargetAtTime(rainGoal, now, 0.6);
     this.rainFilter.frequency.setTargetAtTime(indoor ? 700 : 5000, now, 0.4);
     const sway = 0.6 + 0.4 * Math.sin(now * 0.31) * Math.sin(now * 0.13);
