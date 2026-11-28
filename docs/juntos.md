@@ -331,6 +331,13 @@ siguiente. Nada se publica sin Jorge.
 - **JU-142** *decidido* — Él vuelve a la rodilla de afuera levantada (no doblada y acostada), un poco más estirada que
   en JU-140 (la cadera 2 cm más alta para que el pie no se hunda tanto). Ella sigue como en JU-141.
 
+## Antes de publicar (27 nov)
+
+- **JU-143** *decidido* — Una versión nueva del juego entra sola: el teléfono abre la guardada y baja la nueva en
+  silencio; cuando el service worker nuevo toma el control, la página se recarga una vez (enseguida si abrió hace menos de
+  90 s; si ya está jugando, cuando la app pase a segundo plano). Solo desde la versión que trae esto: la que ella tiene
+  guardada hoy no lo sabe hacer, así que la primera vez después de publicar abre la vieja y la nueva entra la siguiente.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
