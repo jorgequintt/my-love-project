@@ -13,7 +13,6 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  PlaneGeometry,
   PointLight,
   Quaternion,
   Points,
@@ -21,14 +20,12 @@ import {
   Vector3,
   type Material,
 } from 'three';
-import { GARDEN_RADIUS } from '@shared/garden.ts';
 import { createRandom, type Random } from '@shared/random.ts';
-import { ASSET_ELEVATION, ASSET_TYPES, VARIANTS } from '@shared/world/catalog.ts';
+import { ASSET_ELEVATION, ASSET_TYPES, CATALOG, VARIANTS } from '@shared/world/catalog.ts';
 import type { AssetType, Item, Path, WorldDoc, Zone } from '@shared/world/types.ts';
 import type { Vec2 } from '@shared/simulation.ts';
 import { SkyAndLights } from '../experience/BaseScene';
 import { GARDEN_COLORS } from '../garden/assets';
-import { groundTone } from './groundTone';
 import { PALETTE } from '../ui/theme';
 import type { LiveAtmosphere } from './atmosphere';
 import { assetGeometry, BUILDERS } from './builders';
@@ -40,11 +37,12 @@ import { updateWater } from './PondWater';
 import { GROUND_ORDER, Waters } from './River';
 import { radialGlow } from './radialGlow';
 import { reactiveGeometry, reactiveLayers, swayTime, type ReactiveLayer } from './reactive';
+import { restHeight, terrainHeight } from '@shared/world/terrain.ts';
+import { hasNorth } from '@shared/world/world.ts';
+import { Terrain } from './Terrain';
+import { North } from './North';
 
 const UP = new Vector3(0, 1, 0);
-
-// Materiales compartidos por todas las capas: nunca se descartan.
-const solid = new MeshLambertMaterial({ vertexColors: true });
 
 /**
  * Lo que tapa al personaje se desvanece (SV-15): los objetos del jardín que quedan cerca de la línea entre la cámara
@@ -165,6 +163,12 @@ export type LayerData = { type: AssetType; ids: string[]; chunk?: { x: number; z
 // El lado de una parcela (m). En desarrollo, para comparar: ?sinparcelas (todo junto, como antes) o ?parcela=N.
 const DEV_PARAMS = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
 const CHUNK = DEV_PARAMS?.has('sinparcelas') ? 1e6 : Number(DEV_PARAMS?.get('parcela')) || 40;
+// Lo chiquito (lo que se planta a menos de SMALL_SPACING m) se dibuja solo hasta SMALL_FAR m.
+const SMALL_SPACING = 0.5;
+const SMALL_FAR = 65;
+const SMALL_TYPES = new Set<AssetType>(['fern', 'lily']);
+// Y lo demás, hasta FAR m: más allá, la niebla del día ya casi lo tapa entero.
+const FAR = 140;
 
 /**
  * El mundo dibujado a partir de su documento: cielo, suelo, senderos, estanques y cada tipo de asset.
@@ -180,7 +184,8 @@ export function WorldScene({ doc, atmosphere, cull = false }: { doc: WorldDoc; a
   return (
     <>
       <SkyAndLights atmosphere={atmosphere} />
-      <Ground />
+      <Terrain atmosphere={atmosphere} cull={cull} renderOrder={GROUND_ORDER} />
+      {hasNorth(doc) && <North />}
       <Horizon doc={doc} atmosphere={atmosphere} />
       {doc.objects['grand-fountain'] && <FountainWater items={doc.objects['grand-fountain']} atmosphere={atmosphere} />}
       <BenchLights doc={doc} atmosphere={atmosphere} />
@@ -229,18 +234,11 @@ function BenchLights({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmos
           intensity={1.2}
           distance={6}
           decay={1.5}
-          position={[lantern.x, 1.3 * lantern.s, lantern.z]}
+          position={[lantern.x, terrainHeight(lantern.x, lantern.z) + 1.3 * lantern.s, lantern.z]}
         />
       ))}
     </>
   );
-}
-
-function Ground() {
-  const geometry = useMemo(() => groundGeometry(createRandom('suelo')), []);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  // Primero el suelo; después el agua lo «abre» (River.tsx).
-  return <mesh geometry={geometry} material={solid} renderOrder={GROUND_ORDER} />;
 }
 
 function PathMesh({ path }: { path: Path }) {
@@ -261,7 +259,9 @@ function AssetLayer({ type, items, glade, cullFar }: { type: AssetType; items: I
   // allá de la niebla (no se verían).
   useFrame(({ camera }) => {
     if (!cullFar) return;
-    const far = cullFar.current.fogFar;
+    // Lo chiquito (pasto, flores, helechos) no se alcanza a ver lejos: se deja de dibujar antes (JU-51, con el mapa
+    // grande y la niebla lejana del día eran cientos de dibujos que no se veían).
+    const far = CATALOG[type].spacing <= SMALL_SPACING || SMALL_TYPES.has(type) ? Math.min(cullFar.current.fogFar, SMALL_FAR) : Math.min(cullFar.current.fogFar, FAR);
     for (const mesh of group.children) {
       const chunk = mesh.userData.chunk as { x: number; z: number; radius: number } | undefined;
       if (!chunk) continue;
@@ -365,7 +365,7 @@ function buildLayer(type: AssetType, items: Item[], glade: Zone | null = null) {
       const cos = Math.cos(item.r);
       const sin = Math.sin(item.r);
       for (const [hx, hy, hz] of builder.halos?.() ?? []) {
-        halos.push({ x: item.x + (hx * cos + hz * sin) * item.s, y: hy * item.s, z: item.z + (-hx * sin + hz * cos) * item.s, size: 1.5 * item.s * HALO_WORLD, item, glows });
+        halos.push({ x: item.x + (hx * cos + hz * sin) * item.s, y: restHeight(item.x, item.z) + hy * item.s, z: item.z + (-hx * sin + hz * cos) * item.s, size: 1.5 * item.s * HALO_WORLD, item, glows });
       }
     }
     if (halos.length > 0) {
@@ -411,7 +411,8 @@ function instanced(geometry: BufferGeometry, material: Material, items: Item[], 
   if (items.length === 0) return null;
   const mesh = new InstancedMesh(geometry, material, items.length);
   items.forEach((item, i) => {
-    matrix.compose(position.set(item.x, y, item.z), rotation.setFromAxisAngle(UP, item.r), scale.setScalar(item.s));
+    // Sobre el relieve (JU-52): en el bosque, 0.
+    matrix.compose(position.set(item.x, y + restHeight(item.x, item.z), item.z), rotation.setFromAxisAngle(UP, item.r), scale.setScalar(item.s));
     mesh.setMatrixAt(i, matrix);
     // Pequeñas diferencias de tono entre copias, para que no se vean clonadas. Derivadas del id: estables al editar.
     if (tint) mesh.setColorAt(i, tone.setScalar(0.88 + 0.2 * hashUnit(item.id)));
@@ -429,32 +430,10 @@ function hashUnit(text: string) {
 }
 
 
-// Prado facetado: triángulos de verdes apagados, con manchas amplias para que no se vea uniforme.
-// Llega hasta el pie de las montañas del horizonte (Horizon), que la niebla ya funde con el cielo.
-function groundGeometry(random: Random) {
-  const size = (GARDEN_RADIUS + 210) * 2;
-  const geometry = new PlaneGeometry(size, size, 96, 96).rotateX(-Math.PI / 2).toNonIndexed();
-  geometry.deleteAttribute('uv');
-  geometry.deleteAttribute('normal');
-  const position = geometry.getAttribute('position');
-  const colors = new Float32Array(position.count * 3);
-  const tone = new Color();
-  for (let face = 0; face < position.count / 3; face++) {
-    const x = position.getX(face * 3);
-    const z = position.getZ(face * 3);
-    groundTone(x, z, tone);
-    tone.multiplyScalar(0.94 + random() * 0.12);
-    for (let v = 0; v < 3; v++) tone.toArray(colors, (face * 3 + v) * 3);
-  }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 // Sendero de tierra: una cinta que sigue una curva suave, con bordes irregulares.
 function pathGeometry(points: Vec2[], width: number, random: Random) {
   if (points.length < 2) return null;
-  const curve = new CatmullRomCurve3(points.map((p) => new Vector3(p.x, 0.02, p.z)));
+  const curve = new CatmullRomCurve3(points.map((p) => new Vector3(p.x, 0, p.z)));
   const samples = Math.max(8, Math.round(curve.getLength() / 0.7));
   const left: Vector3[] = [];
   const right: Vector3[] = [];
@@ -466,8 +445,11 @@ function pathGeometry(points: Vec2[], width: number, random: Random) {
     // Se angosta en las puntas para fundirse con el pasto.
     const ends = Math.min(1, t * 8, (1 - t) * 8);
     const half = (width / 2) * (0.35 + 0.65 * ends);
-    left.push(at.clone().addScaledVector(side, half * (0.85 + random() * 0.3)));
-    right.push(at.clone().addScaledVector(side, -half * (0.85 + random() * 0.3)));
+    const l = at.clone().addScaledVector(side, half * (0.85 + random() * 0.3));
+    const r = at.clone().addScaledVector(side, -half * (0.85 + random() * 0.3));
+    // Apoyada en el relieve (JU-52), apenas encima.
+    left.push(l.setY(terrainHeight(l.x, l.z) + 0.03));
+    right.push(r.setY(terrainHeight(r.x, r.z) + 0.03));
   }
   const positions: number[] = [];
   const colors: number[] = [];

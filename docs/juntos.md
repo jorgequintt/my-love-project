@@ -351,6 +351,33 @@ siguiente. Nada se publica sin Jorge.
 - **JU-147** *decidido* — La lluvia más intensa: 1100 gotas (antes 420), más rápidas y largas, un poco más visibles e
   inclinadas (el sonido, igual que antes).
 
+## El mapa grande (27 nov, noche: «ejecuta el plan de hacer el mapa más grande y divertido para los dos»)
+
+- **JU-148** *borrador* — El norte, como en `juntos-mapa.svg`, con relieve de verdad (`shared/src/world/terrain.ts`):
+  el bosque de hoy queda plano y sin tocar. Del mirador sale el sendero en zigzag: cruza las faldas (prados con manchas
+  de flores, árboles en flor, lavanda) y sube la montaña (33 m sobre las faldas, la cumbre a unos 38 m) con una
+  pendiente suave, cuatro vueltas, faroles en las vueltas. La montaña es suave: se sube por cualquier lado; el sendero
+  es la guía (con repisas, el relieve de 4 m no alcanzaba). Arriba, la cumbre plana con una banca mirando al bosque, su
+  farol y un montoncito de piedras con banderita rosada; desde ahí lo lejano se pierde en la bruma (mar de niebla).
+- **JU-149** *borrador* — El lago en una terraza de las faldas (al noreste), con orilla de barro y arena, juncos,
+  nenúfares, el bote, el muelle y una banca mirando el agua. Detrás, la peña de roca con la cascada que cae al lago
+  (con espuma al pie). Un ramal del zigzag llega a su orilla.
+- **JU-150** *borrador* — La cueva, en la ladera del oeste, con su ramal del sendero y un farolito en la entrada: una
+  cúpula de roca, oscura por dentro; con alguien adentro, su techo no se dibuja (como la cabaña). Lista para las
+  luciérnagas de JU-53.
+- **JU-151** *borrador* — El borde: se camina por el bosque, las faldas y la montaña (círculos unidos); alrededor del
+  norte, lomas con bosque que cierran la vista sin muro (CV-5). Las montañas lejanas del horizonte se corren detrás de
+  la montaña y la bruma queda abierta al norte.
+- **JU-152** *borrador* — Que el teléfono lo aguante (JU-51): el suelo en parcelas de 96 m (las que quedan más allá
+  de la niebla no se dibujan, salvo las altas: la montaña se ve desde el bosque, a medias en la bruma); el pasto, las
+  flores y los helechos se dibujan solo hasta 65 m, y lo demás hasta 140 m (más allá la niebla del día ya lo tapa).
+  Medido en la sala de prueba (dibujos por cuadro, de día): frente a la cabaña 278 (antes del norte, 318), en el
+  claro 338 (antes 354), en las faldas 133, en la cumbre 97. *Falta medir en el iPhone 7.*
+- **JU-153** *borrador* — Las plantas, árboles y rocas del norte son cosas del mundo (se pueden mover en el editor);
+  las pone `scripts/generar-norte.ts` (unas 3.000, ids «n…»; correrlo otra vez las reemplaza). El agua, la cascada, la
+  cueva y el relieve son del juego. En el mundo de desarrollo y el de prueba ya está; **el de producción espera a
+  Jorge** (se corre el generador sobre su mundo al publicar).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

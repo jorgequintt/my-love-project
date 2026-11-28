@@ -111,7 +111,36 @@ export type World = {
   seats?: readonly BenchSpot[];
   // Los cuartos donde se entra (la casita): ahí la cámara se acerca y no sale de las paredes (SC-29a).
   rooms?: readonly Room[];
+  // Más lugares por donde se camina, además del círculo de `boundsRadius` (el mapa grande, JU-50: las faldas y la
+  // montaña). Se camina por la unión de todos.
+  extraBounds?: readonly { x: number; z: number; r: number }[];
 };
+
+/** Si un punto queda adentro de lo caminable, con `margin` m de borde. */
+export function insideBounds(world: World, x: number, z: number, margin = 0) {
+  if (world.boundsRadius === null) return true;
+  if (Math.hypot(x, z) <= world.boundsRadius - margin) return true;
+  return (world.extraBounds ?? []).some((c) => Math.hypot(x - c.x, z - c.z) <= c.r - margin);
+}
+
+/** Lleva un punto de afuera al borde más cercano de lo caminable (con `margin` m de borde). */
+export function clampToBounds(world: World, pos: Vec2, margin = 0): Vec2 {
+  if (insideBounds(world, pos.x, pos.z, margin)) return pos;
+  const circles = [{ x: 0, z: 0, r: world.boundsRadius! }, ...(world.extraBounds ?? [])];
+  let best = pos;
+  let bestDistance = Infinity;
+  for (const c of circles) {
+    const dx = pos.x - c.x;
+    const dz = pos.z - c.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const r = Math.max(0, c.r - margin);
+    if (d - r < bestDistance) {
+      bestDistance = d - r;
+      best = { x: c.x + (dx / d) * r, z: c.z + (dz / d) * r };
+    }
+  }
+  return best;
+}
 
 export const OPEN_WORLD: World = { obstacles: [], boundsRadius: null };
 
@@ -306,12 +335,10 @@ function resolveWorld(body: BodyState, world: World) {
     body.pos.z += -px * sin + pz * cos;
   }
 
-  if (world.boundsRadius !== null) {
-    const distance = Math.hypot(body.pos.x, body.pos.z);
-    if (distance > world.boundsRadius) {
-      body.pos.x *= world.boundsRadius / distance;
-      body.pos.z *= world.boundsRadius / distance;
-    }
+  if (world.boundsRadius !== null && !insideBounds(world, body.pos.x, body.pos.z)) {
+    const inside = clampToBounds(world, body.pos);
+    body.pos.x = inside.x;
+    body.pos.z = inside.z;
   }
 }
 

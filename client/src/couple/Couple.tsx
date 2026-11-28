@@ -49,6 +49,7 @@ import {
 import type { SongPlayer } from './SongPlayer';
 import type { WorldDoc } from '@shared/world/types.ts';
 import { floorHeightAt, floorsOf, spawnOf, worldCollision, type Floor } from '@shared/world/world.ts';
+import { terrainHeight } from '@shared/world/terrain.ts';
 import { nearestFreeSpot, neighborSpot, type BenchSpot } from '@shared/benches.ts';
 import { IDLE_INPUT } from '@shared/protocol.ts';
 import { carryDrop, lapExit, tackleExit } from '@shared/together.ts';
@@ -203,6 +204,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const ghost = useRef(0);
   const indoor = useRef(0);
   const lying = useRef(0);
+  const aimGround = useRef(0);
   const lastRoom = useRef<Room | null>(null);
   const wasSolo = useRef(false);
   const holdReconcileUntil = useRef(0);
@@ -751,7 +753,12 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current).multiplyScalar(cameraZoom.current);
     cameraGoal.copy(aim).add(turnedOffset);
     // Adentro, la cámara ya no queda encerrada: las paredes que tapan se cortan (CV-43, house/Cabin.tsx).
-    aim.setY(CAMERA_LOOK_HEIGHT + (CAMERA_LOOK_INDOOR - CAMERA_LOOK_HEIGHT) * indoor.current);
+    // Subiendo la montaña (JU-52), la cámara sube con el suelo, suave.
+    aimGround.current += (terrainHeight(aim.x, aim.z) - aimGround.current) * (1 - Math.exp(-6 * dt));
+    cameraGoal.y += aimGround.current;
+    // (Y nunca dentro de la ladera, si la cámara queda cuesta arriba.)
+    cameraGoal.y = Math.max(cameraGoal.y, terrainHeight(cameraGoal.x, cameraGoal.z) + 1.6);
+    aim.setY(CAMERA_LOOK_HEIGHT + (CAMERA_LOOK_INDOOR - CAMERA_LOOK_HEIGHT) * indoor.current + aimGround.current);
     if (settle > 0) {
       // Al volver del claro, la cámara regresa a su lugar de siempre sin apuro.
       const u = ease(1 - settle);

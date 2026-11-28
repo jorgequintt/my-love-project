@@ -1,14 +1,14 @@
 import { standingSpot } from './benches.ts';
 import { BED } from './world/cottage.ts';
 import type { Together } from './together.ts';
-import type { Vec2, World, Obstacle } from './simulation.ts';
+import { insideBounds, type Vec2, type World, type Obstacle } from './simulation.ts';
 
 export type Approach = { paths: [Vec2[], Vec2[]]; yaws: [number, number]; facing: [number, number]; duration: number };
 export const AUTO_APPROACH_REACH = 14;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const smooth = (u: number) => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
 export function clearAt(point: Vec2, world: World, radius = .24) {
-  if (world.boundsRadius !== null && Math.hypot(point.x, point.z) > world.boundsRadius - radius) return false;
+  if (!insideBounds(world, point.x, point.z, radius)) return false;
   return world.obstacles.every(o => {
     if (o.kind === 'circle') return distance(point, o) >= o.radius + radius;
     const c = Math.cos(o.angle), s = Math.sin(o.angle), x = point.x - o.x, z = point.z - o.z;

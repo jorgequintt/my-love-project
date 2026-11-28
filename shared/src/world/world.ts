@@ -1,5 +1,6 @@
 import { BED, cabinBenches, bedSpots, cottageRoom, cottageWalls } from './cottage.ts';
 import { riverFloors, riverObstacles } from './river.ts';
+import { NORTH_BOUNDS, northObstacles, terrainHeight } from './terrain.ts';
 import { benchSpots } from '../benches.ts';
 import { PALETTE_DUSK } from './palette.ts';
 import { getGardenLayout } from '../garden.ts';
@@ -79,8 +80,13 @@ export function floorsOf(doc: WorldDoc): Floor[] {
     return floor ? items.map((item) => ({ x: item.x, z: item.z, radius: floor.radius * item.s, height: floor.height * item.s })) : [];
   }).concat(riverFloors(doc));
 }
+// El bosque grande (BQ-10, 110 m) es el que tiene el mapa grande al norte (JU-50): los mundos chicos (las vistas
+// previas, las pruebas) no.
+export const hasNorth = (doc: Pick<WorldDoc, 'walkRadius'>) => doc.walkRadius >= 100;
+
+/** La altura donde se para quien está en (x, z): el relieve (el norte, JU-52) o un piso encima. */
 export function floorHeightAt(floors: readonly Floor[], x: number, z: number) {
-  let height = 0;
+  let height = terrainHeight(x, z);
   for (const floor of floors) if (Math.hypot(x - floor.x, z - floor.z) < floor.radius) height = Math.max(height, floor.height);
   return height;
 }
@@ -134,12 +140,13 @@ export function worldCollision(doc: WorldDoc): World {
   for (const pond of doc.ponds) if (!pond.shallow) obstacles.push({ kind: 'circle', x: pond.x, z: pond.z, radius: pond.radius - 0.2 });
   // El río ya no se cruza caminando (JU-88): solo por el puente.
   obstacles.push(...riverObstacles(doc));
+  if (hasNorth(doc)) obstacles.push(...northObstacles());
   const benches = doc.objects.bench ?? [];
   // Los lugares: los de los bancos y los de las camas (cada cama cuenta como un «banco» de dos).
   const seats = [...benchSpots(benches), ...(doc.objects.bed ?? []).flatMap((bed, i) => bedSpots(bed).map((spot) => ({ ...spot, bench: benches.length + i })))];
   const lounge = (doc.objects.cottage ?? []).flatMap(cabinBenches);
   seats.push(...benchSpots(lounge).map(spot => ({ ...spot, bench: spot.bench + benches.length + (doc.objects.bed?.length ?? 0) })));
-  return { obstacles, boundsRadius: doc.walkRadius, seats, rooms: (doc.objects.cottage ?? []).map(cottageRoom) };
+  return { obstacles, boundsRadius: doc.walkRadius, extraBounds: hasNorth(doc) ? NORTH_BOUNDS : undefined, seats, rooms: (doc.objects.cottage ?? []).map(cottageRoom) };
 }
 
 export function spawnOf(doc: WorldDoc) {

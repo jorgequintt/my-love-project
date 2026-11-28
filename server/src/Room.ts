@@ -50,7 +50,7 @@ import {
 } from '../../shared/src/protocol.ts';
 import { BED_AT, bedExit, FIRE_AT, FIRE_BENCH, jukeboxSpot, toWorld } from '../../shared/src/world/cottage.ts';
 import { BED_POSES, LEAVE_HOLD_S, LEAVE_MOVE, TOGETHER_LEAD_MS, TOGETHER_REACH, TOGETHER_SECONDS, TUMBAR_LOCK_S, PICNIC_LIE, PICNIC_MEAL, PICNIC_SIT, canChainTogether, carryDrop, isProposedTogether, lapExit, tackleExit, isTogetherEnabled, togetherAnchor, type Together, type TogetherKind } from '../../shared/src/together.ts';
-import { createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
+import { clampToBounds, createCouple, stepCouple, type BodyInput, type BodyParams, type CoupleState, type World } from '../../shared/src/simulation.ts';
 import { GOLDEN_BOOST, callCritters, carrying, critterSnapshot, grabOrRelease, spawnCritters, stepCritters, walkHomes, type Critter } from '../../shared/src/critters.ts';
 import { createRandom } from '../../shared/src/random.ts';
 import { Link } from './link.ts';
@@ -414,10 +414,7 @@ export class Room {
         if (this.dance || this.minigame || this.state.holding) break;
         const body = this.state.bodies[client.seat];
         if (body.seat !== null) break;
-        const limit = this.world.boundsRadius ?? Infinity;
-        const r = Math.hypot(pos.x, pos.z);
-        const scale = r > limit - 1 ? (limit - 1) / r : 1;
-        body.pos = { x: pos.x * scale, z: pos.z * scale };
+        body.pos = clampToBounds(this.world, { x: pos.x, z: pos.z }, 1);
         body.yaw = message.yaw;
         body.vel = { x: 0, z: 0 };
         break;

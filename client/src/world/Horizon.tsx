@@ -18,6 +18,8 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, type Random } from '@shared/random.ts';
 import type { WorldDoc } from '@shared/world/types.ts';
+import { hasNorth } from '@shared/world/world.ts';
+import { outsideDistance, terrainHeight } from '@shared/world/terrain.ts';
 import { GARDEN_COLORS } from '../garden/assets';
 import type { LiveAtmosphere } from './atmosphere';
 
@@ -48,14 +50,19 @@ const RIDGES = [
   { radius: 175, low: 3, high: 13, haze: 0.2, seed: 'cerca' },
 ];
 // La bruma: radio, alto y cuánto tapa abajo del todo.
+// Cuánto (radianes, a cada lado del norte) queda abierta la bruma con el mapa grande.
+const MIST_GAP = 0.95;
+// Con el mapa grande, las montañas lejanas se corren hacia atrás al norte (detrás de la montaña de verdad).
+const RIDGE_NORTH = 270;
 const MISTS = [
   { radius: 92, height: 14, strength: 0.42 },
   { radius: 160, height: 12, strength: 0.7 },
 ];
 
 export function Horizon({ doc, atmosphere }: Props) {
+  const north = hasNorth(doc);
   const forest = useMemo(() => backgroundForest(doc), [doc]);
-  const ridges = useMemo(() => RIDGES.map((ridge) => ({ ...ridge, geometry: ridgeGeometry(ridge, createRandom(`montaña:${ridge.seed}`)) })), []);
+  const ridges = useMemo(() => RIDGES.map((ridge) => ({ ...ridge, geometry: ridgeGeometry(ridge, createRandom(`montaña:${ridge.seed}`), north) })), [north]);
   const ridgeMaterials = useMemo(() => RIDGES.map((ridge) => ridgeMaterial(ridge.haze)), []);
   const mists = useMemo(() => MISTS.map((mist) => ({ ...mist, material: mistMaterial(mist.strength) })), []);
 
@@ -91,7 +98,8 @@ export function Horizon({ doc, atmosphere }: Props) {
       ))}
       {mists.map((mist) => (
         <mesh key={mist.radius} material={mist.material} position-y={mist.height / 2 - 0.5} renderOrder={1} frustumCulled={false}>
-          <cylinderGeometry args={[mist.radius, mist.radius, mist.height, 48, 1, true]} />
+          {/* Con el mapa grande, abierta hacia el norte (las faldas y la montaña pasan por ahí). */}
+          <cylinderGeometry args={north ? [mist.radius, mist.radius, mist.height, 48, 1, true, Math.PI + MIST_GAP, Math.PI * 2 - MIST_GAP * 2] : [mist.radius, mist.radius, mist.height, 48, 1, true]} />
         </mesh>
       ))}
     </>
@@ -151,15 +159,29 @@ function backgroundForest(doc: WorldDoc) {
       return Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) < BENCH_VIEW;
     });
 
+  const north = hasNorth(doc);
   const kinds = farTrees();
   const placed: { x: number; z: number; height: number; r: number }[][] = [[], []];
   let tries = 0;
-  while (placed[0].length + placed[1].length < FOREST_TREES && tries++ < FOREST_TREES * 6) {
+  const total = north ? FOREST_TREES * 2 : FOREST_TREES;
+  while (placed[0].length + placed[1].length < total && tries++ < total * 12) {
     // Más tupido cerca del borde y cada vez más ralo hacia afuera.
-    const depth = FOREST_DEPTH * random() ** 1.6;
-    const angle = random() * Math.PI * 2;
-    const x = Math.sin(angle) * (from + depth);
-    const z = Math.cos(angle) * (from + depth);
+    let depth = FOREST_DEPTH * random() ** 1.6;
+    let x: number;
+    let z: number;
+    if (north && random() < 0.55) {
+      // Alrededor de las faldas y la montaña: a esa distancia del borde caminable (JU-50).
+      x = -230 + random() * 460;
+      z = -380 + random() * 300;
+      const out = outsideDistance(x, z, doc.walkRadius);
+      if (out < FOREST_FROM || out > FOREST_FROM + FOREST_DEPTH * 1.4) continue;
+      depth = out - FOREST_FROM;
+    } else {
+      const angle = random() * Math.PI * 2;
+      x = Math.sin(angle) * (from + depth);
+      z = Math.cos(angle) * (from + depth);
+      if (north && outsideDistance(x, z, doc.walkRadius) < FOREST_FROM) continue;
+    }
     if (blocked(x, z)) continue;
     const kind = random() < 0.55 ? 0 : 1;
     // Los de más lejos, un poco más altos: así asoman por encima de los de adelante.
@@ -169,7 +191,7 @@ function backgroundForest(doc: WorldDoc) {
     const trees = placed[kind];
     const mesh = new InstancedMesh(geometry, material, trees.length);
     trees.forEach((tree, i) => {
-      matrix.compose(position.set(tree.x, 0, tree.z), rotation.setFromAxisAngle(UP, tree.r), scale.set(tree.height, tree.height, tree.height));
+      matrix.compose(position.set(tree.x, terrainHeight(tree.x, tree.z), tree.z), rotation.setFromAxisAngle(UP, tree.r), scale.set(tree.height, tree.height, tree.height));
       mesh.setMatrixAt(i, matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -184,7 +206,7 @@ function backgroundForest(doc: WorldDoc) {
 
 // Un cordón entero alrededor: la silueta sale de varias ondas superpuestas (lomas largas y picos más cortos), y cada
 // tramo se parte en dos triángulos facetados. `haze` (atributo) vale 1 abajo, en la bruma, y 0 en la cresta.
-function ridgeGeometry(ridge: (typeof RIDGES)[number], random: Random) {
+function ridgeGeometry(ridge: (typeof RIDGES)[number], random: Random, north = false) {
   const segments = 180;
   const waves = [1, 2, 3, 5, 8, 13].map((n, i) => ({ n: n + Math.floor(random() * 3), phase: random() * Math.PI * 2, weight: 1 / (i + 1.2) }));
   const total = waves.reduce((sum, wave) => sum + wave.weight, 0);
@@ -195,7 +217,12 @@ function ridgeGeometry(ridge: (typeof RIDGES)[number], random: Random) {
   const positions: number[] = [];
   const hazes: number[] = [];
   const shades: number[] = [];
-  const point = (angle: number, height: number) => [Math.sin(angle) * ridge.radius, height, Math.cos(angle) * ridge.radius];
+  // Al norte (cos < 0), más lejos y más altas: asoman detrás de la montaña.
+  const back = (angle: number) => (north ? Math.max(0, -Math.cos(angle)) ** 1.5 : 0);
+  const point = (angle: number, height: number) => {
+    const r = ridge.radius + RIDGE_NORTH * back(angle);
+    return [Math.sin(angle) * r, height * (1 + 1.6 * back(angle)), Math.cos(angle) * r];
+  };
   // Las alturas de la cresta, con un poco de picado; la última se une con la primera.
   const heights = Array.from({ length: segments }, (_, i) => crest((i / segments) * Math.PI * 2) + (random() - 0.5) * 1.2);
   for (let i = 0; i < segments; i++) {
@@ -255,6 +282,8 @@ function ridgeMaterial(haze: number) {
         // Un borde tibio en las crestas, del último sol, y abajo la bruma del color del horizonte.
         rock = mix(rock, glow, 0.14 * smoothstep(0.35, 0.0, vHaze));
         vec3 color = mix(rock, horizon, smoothstep(0.3, 1.0, vHaze) * 0.85);
+        // Desde lo alto (la cumbre, JU-50) quedan por debajo de la vista: se pierden en la bruma, como un mar de niebla.
+        color = mix(color, horizon, smoothstep(14.0, 40.0, cameraPosition.y) * 0.92);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
