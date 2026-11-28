@@ -571,7 +571,7 @@ export class Room {
    * demás siguen en lo suyo.
    */
   private dropHeldCritters(seat?: Seat) {
-    for (const critter of this.critters) {
+    for (const critter of this.critters ?? []) {
       if (critter.heldBy === null || (seat !== undefined && critter.heldBy !== seat)) continue;
       critter.heldBy = null;
       critter.mode = 'idle';
