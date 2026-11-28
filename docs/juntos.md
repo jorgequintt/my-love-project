@@ -341,6 +341,11 @@ siguiente. Nada se publica sin Jorge.
 - **JU-144** *decidido* — Mientras se descarga el juego (y se arma la escena), el chat completo queda abierto abajo,
   sobre la cortina de carga, en cuanto hay conexión: pueden escribirse mientras esperan. Al entrar al jardín se va.
 
+- **JU-145** *decidido* — Dominio propio `nuestracasita.party` (Cloudflare), con el certificado universal de Google
+  Trust Services (WE1 → GTS Root R4 → GlobalSign Root CA, que acepta iOS 15; el de Let's Encrypt de pages.dev no). El
+  servidor sale por un túnel fijo (`nuestra-casita`) en `https://servidor.nuestracasita.party`: `npm run produccion` ya
+  no cambia de enlace ni publica en Pages cada vez (solo la primera, para que `servidor.json` apunte ahí).
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
