@@ -1,3 +1,8 @@
+import { CottageGardenPlants, CottageGardenControls, type CottageGardenStore, type GardenSelection } from '../house/CottageGarden';
+import { previewGarden } from './previewGarden';
+import { ContextSlot } from '../ui/ContextActions';
+import { cabinPaths } from '@shared/world/cabinPaths.ts';
+import { PathMesh } from '../world/WorldScene';
 import { BED_ENTRY, BED_ENTRY_SECONDS, BED_EXIT_SECONDS } from '../couple/bedEntry';
 import { QuickChat } from '../ui/QuickChat';
 import { previewConnection } from './previewConnection';
@@ -5,7 +10,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
 import { Mesh, MeshLambertMaterial, MeshBasicMaterial, Vector3 } from 'three';
-import { BED_AT } from '@shared/world/cottage.ts';
+import { BED_AT, SIDE_GARDEN } from '@shared/world/cottage.ts';
 import type { Item } from '@shared/world/types.ts';
 import { cottage, bed, cottageGlow } from '../garden/cottage';
 import { createRandom } from '@shared/random.ts';
@@ -17,15 +22,20 @@ import { CANVAS_COLOR } from './BaseScene';
 import { BedMoment } from '../ui/TogetherControls';
 
 const HOUSE: Item = { id: 'cabin-preview', x: 0, z: 0, r: 0, s: 1, v: 0 };
+const PATHS = cabinPaths([{ id: 'casita-claro', points: [{ x: -1, z: 6 }, { x: -4, z: 20 }, { x: -3, z: 33 }], width: 1.6 }, { id: 'casita-feria', points: [{ x: -6, z: 4 }, { x: -20, z: 15 }, { x: -33, z: 31 }], width: 1.6 }], [HOUSE]);
 const VIEWS = {
   exterior: { position: [16, 12, 23], target: [0, 1, 0] },
+  entrada: { position: [12, 9, 22], target: [-2.5, .5, 7.6] },
+  atras: { position: [-13, 8, -19], target: [0, .6, -3.5] },
+  jardin: { position: [16, 7.5, 7], target: [8.3, .5, 0] },
+  costados: { position: [19, 8, -11], target: [1, .9, -.4] },
   sala: { position: [10, 13, 17], target: [-1, 0, 0] },
   dormitorio: { position: [BED_AT.x + 3.5, 4.4, BED_AT.z + 5.3], target: [BED_AT.x, 0.7, BED_AT.z] },
 } as const;
 type View = keyof typeof VIEWS;
 type ReviewControl = { view: View; resting: boolean; variant: number; entryTime: number | null; exitTime: number | null; replay: number; gettingUp: boolean };
 
-function Scene({ view, ...control }: ReviewControl) {
+function Scene({ view, gardenKeep, gardenSelection, onGardenSelect, ...control }: ReviewControl & { gardenKeep: CottageGardenStore; gardenSelection: GardenSelection; onGardenSelect: (selection: GardenSelection) => void }) {
   const { resting } = control;
 
   const { camera } = useThree();
@@ -44,8 +54,9 @@ function Scene({ view, ...control }: ReviewControl) {
   }, [view, camera]);
   useFrame(() => {
     if (!resting) {
-      coupleView.x[0] = view === 'exterior' ? 25 : view === 'sala' ? -2 : BED_AT.x;
-      coupleView.z[0] = view === 'exterior' ? 25 : view === 'sala' ? 1 : BED_AT.z;
+      coupleView.x[0] = view === 'jardin' ? SIDE_GARDEN.x - 1.25 : ['exterior', 'entrada', 'costados', 'atras'].includes(view) ? 25 : view === 'sala' ? -2 : BED_AT.x;
+      coupleView.z[0] = view === 'jardin' ? 0 : ['exterior', 'entrada', 'costados', 'atras'].includes(view) ? 25 : view === 'sala' ? 1 : BED_AT.z;
+      if (view === 'jardin') coupleView.seat[0] = null;
       coupleView.x[1] = coupleView.x[0] + 0.6;
       coupleView.z[1] = coupleView.z[0];
     }
@@ -57,7 +68,9 @@ function Scene({ view, ...control }: ReviewControl) {
     <directionalLight position={[-5, 12, 8]} color="#ffddb0" intensity={2.1} />
     <mesh rotation-x={-Math.PI / 2} position-y={-0.08}><planeGeometry args={[180, 180]} /><meshLambertMaterial color="#647668" /></mesh>
     {meshes.map((mesh, i) => <primitive key={i} object={mesh} />)}
+    {PATHS.map(path => <PathMesh key={path.id} path={path} />)}
     <Cabin house={HOUSE} />
+    <CottageGardenPlants keep={gardenKeep} house={HOUSE} selected={gardenSelection} onSelect={onGardenSelect} enabled={view === 'jardin' && !resting} seat={0} />
     <Suspense fallback={null}><People {...control} /></Suspense>
     <OrbitControls key={view} target={[...VIEWS[view].target]} minDistance={2} maxDistance={40} maxPolarAngle={Math.PI / 2.04} />
   </>;
@@ -96,6 +109,8 @@ function People({ resting, variant, entryTime, exitTime, replay, gettingUp }: Om
 /** A data-free review of the real cabin geometry and couple animator. */
 export function CabinPreview() {
   const [view, setView] = useState<View>('exterior');
+  const gardenKeep = useMemo(() => previewGarden(), []);
+  const [gardenSelection, setGardenSelection] = useState<GardenSelection>(null);
   const [resting, setResting] = useState(false);
   const [variant, setVariant] = useState(0);
   const [entryTime, setEntryTime] = useState<number | null>(null);
@@ -108,16 +123,22 @@ export function CabinPreview() {
     return () => window.clearTimeout(timer);
   }, [gettingUp, exitTime, replay]);
   return <>
-    <Canvas {...CANVAS_COLOR} dpr={[1, 1.5]} camera={{ fov: 42, position: [16, 12, 23] }}><Scene view={view} resting={resting} variant={variant} entryTime={entryTime} exitTime={exitTime} replay={replay} gettingUp={gettingUp} /></Canvas>
+    <Canvas {...CANVAS_COLOR} dpr={[1, 1.5]} camera={{ fov: 42, position: [16, 12, 23] }}><Scene gardenKeep={gardenKeep} gardenSelection={gardenSelection} onGardenSelect={setGardenSelection} view={view} resting={resting} variant={variant} entryTime={entryTime} exitTime={exitTime} replay={replay} gettingUp={gettingUp} /></Canvas>
     <header style={{ position: 'fixed', top: 'max(28px, env(safe-area-inset-top))', left: 28, color: '#f4e5d3', pointerEvents: 'none' }}>
       <div style={{ font: '500 10px system-ui', letterSpacing: '.28em', opacity: .7 }}>UN REFUGIO PARA LOS DOS</div>
       <h1 style={{ font: 'normal 34px Georgia, serif', margin: '9px 0' }}>Nuestra casita.</h1>
       <p style={{ font: '13px system-ui', opacity: .75 }}>El bosque afuera. Todo nuestro tiempo, aquí.</p>
     </header>
-    {!resting && <nav style={{ position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', width: 'min(94vw, 600px)', gap: 8 }}>
-      {(Object.keys(VIEWS) as View[]).map(v => <button key={v} onClick={() => setView(v)} style={{ ...button, background: v === view ? '#dec4a5' : '#302d29ed', color: v === view ? '#302d29' : '#f4e5d3' }}>{({ exterior: 'El porche', sala: 'La casa', dormitorio: 'Nuestro rincón' })[v]}</button>)}
+    {!resting && view !== 'jardin' && <nav style={{ position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', width: 'min(94vw, 600px)', gap: 8 }}>
+      {(Object.keys(VIEWS) as View[]).map(v => <button key={v} onClick={() => setView(v)} style={{ ...button, background: v === view ? '#dec4a5' : '#302d29ed', color: v === view ? '#302d29' : '#f4e5d3' }}>{({ exterior: 'El porche', entrada: 'La entrada', costados: 'Los costados', atras: 'Detrás', jardin: 'El jardincito', sala: 'La casa', dormitorio: 'Nuestro rincón' })[v]}</button>)}
       <button style={{ ...button, background: '#dec4a5', color: '#302d29' }} onClick={() => { setView('dormitorio'); setEntryTime(null); setGettingUp(false); setResting(true); }}>Un ratito juntos ♡</button>
     </nav>}
+    {view === 'jardin' && !resting && <>
+      <button style={{ ...button, position: 'fixed', top: 150, left: 28 }} onClick={() => { setGardenSelection(null); setView('exterior'); }}>Volver a la casa</button>
+      <CottageGardenControls keep={gardenKeep} house={HOUSE} selected={gardenSelection} onSelect={setGardenSelection} enabled seat={0} />
+      <ContextSlot /><PreviewChat />
+      <div style={{ position: 'fixed', top: 204, left: 28, maxWidth: 270, color: '#e4d4c4', font: '12px system-ui', pointerEvents: 'none' }}>Prueba plantar y regar. Los cambios de esta vista no se guardan en tu partida.</div>
+    </>}
     {resting && <details style={{ position: 'fixed', top: 140, left: 28, color: '#f4e5d3', font: '13px system-ui', maxWidth: 'calc(100vw - 56px)' }}>
       <summary>{gettingUp ? 'Revisar salida' : 'Revisar entrada'}</summary>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>

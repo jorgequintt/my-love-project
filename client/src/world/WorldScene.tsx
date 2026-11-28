@@ -241,8 +241,8 @@ function BenchLights({ doc, atmosphere }: { doc: WorldDoc; atmosphere: LiveAtmos
   );
 }
 
-function PathMesh({ path }: { path: Path }) {
-  const geometry = useMemo(() => pathGeometry(path.points, path.width, createRandom(`sendero:${path.id}`)), [path]);
+export function PathMesh({ path }: { path: Path }) {
+  const geometry = useMemo(() => pathGeometry(path.points, path.width, createRandom(`sendero:${path.id}`), path), [path]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   return geometry ? <mesh geometry={geometry} material={decal} /> : null;
 }
@@ -431,7 +431,7 @@ function hashUnit(text: string) {
 
 
 // Sendero de tierra: una cinta que sigue una curva suave, con bordes irregulares.
-function pathGeometry(points: Vec2[], width: number, random: Random) {
+function pathGeometry(points: Vec2[], width: number, random: Random, endsAt: Pick<Path, 'taperStart' | 'taperEnd'> = {}) {
   if (points.length < 2) return null;
   const curve = new CatmullRomCurve3(points.map((p) => new Vector3(p.x, 0, p.z)));
   const samples = Math.max(8, Math.round(curve.getLength() / 0.7));
@@ -443,7 +443,7 @@ function pathGeometry(points: Vec2[], width: number, random: Random) {
     const tangent = curve.getTangentAt(t);
     const side = new Vector3(-tangent.z, 0, tangent.x).normalize();
     // Se angosta en las puntas para fundirse con el pasto.
-    const ends = Math.min(1, t * 8, (1 - t) * 8);
+    const ends = Math.min(1, endsAt.taperStart === false ? 1 : t * 8, endsAt.taperEnd === false ? 1 : (1 - t) * 8);
     const half = (width / 2) * (0.35 + 0.65 * ends);
     const l = at.clone().addScaledVector(side, half * (0.85 + random() * 0.3));
     const r = at.clone().addScaledVector(side, -half * (0.85 + random() * 0.3));

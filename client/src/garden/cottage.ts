@@ -1,3 +1,4 @@
+import { cabinGarden } from './cabinGarden';
 import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Random } from '@shared/random.ts';
@@ -346,6 +347,22 @@ export function cottage(random: Random) {
   rail(1.6, hw - 0.2, hd + porch - 0.12, hd + porch - 0.12);
   // Escalones de la entrada.
   pieces.push(box(3, 0.05, 0.4, PLANK_DARK, random, 0, 0.025, hd + porch + 0.2));
+  // Un descansillo de piedra recibe el sendero a todo lo ancho, sin una punta perdida en el pasto.
+  pieces.push(box(3.2, .035, 1.2, STONE_DARK, random, 0, .018, hd + porch + 1));
+  for (let row = 0; row < 2; row++) for (let column = 0; column < 4; column++) {
+    pieces.push(box(.77, .018, .55, STONE, random, (column - 1.5) * .79, .043, hd + porch + .72 + row * .57));
+  }
+  // Macetas a los lados de la escalera; el paso central queda despejado.
+  for (const side of [-1, 1]) {
+    const px = side * 2.0, pz = hd + porch + .48;
+    pieces.push(place(piece(new CylinderGeometry(.28, .22, .42, 7), '#b87862', random), px, .21, pz));
+    pieces.push(place(piece(new CylinderGeometry(.25, .25, .025, 7), '#544a3d', random), px, .43, pz));
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3;
+      pieces.push(place(piece(new SphereGeometry(.17, 5, 3), LEAF, random), px + Math.cos(a) * .12, .55, pz + Math.sin(a) * .12));
+      pieces.push(place(piece(new SphereGeometry(.075, 5, 3), ROSE, random), px + Math.cos(a) * .14, .68 + i * .025, pz + Math.sin(a) * .14));
+    }
+  }
   // Un farol junto a la puerta.
   pieces.push(box(0.05, 0.3, 0.05, TIMBER, random, door / 2 + 0.55, 2.1, hd + 0.12));
   pieces.push(box(0.2, 0.26, 0.2, '#3b2b2b', random, door / 2 + 0.55, 1.85, hd + 0.2));
@@ -461,6 +478,7 @@ export function cottage(random: Random) {
     const r = door / 2 + 0.3;
     pieces.push(place(piece(new SphereGeometry(0.12 + random() * 0.05, 5, 3), i % 3 === 0 ? ROSE : LEAF, random), Math.cos(a) * r, DOOR_HEIGHT - 0.4 + Math.sin(a) * r * 0.8, hd + 0.1));
   }
+  pieces.push(...cabinGarden(random));
   // ——— La fogata (JU-62): anillo de piedras, leños cruzados y un tronco para sentarse ———
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;

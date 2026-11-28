@@ -1,3 +1,4 @@
+import './Chat.css';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { CHAT_MAX_LENGTH, DISPLAY_NAMES, type ChatMessage, type Seat } from '@shared/protocol.ts';
 import { COLORS, PALETTE, SANS, alpha } from '../ui/theme';
@@ -42,8 +43,8 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, onDraft, other
 
   return (
     <div style={container}>
-      <div ref={list} style={scroller}>
-        {messages.length === 0 && <p style={empty}>Aún no hay mensajes.</p>}
+      <div className="casita-chat-history" ref={list} style={scroller} role="log" aria-label="Mensajes" aria-live="polite">
+        {messages.length === 0 && <div style={empty}><span style={{ display: 'block', fontSize: 22, color: COLORS.candle, marginBottom: 8 }} aria-hidden="true">♡</span>Un pequeño hola para empezar.</div>}
         {messages.map((message, index) => {
           const mine = message.seat === seat;
           const previous = messages[index - 1];
@@ -75,6 +76,7 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, onDraft, other
       <form style={composer} onSubmit={submit}>
         <input
           style={field}
+          aria-label="Mensaje"
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
@@ -94,22 +96,27 @@ export function Chat({ messages, seat, canSend, onSend, onTyping, onDraft, other
           disabled={!canSend || !draft.trim()}
           aria-label="Enviar"
         >
-          ➤
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 14-7-5 14-3-6-6-1Z" /><path d="m11 13 8-8" /></svg>
         </button>
       </form>
     </div>
   );
 }
 
-// El chat nunca cede su espacio mínimo: lo que sobra arriba se recorta primero.
+// El historial se encoge con el teclado; el campo y Enviar conservan su espacio.
 const container: CSSProperties = {
-  flex: '1 0 160px',
-  minHeight: 160,
+  flex: '1 1 auto',
+  minHeight: 0,
+  font: `15px ${SANS}`,
+  color: COLORS.text,
+  lineHeight: 1.45,
   display: 'flex',
   flexDirection: 'column',
 };
 const scroller: CSSProperties = {
   flex: 1,
+  display: 'flex',
+  flexDirection: 'column',
   minHeight: 0,
   overflowY: 'auto',
   padding: '4px 16px 12px',
@@ -118,9 +125,13 @@ const scroller: CSSProperties = {
 const empty: CSSProperties = {
   textAlign: 'center',
   color: COLORS.muted,
-  marginTop: 24,
+  margin: 'auto',
+  padding: '20px 12px',
+  maxWidth: 230,
+  fontSize: 13,
+  lineHeight: 1.5,
 };
-const bubbleRow: CSSProperties = { display: 'flex' };
+const bubbleRow: CSSProperties = { display: 'flex', flexShrink: 0 };
 const bubble = (mine: boolean): CSSProperties => ({
   maxWidth: '78%',
   padding: '8px 12px',
@@ -139,9 +150,11 @@ const author = (mine: boolean): CSSProperties => ({
   opacity: mine ? 0.7 : 0.55,
 });
 const composer: CSSProperties = {
+  flexShrink: 0,
   display: 'flex',
   gap: 8,
-  padding: '8px 12px 12px',
+  padding: '10px 12px 12px',
+  alignItems: 'center',
   borderTop: `1px solid ${COLORS.line}`,
 };
 // 16px o más: con menos, Safari hace zoom al enfocar el campo.
@@ -159,6 +172,10 @@ const field: CSSProperties = {
 const send = (enabled: boolean): CSSProperties => ({
   width: 44,
   height: 44,
+  flexShrink: 0,
+  display: 'grid',
+  placeItems: 'center',
+  touchAction: 'manipulation',
   borderRadius: '50%',
   border: 'none',
   font: `18px ${SANS}`,

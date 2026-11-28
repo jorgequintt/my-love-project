@@ -23,7 +23,8 @@ export function clearSegment(a: Vec2, b: Vec2, world: World) {
 }
 /** Small, bounded A* performed once by the room, never each frame on the phone. */
 export function approachPath(from: Vec2, to: Vec2, source: World): Vec2[] | null {
-  const margin = 5, minX = Math.min(from.x, to.x) - margin, maxX = Math.max(from.x, to.x) + margin;
+  // Leave enough space to walk out the front door and around the enlarged cabin to its rear seats.
+  const margin = 10, minX = Math.min(from.x, to.x) - margin, maxX = Math.max(from.x, to.x) + margin;
   const minZ = Math.min(from.z, to.z) - margin, maxZ = Math.max(from.z, to.z) + margin;
   const obstacles = source.obstacles.filter((o: Obstacle) => { const r = o.kind === 'circle' ? o.radius : Math.hypot(o.halfWidth, o.halfDepth); return o.x + r >= minX && o.x - r <= maxX && o.z + r >= minZ && o.z - r <= maxZ; });
   const world = { ...source, obstacles };

@@ -1,5 +1,7 @@
+import { inCottageGarden } from './cottageGarden.ts';
+import { cabinPaths } from './cabinPaths.ts';
 import type { WorldDoc, Item, AssetType } from './types.ts';
-import { BED_AT, COTTAGE, MAILBOX_AT, cottageRoom, roomLocal, toWorld } from './cottage.ts';
+import { BED_AT, COTTAGE, FIRE_AT, FIRE_BENCH, MAILBOX_AT, cottageRoom, roomLocal, toWorld } from './cottage.ts';
 
 /** Resolve the old stock cabin layout on load, identically online and from the offline cache.
  * Custom bed placements are preserved; no saved world or player history is rewritten. */
@@ -21,8 +23,13 @@ export function cabinLayout(doc: WorldDoc): WorldDoc {
     if (!objects[type]) continue;
     objects[type] = objects[type]!.filter(item => !houses.some(h => {
       const { lx, lz } = roomLocal(cottageRoom(h), item.x, item.z);
-      return Math.abs(lx / h.s) < COTTAGE.width / 2 + 0.65 && lz / h.s > -COTTAGE.depth / 2 - 0.65 && lz / h.s < COTTAGE.depth / 2 + COTTAGE.porch + 0.5;
+      const x = lx / h.s, z = lz / h.s;
+      return (Math.abs(x) < COTTAGE.width / 2 + 0.65 && z > -COTTAGE.depth / 2 - 0.65 && z < COTTAGE.depth / 2 + COTTAGE.porch + 1.6)
+        || inCottageGarden(h, item)
+        || (x > COTTAGE.width / 2 + .65 && x < COTTAGE.width / 2 + 1.8 && z > -COTTAGE.depth / 2 - 1.8 && z < COTTAGE.depth / 2 + COTTAGE.porch + 1.5)
+        || (Math.abs(x) < COTTAGE.width / 2 + 1.8 && z < -COTTAGE.depth / 2 && z > -COTTAGE.depth / 2 - 2.5)
+        || Math.hypot(x - FIRE_AT.x, z - FIRE_AT.z) < 2.5 || Math.hypot(x - FIRE_BENCH.x, z - FIRE_BENCH.z) < 2.4;
     }));
   }
-  return { ...doc, objects };
+  return { ...doc, objects, paths: cabinPaths(doc.paths, houses) };
 }

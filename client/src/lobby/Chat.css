@@ -1,0 +1,4 @@
+.casita-chat-history { scrollbar-width: thin; scrollbar-color: #ab97b355 transparent; }
+.casita-chat-history::-webkit-scrollbar { width: 4px; }
+.casita-chat-history::-webkit-scrollbar-track { background: transparent; }
+.casita-chat-history::-webkit-scrollbar-thumb { background: #ab97b355; border-radius: 8px; }

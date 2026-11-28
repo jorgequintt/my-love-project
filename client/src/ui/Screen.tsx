@@ -1,32 +1,12 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { screen } from './theme';
+import { useVisualViewport } from './useVisualViewport';
 
-/**
- * Pantalla completa que sigue al área visible. Con el teclado abierto, iOS no achica la página: la desplaza
- * y tapa la parte de abajo. Ajustarse al visualViewport mantiene a la vista el campo donde se escribe.
- */
+/** Full-screen sheets follow the visible area, including Safari's keyboard and viewport pan. */
 export function Screen({ style, children }: { style?: CSSProperties; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const node = ref.current;
-    if (!viewport || !node) return;
-    const fit = () => {
-      node.style.height = `${viewport.height}px`;
-      node.style.transform = `translateY(${viewport.offsetTop}px)`;
-    };
-    fit();
-    viewport.addEventListener('resize', fit);
-    viewport.addEventListener('scroll', fit);
-    return () => {
-      viewport.removeEventListener('resize', fit);
-      viewport.removeEventListener('scroll', fit);
-    };
-  }, []);
-
+  const view = useVisualViewport(true);
   return (
-    <div ref={ref} style={{ ...screen, bottom: 'auto', height: '100%', ...style }}>
+    <div style={{ ...screen, bottom: 'auto', top: view.top, height: view.height, paddingBottom: view.bottom > 80 ? 0 : screen.paddingBottom, ...style }}>
       {children}
     </div>
   );

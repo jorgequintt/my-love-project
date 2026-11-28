@@ -1,3 +1,4 @@
+import { CottageGardenPlants, CottageGardenControls, type GardenSelection } from '../house/CottageGarden';
 import { TogetherTargets } from '../couple/TogetherTargets';
 import { JukeboxModel, useJukebox } from '../music/Jukebox';
 import { FEATURES } from '@shared/features.ts';
@@ -86,6 +87,7 @@ const STRESS = import.meta.env.DEV && new URLSearchParams(location.search).has('
 
 export function Experience({ keep, net, song, models, world, media, stats, devTools, devSections, onSceneReady }: Props) {
   if (import.meta.env.DEV) (window as unknown as { __keep?: KeepStore }).__keep = keep;
+  const [gardenSelection, setGardenSelection] = useState<GardenSelection>(null);
   const input = useMemo(() => new InputState(), []);
   const seated = useSyncExternalStore(input.subscribeSeat, () => input.getSeatStatus().seated);
   const [controlled, setControlled] = useState<0 | 1>(net?.seat ?? 1);
@@ -350,6 +352,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             {keep && house && <HouseDecor house={house} keep={keep} />}
             {keep && <Finds3D keep={keep} spots={spots} />}
             {keep && <GardenPlants keep={keep} />}
+            {keep && house && <CottageGardenPlants keep={keep} house={house} seat={net?.seat ?? controlled} net={net} selected={gardenSelection} onSelect={setGardenSelection} enabled={!scene && !danceActive && !seated} />}
             {FEATURES.farolitos && keep && <Lanterns keep={keep} net={net} />}
             {keep && net && net.seat !== null && <Notes3D keep={keep} seat={net.seat} mailbox={world.objects.mailbox?.[0] ?? null} />}
             <CallEffects sounds={director.sounds} own={net?.seat ?? null} />
@@ -439,6 +442,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
       {net && <Presence net={net} />}
       {FEATURES.decoration && keep && house && net && net.seat !== null && !danceActive && <DecorPanel house={house} keep={keep} seat={net.seat} />}
       {keep && net && net.seat !== null && !danceActive && <FindsUI keep={keep} seat={net.seat} spots={spots} world={world} />}
+      {keep && house && <CottageGardenControls keep={keep} house={house} seat={net?.seat ?? controlled} net={net} selected={gardenSelection} onSelect={setGardenSelection} enabled={shown === 'world' && !scene && !danceActive && !seated} />}
       {keep && house && net && net.seat !== null && !danceActive && !seated && <GardenUI keep={keep} seat={net.seat} house={house} />}
       {keep && net && net.seat !== null && <Summary keep={keep} net={net} seat={net.seat} room={net.options.room ?? MAIN_ROOM} />}
       {keep && net && net.seat !== null && !danceActive && !seated && (

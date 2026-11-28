@@ -58,7 +58,7 @@ export function QuickChat({ net }: { net: Connection }) {
           />
           {/* Pegado al teclado: arriba, los últimos mensajes; abajo, el campo. Tocar cualquier parte que no sea el campo
               no le quita el foco: si no, la barra se cerraba sin mandar nada cuando el dedo caía apenas fuera del botón. */}
-          <div style={{ ...dock, top: view.top + view.height }} onPointerDown={keepFocus} onMouseDown={keepFocus}>
+          <div style={{ ...dock, bottom: view.bottom, maxHeight: Math.max(64, view.height - 12), paddingBottom: view.bottom > 80 ? 12 : 'max(12px, env(safe-area-inset-bottom))' }} onPointerDown={keepFocus} onMouseDown={keepFocus}>
             {/* Los últimos mensajes, para contestar sin abrir la conversación entera (SV-19). */}
             {(recent.length > 0 || otherTyping) && (
               <div style={recentList}>
@@ -81,6 +81,7 @@ export function QuickChat({ net }: { net: Connection }) {
             )}
             <form style={bar} onSubmit={submit}>
               <input
+                aria-label="Mensaje"
                 ref={field}
                 style={input}
                 value={draft}
@@ -118,7 +119,7 @@ const keepFocus = (e: { target: EventTarget; preventDefault: () => void }) => {
 const SIZE = 52;
 // Cuántos mensajes recientes se ven mientras se escribe.
 const RECENT = 3;
-const recentList: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8, padding: '0 4px' };
+const recentList: CSSProperties = { minHeight: 0, overflowY: 'auto', flexShrink: 1, display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8, padding: '0 4px' };
 const recentBubble = (mine: boolean): CSSProperties => ({
   maxWidth: '80%',
   padding: '5px 10px',
@@ -156,12 +157,15 @@ const dock: CSSProperties = {
   position: 'fixed',
   left: 0,
   right: 0,
-  transform: 'translateY(-100%)',
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'column',
   zIndex: 6,
   padding: '8px 10px 8px',
 };
 
 const bar: CSSProperties = {
+  flexShrink: 0,
   display: 'flex',
   gap: 8,
   padding: 6,

@@ -16,13 +16,17 @@ const STAND_FORWARD = 0.62;
 
 // exitSide fija el costado libre cuando el otro está contra una pared.
 // Un banco con rotación `r` (rotation.y de three.js) tiene su frente hacia (sin r, cos r) y su eje largo en (cos r, −sin r).
-export function benchSpots(benches: readonly { x: number; z: number; r: number; exitSideways?: boolean; exitSide?: -1 | 1 }[]): BenchSpot[] {
+export function benchSpots(benches: readonly { x: number; z: number; r: number; exitSideways?: boolean; exitSide?: -1 | 1; standForward?: number }[]): BenchSpot[] {
   return benches.flatMap((bench, i) =>
     [-1, 1].map((side) => ({
       x: bench.x + Math.cos(bench.r) * SPOT_OFFSET * side,
       z: bench.z - Math.sin(bench.r) * SPOT_OFFSET * side,
       yaw: bench.r,
       bench: i,
+      ...(bench.standForward === undefined ? {} : { stand: {
+        x: bench.x + Math.cos(bench.r) * SPOT_OFFSET * side + Math.sin(bench.r) * bench.standForward,
+        z: bench.z - Math.sin(bench.r) * SPOT_OFFSET * side + Math.cos(bench.r) * bench.standForward,
+      } }),
       ...(bench.exitSideways ? { stand: { x: bench.x + Math.cos(bench.r) * 1.45 * (bench.exitSide ?? side) + (bench.exitSide ? Math.sin(bench.r) * .28 * side : 0), z: bench.z - Math.sin(bench.r) * 1.45 * (bench.exitSide ?? side) + (bench.exitSide ? Math.cos(bench.r) * .28 * side : 0) } } : {}),
     })),
   );

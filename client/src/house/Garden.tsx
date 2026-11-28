@@ -1,3 +1,4 @@
+import { inCottageGarden } from '@shared/world/cottageGarden.ts';
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Group, Mesh, MeshLambertMaterial } from 'three';
 import type { Seat } from '@shared/protocol.ts';
@@ -57,7 +58,7 @@ export function GardenUI({ keep, seat, house }: { keep: KeepStore; seat: Seat; h
       const x = coupleView.x[seat];
       const z = coupleView.z[seat];
       const d = Math.hypot(x - house.x, z - house.z);
-      const next = d > GARDEN_FROM && d < GARDEN_TO && !insideRoom(room, x, z);
+      const next = d > GARDEN_FROM && d < GARDEN_TO && !insideRoom(room, x, z) && !inCottageGarden(house, { x, z });
       setInGarden(next);
       if (!next) setChoosing(false);
     }, 300);

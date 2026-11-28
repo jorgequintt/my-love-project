@@ -72,7 +72,7 @@ export type AssetType =
 // r: rotación en Y (radianes), s: escala, v: variante de geometría.
 export type Item = { id: string; x: number; z: number; r: number; s: number; v: number };
 
-export type Path = { id: string; points: Vec2[]; width: number };
+export type Path = { id: string; points: Vec2[]; width: number; taperStart?: boolean; taperEnd?: boolean };
 // shallow: poco hondo (el arroyo, BQ-21): se cruza caminando.
 export type Pond = { id: string; x: number; z: number; radius: number; shallow?: boolean };
 

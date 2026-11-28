@@ -33,8 +33,12 @@ export const HEARTH = { z: 0, width: 1.9, depth: 0.7, height: 1.25 };
 export const KITCHEN = { x: -COTTAGE.width / 2 + COTTAGE.wall + 1.5, z: -COTTAGE.depth / 2 + COTTAGE.wall + 0.32, width: 2.6, depth: 0.6 };
 // La fogata (JU-62): delante del porche, a la izquierda; el tronco para sentarse, del otro lado del fuego, mirando hacia
 // el fuego y la cabaña.
-export const FIRE_AT = { x: -3.4, z: COTTAGE.depth / 2 + COTTAGE.porch + 3.6 };
+export const FIRE_AT = { x: -9.3, z: COTTAGE.depth / 2 + COTTAGE.porch + .5 };
 export const FIRE_BENCH = { x: FIRE_AT.x, z: FIRE_AT.z + 1.35, half: 0.85 };
+
+// Tres parcelas al costado derecho, con un pasillo entre el jardín y la casa.
+export const SIDE_GARDEN = { x: COTTAGE.width / 2 + 2.4, zs: [-1.8, 0, 1.8], width: 1.25, length: 1.3, height: .28 };
+export const REAR_BENCH = { x: 0, z: -COTTAGE.depth / 2 - .95 };
 
 // La sala (Jorge, 27 nov: «mueve los sofás y crea uno junto a la chimenea donde me pueda sentar a mi novia en mis
 // piernas»): el sofá del fuego, mirando a la chimenea, y otro en L contra la pared del frente, con una mesita entre los
@@ -111,6 +115,8 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(4, 1.18, 0.77, 0.2),
     box(4, 3.42, 0.77, 0.2),
     box(-4.4, hd + porch / 2, 1.13, 0.34),
+    box(REAR_BENCH.x, REAR_BENCH.z, 1.12, .32),
+    ...SIDE_GARDEN.zs.map(z => box(SIDE_GARDEN.x, z, SIDE_GARDEN.width / 2, SIDE_GARDEN.length / 2)),
     // La fogata (su anillo de piedras) y el tronco para sentarse.
     (() => {
       const at = toWorld(item, FIRE_AT.x, FIRE_AT.z);
@@ -173,5 +179,6 @@ export function cabinBenches(house: Item) {
     ...[LAP_SOFA, SIDE_SOFA].map(sofa => ({ ...toWorld(house, sofa.x, sofa.z), r: house.r + sofa.yaw, ...(sofa === SIDE_SOFA ? { exitSideways: true, exitSide: -1 as const } : {}) })),
     ...[-1, 1].map(side => ({ ...toWorld(house, 4, 2.3 + side * 1.12), r: house.r + (side === 1 ? Math.PI : 0), exitSideways: true })),
     { ...toWorld(house, -4.4, COTTAGE.depth / 2 + COTTAGE.porch / 2), r: house.r },
+    { ...toWorld(house, REAR_BENCH.x, REAR_BENCH.z), r: house.r + Math.PI, standForward: .8 * house.s },
   ];
 }
