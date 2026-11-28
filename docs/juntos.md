@@ -346,6 +346,11 @@ siguiente. Nada se publica sin Jorge.
   servidor sale por un túnel fijo (`nuestra-casita`) en `https://servidor.nuestracasita.party`: `npm run produccion` ya
   no cambia de enlace ni publica en Pages cada vez (solo la primera, para que `servidor.json` apunte ahí).
 
+- **JU-146** *decidido* — Antes de cualquier interacción, y al sentarse, se suelta el animalito que alguno tenga en
+  brazos (solo ese; los demás siguen en lo suyo).
+- **JU-147** *decidido* — La lluvia más intensa: 1100 gotas (antes 420), más rápidas y largas, un poco más visibles e
+  inclinadas, y su sonido más fuerte.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.

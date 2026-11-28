@@ -565,6 +565,19 @@ export class Room {
     }
   }
 
+  /**
+   * Suelta el animalito que alguno tenga en brazos (o solo el de `seat`) antes de cualquier otra cosa (Jorge, 27 nov: «a
+   * veces ella toma un conejito por accidente y se queda en sus manos mientras hacemos de todo»). Solo los cargados: los
+   * demás siguen en lo suyo.
+   */
+  private dropHeldCritters(seat?: Seat) {
+    for (const critter of this.critters) {
+      if (critter.heldBy === null || (seat !== undefined && critter.heldBy !== seat)) continue;
+      critter.heldBy = null;
+      critter.mode = 'idle';
+    }
+  }
+
   private startMinigame() {
     this.releaseCritters();
     this.minigame = {
@@ -724,6 +737,8 @@ export class Room {
       this.updateTogether(1 / TICK_RATE);
       this.state.boost = [0, 1].map((seat) => (this.critters.some((c) => c.golden && c.heldBy === seat) ? GOLDEN_BOOST : 1)) as [number, number];
       stepCouple(this.state, this.params, this.inputs, 1 / TICK_RATE, this.world, performance.now());
+      // Al sentarse, también se suelta el animalito.
+      this.state.bodies.forEach((body, seat) => { if (body.seat !== null) this.dropHeldCritters(seat as Seat); });
       stepCritters(this.critters, this.state.bodies, 1 / TICK_RATE, this.world, performance.now() / 1000, this.critterRandom);
       for (const zone of this.zones.update(this.doc.zones, this.state.bodies, this.state.holding)) {
         this.broadcast({ type: 'zone', zoneId: zone.id, startsAt: performance.now() + ZONE_LEAD_MS });
@@ -803,6 +818,8 @@ export class Room {
   private startTogether(kind: TogetherKind, benchId?: number, from: Seat = 0) {
     if (!this.canTogether(kind, benchId, from)) return;
     if (this.proposal) this.setProposal(null);
+    // Lo que tengan en brazos, se suelta primero (cargarla incluida: ella no puede llevar un conejito).
+    this.dropHeldCritters();
     const [el, ella] = this.state.bodies;
     const bed = this.doc.objects.bed?.[0];
     const house = this.doc.objects.cottage?.[0];

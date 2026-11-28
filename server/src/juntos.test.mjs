@@ -242,3 +242,13 @@ test('either phone can lean on his shoulder only when both are independently sea
   room.handle(clients[1], { type: 'seatedShoulder', leaning: true });
   assert.deepEqual(room.inputs.map(input => input.cuddle), [false, false]);
 });
+
+test('al empezar cualquier interacción, se suelta el animalito que alguno tenga en brazos (y los demás siguen en lo suyo)', () => {
+  const { room, clients } = fixture();
+  room.critters = [{ id: 1, heldBy: 1, mode: 'held' }, { id: 2, heldBy: null, mode: 'flee' }];
+  start(room, clients, 'abrazo');
+  assert.equal(room.state.together.kind, 'abrazo');
+  assert.equal(room.critters[0].heldBy, null);
+  assert.equal(room.critters[0].mode, 'idle');
+  assert.equal(room.critters[1].mode, 'flee');
+});
