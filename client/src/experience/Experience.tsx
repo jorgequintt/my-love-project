@@ -1,3 +1,5 @@
+import { TogetherTargets } from '../couple/TogetherTargets';
+import { JukeboxModel, useJukebox } from '../music/Jukebox';
 import { FEATURES } from '@shared/features.ts';
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
@@ -43,7 +45,7 @@ import { dayClock } from '../world/dayClock';
 import { Rain } from '../world/Rain';
 import { Lanterns } from '../couple/Lanterns';
 import { Ambience } from '../world/Ambience';
-import { FIRE_AT, cottageRoom, lapSofa, toWorld } from '@shared/world/cottage.ts';
+import { FIRE_AT, cottageRoom, toWorld } from '@shared/world/cottage.ts';
 import { ReactiveForest } from './ReactiveForest';
 import { CallEffects } from './CallEffects';
 import { ExperienceChat } from './ExperienceChat';
@@ -119,6 +121,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
   const target = games.session ? 'minigame' : 'world';
   const [shown, setShown] = useState<'world' | 'minigame'>(target);
   const [shownReady, setShownReady] = useState(false);
+  const jukebox = useJukebox(song, net, danceActive || shown !== 'world', house ?? undefined);
   const swapView = () => {
     if (target === shown) return;
     setShownReady(false);
@@ -205,11 +208,7 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
     const house = world.objects.cottage?.[0];
     return house ? toWorld(house, FIRE_AT.x, FIRE_AT.z) : null;
   }, [world]);
-  // El sofá del fuego, adentro (para «En mis piernas»).
-  const lap = useMemo(() => {
-    const house = world.objects.cottage?.[0];
-    return house ? lapSofa(house) : null;
-  }, [world]);
+  const seatSpots = useMemo(() => worldCollision(world).seats ?? [], [world]);
   const localSeats = useMemo<readonly Seat[]>(() => (net ? (net.seat !== null ? [net.seat] : []) : [0, 1]), [net, net?.seat]);
 
   const toggleDance = () => {
@@ -322,6 +321,8 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
           <Canvas {...CANVAS_COLOR} dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 500 }} onCreated={({ gl }) => watchContext(gl.domElement)}>
             <WorldScene doc={sceneWorld} atmosphere={atmosphere} cull />
             <Rain rooms={rooms} />
+            {net && !danceActive && <TogetherTargets onSeat={index => input.sit(index)} net={net} house={house} bed={world.objects.bed?.[0]} seats={seatSpots} />}
+            {house && <JukeboxModel house={house} playing={jukebox.playing} onOpen={jukebox.open} />}
             <Ambience audio={audioContext} rooms={rooms} />
             <GamePortalMarker />
             <EffectsLayer effects={director.effects} />
@@ -361,13 +362,14 @@ export function Experience({ keep, net, song, models, world, media, stats, devTo
             <PortalPanel portal={games.portal} stats={games.stats} seats={localSeats} onReady={games.setReady} onSelect={games.select} />
           )}
           {!danceActive && !seated && <Joystick input={input} />}
-          {!danceActive && <SeatControls paired={!!net && !net.solo && net.connected[net.seat === 0 ? 1 : 0]} input={input} seat={net?.seat ?? controlled} />}
+          {!danceActive && <SeatControls net={net} seats={seatSpots} paired={!!net && !net.solo && net.connected[net.seat === 0 ? 1 : 0]} input={input} seat={net?.seat ?? controlled} />}
           {/* En el claro no hay nada que tocar: solo mirar y leer, hasta el beso. */}
           {!scene && <HandButton input={input} label={danceActive ? 'Bailar' : handLabel} ringRef={beatRingRef} />}
           {!scene && !danceActive && !seated && <EmoteButtons input={input} />}
           {net && <GladeControls net={net} world={world} danceActive={danceActive} />}
           <ContextSlot />
-          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} busyElsewhere={!!scene || danceActive} bed={world.objects.bed?.[0] ?? null} fire={fire} lap={lap} keep={keep} />}
+          {jukebox.controls}
+          {net && <TogetherControls net={net} hidden={!!scene || danceActive || seated} busyElsewhere={!!scene || danceActive} bed={world.objects.bed?.[0] ?? null} fire={fire} seats={seatSpots} keep={keep} />}
           {net && !danceActive && <QuickChat net={net} />}
         </>
       ) : (

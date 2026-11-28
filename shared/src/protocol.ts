@@ -1,3 +1,4 @@
+import type { JukeboxState, JukeboxCommand } from './jukebox.ts';
 import { DANCE_KISS } from './danceEnding.ts';
 import type { KeepChange } from './keep.ts';
 import type { DanceStyle, Formation } from './dance.ts';
@@ -127,9 +128,10 @@ export type ClientMessage =
   | { type: 'devDance'; style: DanceStyle; fromEnd?: boolean }
   | { type: 'input'; seq: number; input: BodyInput }
   | { type: 'ping'; id: number; sentAt: number }
+  | { type: 'jukebox'; command: JukeboxCommand }
   | { type: 'startDance' }
   | { type: 'stopDance' }
-  | { type: 'propose'; kind: ProposalKind }
+  | { type: 'propose'; kind: ProposalKind; bench?: number }
   // Responde a la propuesta del otro; quien propuso también puede retirarla (accept: false).
   | { type: 'respond'; accept: boolean }
   // Las interacciones que salen directo: cargarla (solo Él) y tumbarlo (solo Ella).
@@ -137,6 +139,7 @@ export type ClientMessage =
   // Terminar la interacción en curso (Él la baja, o cualquiera se levanta), o cambiar de posición (la cama).
   | { type: 'togetherEnd' }
   | { type: 'togetherVariant'; variant: number }
+  | { type: 'seatedShoulder'; leaning: boolean }
   // En la fogata (JU-62): cuán tostado está el malvavisco de este teléfono (0–1, más es quemado) y si se lo comió.
   | { type: 'marshmallow'; doneness: number; ate?: boolean }
   // De picnic, un mordisco al sándwich (cuántos lleva el de ahora; al terminarlo vuelve a 0 con otro).
@@ -178,7 +181,7 @@ export type DanceStartMessage = {
 // Uno propone (bailar en el claro, o besarse al final de la canción) y el otro acepta o no.
 // 'kiss': el del final del baile del claro. Las demás, las interacciones que el otro acepta (together.ts).
 export type ProposalKind = 'dance' | 'kiss' | ProposedTogether;
-export type Proposal = { kind: ProposalKind; from: Seat };
+export type Proposal = { kind: ProposalKind; from: Seat; bench?: number };
 // Cuánto dura el beso, y cuánto antes de que todo vuelva a la normalidad.
 export const KISS_SECONDS = DANCE_KISS.hold;
 
@@ -205,6 +208,7 @@ export type WelcomeMessage = {
   proposal: Proposal | null;
   // La interacción en curso (besarse, abrazarse…), si hay una.
   together?: Together | null;
+  jukebox?: JukeboxState;
   // Ya bailaron en el claro: desde entonces el jardín queda de noche (para los dos, aunque alguno recargue).
   night?: boolean;
   // Versión del mundo en el servidor: si no coincide con la descargada, hay que volver a descargarlo.
@@ -254,9 +258,12 @@ export type ServerMessage =
   | { type: 'typing'; seat: Seat; typing: boolean }
   | ReportMessage
   | DanceStartMessage
+  | { type: 'jukebox'; jukebox: JukeboxState }
   | { type: 'danceStop' }
   | { type: 'proposal'; proposal: Proposal | null }
-  | { type: 'together'; together: Together | null }
+  | { type: 'together'; together: Together | null; seated?: [number, number] }
+  | { type: 'seatedShoulder'; leaning: boolean }
+  | { type: 'interactionUnavailable'; reason: string }
   | { type: 'marshmallow'; seat: Seat; doneness: number; ate?: boolean }
   | { type: 'picnicBite'; seat: Seat; bites: number }
   // Terminó el baile del claro: el jardín se queda de noche.

@@ -88,6 +88,8 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
   // ella). Se mira el joystick y no la posición: al terminar el baile el servidor recién los pone en su lugar, y ese
   // salto parecería que se movió.
   let stillAfterDance = false;
+  // Si le pidieron recostarse en su hombro (el servidor avisa con `seatedShoulder`).
+  let leaning = false;
   const input = () => {
     let move = { x: 0, z: 0 };
     if (stillAfterDance && snapshot) {
@@ -100,7 +102,8 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
       else return { move, offerHand: false };
     }
     const theirSeat = snapshot?.bodies[other].seat ?? null;
-    if (theirSeat !== null) return { move, offerHand: true, seat: neighborSpot(theirSeat), cuddle: true };
+    // (Se recuesta en su hombro solo cuando alguno lo pide con «En mi hombro», como ella: Jorge, 27 nov.)
+    if (theirSeat !== null) return { move, offerHand: true, seat: neighborSpot(theirSeat), cuddle: leaning };
     if (snapshot && !snapshot.holding) {
       const me = snapshot.bodies[seat];
       const them = snapshot.bodies[other];
@@ -159,6 +162,11 @@ export function startPartnerBot({ role, room, url, log = () => {}, leaveOnLobby 
       }
       case 'snapshot':
         snapshot = message;
+        // Sentados cada uno por su lado: si él se levanta, se olvida el pedido.
+        if (message.bodies[other].seat === null) leaning = false;
+        break;
+      case 'seatedShoulder':
+        leaning = message.leaning;
         break;
       // A todo lo que le proponen dice que sí, después de pensarlo un segundo.
       case 'proposal':

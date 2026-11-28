@@ -1,3 +1,6 @@
+import type { Seating } from './seating.ts';
+import type { Approach } from './approach.ts';
+import { sampleApproach } from './approach.ts';
 import { DANCE_KISS_SECONDS } from './danceEnding.ts';
 import { HOLD_GAP } from './dance.ts';
 import { FEATURES } from './features.ts';
@@ -9,11 +12,11 @@ import type { BodyInput, BodyState, Vec2 } from './simulation.ts';
  * cargue y que ella lo tumbe. Mientras dura una, el servidor fija dónde está cada cuerpo (alrededor de un ancla) y el
  * teléfono pone las poses (client/src/couple/together.ts). Cargarla es la única en la que se camina.
  */
-export type TogetherKind = 'beso' | 'manos' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos' | 'regazo';
+export type TogetherKind = 'beso' | 'manos' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama' | 'fogata' | 'farolitos' | 'regazo' | 'sentados';
 
 // x, z, yaw: el ancla (el punto entre los dos y hacia dónde mira él). startedAt: hora del servidor (ms) en que empieza.
 // variant: la posición, en las que tienen varias (la cama).
-export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number; gettingUpAt?: number };
+export type Together = { kind: TogetherKind; x: number; z: number; yaw: number; startedAt: number; variant: number; gettingUpAt?: number; approach?: Approach; seating?: Seating };
 
 // Las posiciones en la cama (JU-32): ella en el pecho de él, de cucharita, abrazados de frente.
 export const BED_POSES = ['En tu pecho', 'De cucharita', 'De frente'] as const;
@@ -22,7 +25,7 @@ export const BED_REACH = 3.5;
 
 // Las que el otro tiene que aceptar (Jorge, 26 nov). Cargar (solo Él) y tumbar (solo Ella) salen directo.
 // Tumbarlo también se le puede pedir a ella («Que me tumbe», Jorge 27 nov: para probarlo desde él); ella lo hace directo.
-export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos', 'regazo', 'tumbar'] as const;
+export const PROPOSED_TOGETHER = ['beso', 'manos', 'abrazo', 'picnic', 'cama', 'fogata', 'farolitos', 'regazo', 'tumbar', 'sentados'] as const;
 export type ProposedTogether = (typeof PROPOSED_TOGETHER)[number];
 export const isTogetherEnabled = (kind: TogetherKind) => kind !== 'farolitos' || FEATURES.farolitos;
 export const isProposedTogether = (kind: string): kind is ProposedTogether => (PROPOSED_TOGETHER as readonly string[]).includes(kind);
@@ -32,10 +35,10 @@ export const isProposedTogether = (kind: string): kind is ProposedTogether => (P
 export const STANDING_TOGETHER = ['manos', 'beso', 'abrazo'] as const;
 export const isStandingTogether = (kind: string | undefined) => (STANDING_TOGETHER as readonly string[]).includes(kind ?? '');
 export const canChainTogether = (current: Together | null | undefined, next: TogetherKind) =>
-  !!current && current.kind !== next && current.kind !== 'beso' && isStandingTogether(current.kind) && isStandingTogether(next);
+  !!current && ((next === 'regazo' && ['sentados', 'fogata'].includes(current.kind)) || (current.kind === 'regazo' && next === 'sentados' && !!current.seating) || current.kind !== next && current.kind !== 'beso' && isStandingTogether(current.kind) && isStandingTogether(next));
 
 // A qué distancia (m, entre los dos) se puede empezar cada una. *borrador*
-export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3, regazo: 4 };
+export const TOGETHER_REACH: Record<TogetherKind, number> = { beso: 3, manos: 3, abrazo: 3, picnic: 3, cargar: 1.5, tumbar: 2.2, cama: 4, fogata: 5, farolitos: 3, regazo: 4, sentados: 5 };
 // A qué distancia de la fogata (m, cada uno) se puede proponer.
 export const FIRE_REACH = 4.5;
 // Sentados en el tronco: a cada lado del medio (m).
@@ -106,6 +109,9 @@ export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number 
     case 'fogata':
       // Sentados en el tronco, lado a lado (él a la izquierda), mirando al fuego.
       return { pos: { x: t.x + l.x * FIRE_SEAT_SIDE * -sign, z: t.z + l.z * FIRE_SEAT_SIDE * -sign }, yaw: t.yaw };
+    case 'sentados':
+      // Sin asiento (el estudio de poses): él a la izquierda y ella a su derecha, como en los bancos (shared/seating.ts).
+      return t.seating ? { pos: { x: t.seating.spots[seat].x, z: t.seating.spots[seat].z }, yaw: t.seating.spots[seat].yaw } : { pos: { x: t.x - l.x * .22 * sign, z: t.z - l.z * .22 * sign }, yaw: t.yaw };
     case 'regazo':
       // En el sofá del fuego (el ancla: la cadera de él): él sentado, ella en sus piernas.
       return { pos: seat === 0 ? { x: t.x, z: t.z } : { x: t.x + f.x * LAP_AHEAD, z: t.z + f.z * LAP_AHEAD }, yaw: seat === 0 ? t.yaw : t.yaw + Math.PI / 2 };
@@ -118,11 +124,15 @@ export function arrangement(t: Together, seat: 0 | 1): { pos: Vec2; yaw: number 
 }
 
 /** Un cuadro de la simulación con una interacción en curso: los cuerpos quedan en su lugar o, cargándola, ella va con él. */
-export function stepTogether(t: Together, bodies: [BodyState, BodyState], inputs: readonly [BodyInput, BodyInput], maxSpeed: number, dt: number) {
+export function stepTogether(t: Together, bodies: [BodyState, BodyState], inputs: readonly [BodyInput, BodyInput], maxSpeed: number, dt: number, now = performance.now()) {
   for (const body of bodies) {
     body.seat = null;
     body.cuddling = false;
     body.offering = false;
+  }
+  if (t.approach && now < t.startedAt) {
+    bodies.forEach((body, i) => { const sample = sampleApproach(t.approach!, i as 0 | 1, (now - t.startedAt) / 1000 + t.approach!.duration); body.pos = sample.pos; body.yaw = sample.yaw; body.speed = sample.speed; body.vel = { x: Math.sin(sample.yaw) * sample.speed, z: Math.cos(sample.yaw) * sample.speed }; });
+    return;
   }
   if (t.kind !== 'cargar') {
     bodies.forEach((body, i) => {

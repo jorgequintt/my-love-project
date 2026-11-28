@@ -133,7 +133,8 @@ export function FindsUI({ keep, seat, spots, world }: { keep: KeepStore; seat: S
     setNear(null);
   };
   // «Abrir el regalito» sale en el lugar de las acciones (ContextActions).
-  useContextAction(near ? { id: 'regalito', icon: '🎁', label: 'Abrir el regalito', priority: 5, run: pick } : null);
+  const nearFind = availableFinds(spots, keep).find(find => find.id === near);
+  useContextAction(nearFind ? { id: 'regalito', icon: '🎁', label: 'Abrir el regalito', priority: 5, distance: () => Math.hypot(nearFind.spot.x - coupleView.x[seat], nearFind.spot.z - coupleView.z[seat]), run: pick } : null);
 
   return (
     <>

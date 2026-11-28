@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './Room.ts';
-import { CARRY_DROP_AHEAD, lapExit, tackleExit } from '../../shared/src/together.ts';
-import { lapSofa } from '../../shared/src/world/cottage.ts';
+import { CARRY_DROP_AHEAD, tackleExit } from '../../shared/src/together.ts';
+import { worldCollision } from '../../shared/src/world/world.ts';
+import { IDLE_INPUT } from '../../shared/src/protocol.ts';
 import { GOLDEN_BOOST } from '../../shared/src/critters.ts';
 import { stepCouple } from '../../shared/src/simulation.ts';
 import { DEFAULT_BODY_PARAMS } from '../../shared/src/protocol.ts';
@@ -59,19 +60,64 @@ test('del beso quedan de las manos, en el mismo lugar; de las manos se pasa al a
   assert.equal(room.state.together.kind, 'manos');
 });
 
-test('en sus piernas: solo junto al sofá del fuego; al levantarse quedan delante del sofá', () => {
-  const sofa = lapSofa(HOUSE);
-  const far = fixture([{ x: sofa.x + 10, z: sofa.z }, { x: sofa.x + 10.5, z: sofa.z }]);
-  start(far.room, far.clients, 'regazo');
-  assert.equal(far.room.state.together, null);
-  const { room, clients } = fixture([{ x: sofa.x + 1, z: sofa.z }, { x: sofa.x + 1.2, z: sofa.z + 0.5 }]);
+test('sentarnos juntos: invitation, walk, sit, lap, and return to the same seat', () => {
+  const { room, clients } = fixture();
+  room.world = worldCollision({ objects: { cottage: [HOUSE] }, ponds: [], walkRadius: 40 });
+  room.inputs = [IDLE_INPUT, IDLE_INPUT];
+  room.state.bodies.forEach((body, i) => { const spot = room.world.seats[i]; body.pos = { x: spot.x + Math.sin(spot.yaw) * 1.6, z: spot.z + Math.cos(spot.yaw) * 1.6 }; });
+  start(room, clients, 'regazo'); assert.equal(room.state.together, null, 'standing together is not enough');
+  room.handle(clients[1], { type: 'propose', kind: 'sentados', bench: 0 });
+  assert.equal(room.state.together, null, 'must accept first');
+  room.handle(clients[0], { type: 'respond', accept: true });
+  const sitting = room.state.together;
+  assert.equal(sitting.kind, 'sentados'); assert(sitting.approach); assert(sitting.seating);
+  start(room, clients, 'regazo'); assert.equal(room.state.together, sitting, 'must finish walking and sitting');
+  sitting.startedAt = performance.now() - 1100;
+  start(room, clients, 'regazo'); assert.equal(room.state.together, sitting, 'must finish the seated entry');
+  sitting.startedAt = performance.now() - 5000;
   start(room, clients, 'regazo');
-  const t = room.state.together;
-  assert.equal(t.kind, 'regazo');
-  assert.deepEqual([t.x, t.z, t.yaw], [sofa.x, sofa.z, sofa.yaw]);
-  room.handle(clients[1], { type: 'togetherEnd' });
+  const lap = room.state.together;
+  assert.equal(lap.kind, 'regazo'); assert.equal(lap.approach, undefined);
+  assert.deepEqual(lap.seating, sitting.seating);
+  assert.deepEqual([lap.x, lap.z, lap.yaw], [sitting.seating.spots[0].x, sitting.seating.spots[0].z, sitting.seating.spots[0].yaw]);
+  lap.startedAt = performance.now() - 5000;
+  const sent = [];
+  clients[0].send = message => sent.push(message);
+  start(room, clients, 'sentados'); assert.equal(room.state.together, null);
+  assert.deepEqual(room.state.bodies.map(b => b.seat), sitting.seating.indices);
+  assert.deepEqual(room.inputs.map(input => input.seat), sitting.seating.indices);
+  assert.deepEqual(sent.findLast(m => m.type === 'together'), { type: 'together', together: null, seated: sitting.seating.indices });
+  room.state.bodies.forEach((body, i) => assert.deepEqual(body.pos, { x: sitting.seating.spots[i].x, z: sitting.seating.spots[i].z }));
+});
+
+test('lap also works after sitting separately on any bench; mismatched seats and moving away reject it', () => {
+  const { room, clients } = fixture();
+  room.world = worldCollision({ objects: { bench: [{ id: 'bench', x: 2, z: 3, r: .9, s: 1, v: 0 }] }, ponds: [], walkRadius: 40 });
+  room.state.bodies.forEach((body, i) => { body.seat = 1 - i; body.pos = { ...room.world.seats[1 - i] }; });
+  room.inputs = [{ ...IDLE_INPUT, seat: 1 }, { ...IDLE_INPUT, seat: 0 }];
+  room.handle(clients[1], { type: 'propose', kind: 'regazo' });
+  room.state.bodies[0].seat = null;
+  room.handle(clients[0], { type: 'respond', accept: true });
   assert.equal(room.state.together, null);
-  room.state.bodies.forEach((body, i) => assert.deepEqual(body.pos, lapExit(t, i).pos));
+  room.state.bodies[0].seat = 1;
+  start(room, clients, 'regazo');
+  assert.equal(room.state.together.kind, 'regazo');
+  assert.equal(room.state.together.x, room.world.seats[1].x, 'anchor stays at his existing side');
+  assert.deepEqual(room.inputs.map(input => input.seat), [null, null], 'old seat inputs cannot reseat them after leaving');
+});
+
+test('an accepted invitation keeps its chosen seat and cannot silently switch destinations', () => {
+  const { room, clients } = fixture();
+  room.world = worldCollision({ objects: { bench: [{ id: 'one', x: 0, z: 2, r: 0, s: 1 }, { id: 'two', x: 4, z: 2, r: 0, s: 1 }] }, ponds: [], walkRadius: 40 });
+  room.state.bodies[0].pos = { x: 3.6, z: 1 };
+  room.handle(clients[0], { type: 'propose', kind: 'sentados', bench: 1 });
+  assert.equal(room.proposal.bench, 1);
+  room.state.bodies[0].pos = { x: 4, z: 1 };
+  room.handle(clients[1], { type: 'respond', accept: true });
+  assert.equal(room.state.together.seating.spots[0].bench, 1);
+  const t = room.state.together;
+  room.handle(clients[1], { type: 'togetherEnd' }); assert.equal(room.state.together, null);
+  assert.deepEqual(room.state.bodies[0].pos, { x: 4, z: 1 }, 'cancelling the walk never teleports to the seat');
 });
 
 test('con el conejito dorado en brazos se corre más rápido', () => {
@@ -124,6 +170,7 @@ test('de picnic quedan sentados; de ahí se acuestan, comen o vuelven a sentarse
   const { room, clients } = fixture();
   start(room, clients, 'picnic');
   assert.equal(room.state.together.variant, 0);
+  room.state.together.startedAt = performance.now() - 5000;
   room.handle(clients[1], { type: 'togetherVariant', variant: 2 });
   assert.equal(room.state.together.variant, 2);
   room.handle(clients[0], { type: 'togetherVariant', variant: 0 });
@@ -132,4 +179,66 @@ test('de picnic quedan sentados; de ahí se acuestan, comen o vuelven a sentarse
   assert.equal(room.state.together.variant, 1);
   room.handle(clients[0], { type: 'togetherVariant', variant: 7 });
   assert.equal(room.state.together.variant, 1);
+});
+
+test('the campfire log also offers lap after sitting and keeps its original direction', () => {
+  const { room, clients } = fixture();
+  room.state.together = { kind: 'fogata', x: 2, z: 3, yaw: .9, startedAt: performance.now() - 5000, variant: 0 };
+  start(room, clients, 'regazo');
+  assert.equal(room.state.together.kind, 'regazo');
+  assert.equal(room.state.together.yaw, .9);
+  assert.equal(room.state.together.seating.spots.length, 2);
+  room.state.together.startedAt = performance.now() - 5000;
+  start(room, clients, 'sentados');
+  assert.equal(room.state.together.kind, 'sentados');
+});
+
+test('the server rejects seating invitations from across the room', () => {
+  const { room, clients } = fixture();
+  room.world = worldCollision({ objects: { bench: [{ id: 'bench', x: 0, z: 4, r: 0, s: 1 }] }, ponds: [], walkRadius: 40 });
+  room.handle(clients[0], { type: 'propose', kind: 'sentados', bench: 0 });
+  assert.equal(room.proposal, null);
+  room.state.bodies[0].pos = { x: -.22, z: 5.9 };
+  room.handle(clients[0], { type: 'propose', kind: 'sentados', bench: 0 });
+  assert.equal(room.proposal.kind, 'sentados');
+  room.state.bodies[0].pos.z = 6.1;
+  room.handle(clients[1], { type: 'respond', accept: true });
+  assert.equal(room.state.together, null, 'distance is checked again on acceptance');
+});
+
+test('the single seated interaction switches shoulder posture only after arrival and shares it with both phones', () => {
+  const { room, clients } = fixture();
+  const sent = [[], []]; clients.forEach((client, i) => { client.send = message => sent[i].push(structuredClone(message)); });
+  room.world = worldCollision({ objects: { bench: [{ id: 'bench', x: 0, z: 1.2, r: 0, s: 1 }] }, ponds: [], walkRadius: 40 });
+  start(room, clients, 'sentados');
+  const seated = room.state.together, anchor = [seated.x, seated.z, seated.yaw];
+  room.handle(clients[1], { type: 'togetherVariant', variant: 1 }); assert.equal(seated.variant, 0);
+  seated.startedAt = performance.now() - 5000;
+  room.handle(clients[1], { type: 'togetherVariant', variant: 1 });
+  assert.equal(seated.variant, 1); assert.deepEqual(sent[0].at(-1), sent[1].at(-1));
+  assert.deepEqual([seated.x, seated.z, seated.yaw], anchor);
+  room.handle(clients[0], { type: 'togetherVariant', variant: 9 }); assert.equal(seated.variant, 1);
+  room.handle(clients[0], { type: 'togetherVariant', variant: 0 }); assert.equal(seated.variant, 0);
+  start(room, clients, 'regazo'); assert.equal(room.state.together.kind, 'regazo');
+  room.handle(clients[1], { type: 'togetherVariant', variant: 1 }); assert.equal(room.state.together.variant, 0);
+});
+
+
+test('either phone can lean on his shoulder only when both are independently seated, and either can release it', () => {
+  const { room, clients } = fixture();
+  room.world = worldCollision({ objects: { bench: [{ id: 'bench', x: 0, z: 0, r: 0, s: 1 }] }, ponds: [], walkRadius: 40 });
+  room.inputs = [{ ...IDLE_INPUT, seat: 0 }, { ...IDLE_INPUT, seat: 1 }];
+  const sent = [[], []]; clients.forEach((c, i) => { c.send = m => sent[i].push(m); });
+  room.state.bodies[0].seat = 0;
+  room.handle(clients[0], { type: 'seatedShoulder', leaning: true });
+  assert.equal(sent[0].length, 0, 'one seated person is not enough');
+  room.state.bodies[1].seat = 1;
+  room.handle(clients[0], { type: 'seatedShoulder', leaning: true });
+  assert.deepEqual(room.inputs.map(input => input.cuddle), [true, true]);
+  assert.deepEqual(sent[0], sent[1]); assert.equal(room.state.together, null);
+  room.handle(clients[1], { type: 'seatedShoulder', leaning: false });
+  assert.deepEqual(room.inputs.map(input => input.cuddle), [false, false]);
+  room.state.bodies[0].seat = null;
+  room.handle(clients[1], { type: 'seatedShoulder', leaning: true });
+  assert.deepEqual(room.inputs.map(input => input.cuddle), [false, false]);
 });

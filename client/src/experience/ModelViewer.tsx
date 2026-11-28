@@ -1,3 +1,4 @@
+import { ComfortPreview } from './ComfortPreview';
 import { BonePoseEditor } from './BonePoseEditor';
 import { CabinPreview } from './CabinPreview';
 import { Suspense, useMemo, useState, type CSSProperties } from 'react';
@@ -56,6 +57,7 @@ function Characters({ pose }: { pose: Pose }) {
 const CLOSE_UP = FOCUS === 'el' ? { x: -0.45, y: 1.67 } : FOCUS === 'ella' ? { x: 0.45, y: 1.52 } : null;
 
 export function ModelViewer() {
+  if (FOCUS === 'confort') return <ComfortPreview />;
   if (FOCUS === 'casa') return <CabinPreview />;
   if (FOCUS === 'baile') return <DancePreview />;
   if (FOCUS === 'pose') return <BonePoseEditor />;

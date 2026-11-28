@@ -1,3 +1,6 @@
+import { restSeatedHands, embraceSeatedShoulder } from './seatedArms';
+import { SEAT_ENTRY_SECONDS, SEAT_SHOULDER } from '@shared/seating.ts';
+import { sampleApproach } from '@shared/approach.ts';
 import { authoredPoses, poseId, blendCorrection, samplePoseTimeline, type PairCorrection } from './poseLibrary';
 import { DANCE_KISS, danceKissNear } from '@shared/danceEnding.ts';
 import { HOLD_GAP, partnerPoses, type Figure } from '@shared/dance.ts';
@@ -8,7 +11,7 @@ import { biteLift } from './picnicFood';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Together, TogetherKind } from '@shared/together.ts';
 import { obstaclesNear, type World } from '@shared/simulation.ts';
-import { FACE_GAP, FIRE_SEAT_SIDE, LAP_AHEAD, PICNIC_LIE, PICNIC_MEAL, PICNIC_SIDE, isStandingTogether } from '@shared/together.ts';
+import { FACE_GAP, FIRE_SEAT_SIDE, LAP_AHEAD, PICNIC_LIE, PICNIC_MEAL, PICNIC_SIDE, isStandingTogether, arrangement } from '@shared/together.ts';
 import { BED_VARIANT_SECONDS } from '@shared/bedMotion.ts';
 import { BED, bedExit, FIRE_AT, FIRE_BENCH } from '@shared/world/cottage.ts';
 import type { BodyPose, CharacterRig } from '../characters/CharacterRig';
@@ -43,7 +46,7 @@ export const PICNIC_LIE_S = PICNIC_ENTRY_SECONDS * PICNIC_LIE_SLOW;
 // Después de extender la manta se sientan (s); y pasar de sentados a acostados (o al revés), despacio (s).
 export const PICNIC_SIT_S = 1.9;
 const PICNIC_VARIANT_S = 2.2;
-export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_SPREAD_S + PICNIC_SIT_S, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.1, farolitos: 0.8, regazo: 1.2 };
+export const ENTER_S: Record<TogetherKind, number> = { manos: 0.9, beso: 0.9, abrazo: 0.8, picnic: PICNIC_SPREAD_S + PICNIC_SIT_S, cargar: 0.7, tumbar: 0.45, cama: BED_ENTRY_SECONDS, fogata: 1.25, farolitos: 0.8, regazo: 1.1, sentados: SEAT_ENTRY_SECONDS };
 const EXIT_S = 1.6;
 // Al bajarla: cae rápido y de pie (s).
 const DROP_S = 0.45;
@@ -63,6 +66,11 @@ const scratch = { a: new Vector3(), b: new Vector3(), c: new Vector3(), d: new V
 /** Lo que dura la interacción, en el teléfono: entra, se sostiene, y al terminar vuelve a la animación de siempre. */
 export class TogetherAnimator {
   private active: Together | null = null;
+  private approaching = false;
+  private contacts: [ReturnType<CharacterRig['captureArmContacts']>, ReturnType<CharacterRig['captureArmContacts']>] | null = null;
+  private contactBlend = 1;
+  private readonly lastArmRoots = [new Matrix4(), new Matrix4()];
+  private contactChain = false;
   private readonly from: [Root, Root] = [newRoot(), newRoot()];
   private readonly last: [Root, Root] = [newRoot(), newRoot()];
   private exiting = -1;
@@ -84,7 +92,7 @@ export class TogetherAnimator {
   private bedSupport: (ReturnType<typeof bedEntry> | ReturnType<typeof picnicEntry> | null)[] = [null, null];
 
   get busy() {
-    return this.active !== null || this.exiting >= 0;
+    return this.approaching || this.active !== null || this.exiting >= 0;
   }
 
   /**
@@ -92,25 +100,45 @@ export class TogetherAnimator {
    * `ground`: la altura del piso en el ancla. Con `together` null, termina de soltarlos si venía de una.
    */
   apply(rigs: Rigs, together: Together | null, t: number, ground: number, dt: number) {
+    this.approaching = !!together?.approach && t < 0;
+    if (this.approaching && together?.approach) {
+      this.active = null; this.exiting = -1; this.contacts = null;
+      this.picnicOutro = null; this.tackleOutro = null; this.bedOutro = null; this.bedSupport = [null, null];
+      this.frame = null; this.resting = true;
+      rigs.forEach((rig, i) => {
+        const sample = sampleApproach(together.approach!, i as 0 | 1, t + together.approach!.duration);
+        // The simulation already chose ground height at this point along the route.
+        rig.root.position.x = sample.pos.x; rig.root.position.z = sample.pos.z; rig.root.rotation.set(0, sample.yaw, 0);
+        rig.setBodyPose(null, 16); rig.setSitting(false); rig.setLean(0); rig.setEyesClosed(0); rig.setKiss(0, i === 0 ? dancePose.kiss.el : dancePose.kiss.ella);
+        rig.animate({ mode: 'walk', speed: sample.speed }, dt);
+        this.last[i].pos.copy(rig.root.position); this.last[i].quat.copy(rig.root.quaternion);
+      });
+      return;
+    }
     if (together && this.active && together.kind === this.active.kind && together.startedAt === this.active.startedAt && together.variant !== this.active.variant) {
       // Cambian de posición (la cama): desde la de antes, de a poco.
       for (const i of [0, 1]) {
         this.from[i].pos.copy(this.last[i].pos);
         this.from[i].quat.copy(this.last[i].quat);
       }
+      this.contacts = rigs.map((rig, i) => rig.captureArmContacts(this.lastArmRoots[1 - i])) as NonNullable<typeof this.contacts>;
       this.previousCorrection = structuredClone(authoredPoses.poses[poseId(this.active)]);
       this.previousPoses = this.frame?.poses ?? null;
       this.variantAt = t;
     }
     if (together && (!this.active || together.kind !== this.active.kind || together.startedAt !== this.active.startedAt)) {
+      this.contactChain = !!this.active && (isStandingTogether(this.active.kind) && isStandingTogether(together.kind) || ['sentados', 'fogata', 'regazo'].includes(this.active.kind) && ['sentados', 'regazo'].includes(together.kind));
+      const oldPoses = this.contactChain ? this.frame?.poses ?? null : null;
+      const oldCorrection = this.contactChain && this.active ? structuredClone(authoredPoses.poses[poseId(this.active)]) : undefined;
+      this.contacts = this.contactChain ? rigs.map((rig, i) => rig.captureArmContacts(this.lastArmRoots[1 - i])) as NonNullable<typeof this.contacts> : null;
       this.variantAt = 0;
       // Empieza: desde donde está cada uno.
       rigs.forEach((rig, i) => {
-        this.from[i].pos.copy(this.resting ? this.last[i].pos : rig.root.position);
-        this.from[i].quat.copy(this.resting ? this.last[i].quat : rig.root.quaternion);
+        this.from[i].pos.copy(this.resting || this.contactChain ? this.last[i].pos : rig.root.position);
+        this.from[i].quat.copy(this.resting || this.contactChain ? this.last[i].quat : rig.root.quaternion);
       });
-      this.previousPoses = null;
-      this.previousCorrection = undefined;
+      this.previousPoses = oldPoses;
+      this.previousCorrection = oldCorrection;
       this.picnicOutro = null;
       this.tackleOutro = null;
       this.active = { ...together };
@@ -209,7 +237,8 @@ export class TogetherAnimator {
     // Cargándola, él camina: su raíz es la de la simulación.
     const frame = framesFor(active, rigs, Math.max(t, 0), ground);
     this.frame = frame;
-    const enter = smooth((t - this.variantAt) / (this.previousPoses ? (active.kind === 'picnic' ? PICNIC_VARIANT_S : BED_VARIANT_SECONDS) : ENTER_S[active.kind]));
+    const enter = smooth((t - this.variantAt) / (this.previousPoses ? (this.contactChain ? .7 : active.kind === 'picnic' ? PICNIC_VARIANT_S : BED_VARIANT_SECONDS) : ENTER_S[active.kind]));
+    this.contactBlend = enter;
     if (this.previousPoses && enter < 1) {
       frame.poses = frame.poses.map((pose, i) => blendPose(this.previousPoses![i], pose, enter)) as Frame['poses'];
     }
@@ -225,6 +254,17 @@ export class TogetherAnimator {
         rig.root.position.copy(fromHip).lerp(toHip, enter).sub(hips.applyQuaternion(rig.root.quaternion));
       }
       let walking = 0;
+      if (active.approach && (active.kind === 'fogata' || active.kind === 'sentados') && t < ENTER_S[active.kind]) {
+        const move = smooth(t / .5), sitAt = .45;
+        const seated = smooth((t - sitAt) / .6);
+        rig.root.position.lerpVectors(this.from[i].pos, goal.pos, move);
+        rig.root.position.y = this.from[i].pos.y + (goal.pos.y - this.from[i].pos.y) * seated;
+        rig.root.quaternion.slerpQuaternions(this.from[i].quat, goal.quat, move);
+        frame.sit = frame.sit ?? [false, false]; frame.sit[i] = t > sitAt;
+        if (frame.lean) frame.lean[i] *= seated;
+        frame.poses[i] = blendPose(null, frame.poses[i], seated);
+        walking = t < .5 ? 1 : 0;
+      }
       if (active.kind === 'cama' && !this.previousPoses && t < BED_ENTRY_SECONDS) {
         const entry = bedEntry({ time: t, anchor: active, ground, seat: i, from: this.from[i], goal, pose: frame.poses[i], hipHeight: rig.hipHeight });
         rig.root.position.copy(entry.root.pos);
@@ -271,6 +311,8 @@ export class TogetherAnimator {
       if (frame.dance) {
         rig.setKiss(frame.kiss, i === 0 ? dancePose.kiss.el : dancePose.kiss.ella);
         rig.animate({ mode: 'dance', barU: 0, pulse: 0, stepping: false, stepIndex: 0, rest: 1, body: danceBody(frame.dance, i) }, dt);
+      } else if (active.kind === 'sentados' || active.kind === 'regazo' || active.approach && active.kind === 'fogata') {
+        rig.animate({ mode: 'walk', speed: walking }, dt);
       } else if (active.kind === 'cama' || active.kind === 'picnic') {
         rig.animate({ mode: 'walk', speed: walking }, dt);
         // Sentados en la manta, la altura de la cadera la da la pose (con los pies o la falda apoyándose, la cola quedaba
@@ -400,6 +442,7 @@ export class TogetherAnimator {
 
   /** Después de animar a los dos: las manos sobre el otro. Devuelve si las manos son de la interacción. */
   arms(rigs: Rigs) {
+    if (this.approaching) { rigs.forEach(rig => { rig.setArmGoal('Left', null, 0); rig.setArmGoal('Right', null, 0); }); return true; }
     fireSticks.active = false;
     lanternHands.active = false;
     picnicHands.active = false;
@@ -427,7 +470,7 @@ export class TogetherAnimator {
       this.frame.arms(rigs);
       // Primero se acomodan los cuerpos y después van las manos (Jorge, 27 nov: «las manos se colocan primero y luego se
       // desplazan los personajes»): de la mitad de la entrada al final. (Cambiando de posición en la cama, no.)
-      if (this.active && this.variantAt === 0) {
+      if (this.active && this.variantAt === 0 && !this.contacts) {
         const enter = ENTER_S[this.active.kind];
         rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - enter * 0.5) / (enter * 0.5))));
       } else if (this.active?.kind === 'picnic') {
@@ -435,6 +478,8 @@ export class TogetherAnimator {
         rigs.forEach((rig) => rig.scaleArmGoals(smooth((this.activeTime - this.variantAt - PICNIC_VARIANT_S * 0.7) / 0.4)));
       }
     }
+    if (this.contacts && this.contactBlend < 1) rigs.forEach((rig, i) => rig.blendArmContacts(this.contacts![i], rigs[1 - i].root, this.contactBlend));
+    rigs.forEach((rig, i) => { rig.root.updateWorldMatrix(true, false); this.lastArmRoots[i].copy(rig.root.matrixWorld); });
     return true;
   }
 }
@@ -461,6 +506,8 @@ function framesFor(t: Together, rigs: Rigs, time: number, ground: number): Frame
       return byTheFire(t, ground);
     case 'farolitos':
       return withLanterns(t, ground);
+    case 'sentados':
+      return sittingTogether(t, ground);
     case 'regazo':
       return onTheLap(t, ground);
     default:
@@ -1038,6 +1085,19 @@ function byTheFire(t: Together, ground: number): Frame {
   };
 }
 
+function sittingTogether(t: Together, ground: number): Frame {
+  const roots = ([0, 1] as const).map(i => {
+    const at = arrangement(t, i), root = newRoot();
+    root.pos.set(at.pos.x, ground, at.pos.z); yawQuat(at.yaw, root.quat); return root;
+  }) as Frame['roots'];
+  const shoulder = t.variant === SEAT_SHOULDER;
+  const leanSide = (roots[0].pos.x - roots[1].pos.x) * Math.cos(t.yaw) - (roots[0].pos.z - roots[1].pos.z) * Math.sin(t.yaw) >= 0 ? 1 : -1;
+  return { roots, poses: [null, null], closed: [0, shoulder ? .2 : 0], kiss: 0, sit: [true, true], lean: [0, shoulder ? leanSide : 0], arms: rigs => {
+    rigs.forEach(rig => restSeatedHands(rig));
+    if (shoulder) embraceSeatedShoulder(rigs[0], rigs[1]);
+  } };
+}
+
 // --- En sus piernas ------------------------------------------------------------------------------------------------
 
 // Jorge, 27 nov: «un sofá junto a la chimenea donde me pueda sentar a mi novia en mis piernas». Él sentado en el sofá
@@ -1152,6 +1212,7 @@ export const SHOTS = {
 // El giro de la toma de cada interacción, elegido una vez al empezar (donde ningún árbol tapa).
 let shotFor = { startedAt: -1, turn: 0 };
 export function togetherShot(t: Together, time: number, ground: number, position: Vector3, look: Vector3, world: World) {
+  if (t.approach && time < 0 || ['sentados', 'regazo', 'fogata'].includes(t.kind)) return false;
   // De pie (manos, beso, abrazo): una sola toma quieta mientras sigan en el mismo lugar, aunque pasen de una a otra.
   const key = isStandingTogether(t.kind) ? t.x * 1e3 + t.z + t.yaw * 1e-3 : t.startedAt;
   if (shotFor.startedAt !== key) shotFor = { startedAt: key, turn: clearTurn(t, world) };
@@ -1176,23 +1237,6 @@ export function togetherShot(t: Together, time: number, ground: number, position
       const sky = lanternHands.released[0] || lanternHands.released[1];
       position.set(t.x, ground + (sky ? 1.2 : 1.6), t.z).addScaledVector(fb, sky ? -2.2 : 2.8).addScaledVector(lb, 0.8);
       look.set(t.x, ground + (sky ? 14 : 1.2), t.z).addScaledVector(fb, sky ? 2.5 : 0);
-      return true;
-    }
-    case 'regazo': {
-      // De frente al sofá y un poco hacia donde mira ella: las dos caras, con el fuego detrás de la cámara.
-      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
-      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-      // (Más lejos: Jorge, 27 nov.)
-      position.set(t.x, ground + 1.6, t.z).addScaledVector(fb, 3.3).addScaledVector(lb, 1.3);
-      look.set(t.x, ground + 0.8, t.z).addScaledVector(fb, 0.25);
-      return true;
-    }
-    case 'fogata': {
-      // De frente, del otro lado del fuego, un poco alta: el fuego delante y los dos sentados.
-      const fb = scratch.a.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
-      const lb = scratch.b.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-      position.set(t.x, ground + 1.7, t.z).addScaledVector(fb, 3.4).addScaledVector(lb, 0.9);
-      look.set(t.x, ground + 0.7, t.z).addScaledVector(fb, 0.4);
       return true;
     }
     case 'cama': {

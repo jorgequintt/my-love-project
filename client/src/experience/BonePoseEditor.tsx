@@ -32,6 +32,7 @@ function initialLibrary(): PoseLibrary {
   return clone(savedAuthoredPoses);
 }
 function togetherFor(pose: PoseId): Together | null {
+  if (pose === 'sentados:hombro') return { kind: 'sentados', variant: 1, x: 0, z: 0, yaw: 0, startedAt: 1 };
   if (pose === 'picnic:sentados' || pose === 'picnic:comer' || pose === 'picnic') return { kind: 'picnic', variant: pose === 'picnic:sentados' ? 0 : pose === 'picnic:comer' ? 1 : 2, x: 0, z: 0, yaw: 0, startedAt: 1 };
   return pose === 'vals' ? null : { kind: pose.startsWith('cama:') ? 'cama' : pose as Together['kind'], variant: pose.startsWith('cama:') ? Number(pose.slice(-1)) : 0, x: 0, z: 0, yaw: 0, startedAt: 1 };
 }
@@ -131,7 +132,7 @@ function StudioScene({ control, bridge, select, begin, edit, end, clockChanged }
       anim.tick += dt; if (anim.tick > .08) { anim.tick = 0; clockChanged(anim.t); }
     }
     sample(anim.t, control.playing ? dt : 0);
-    sofa.visible = control.pose === 'regazo';
+    sofa.visible = control.pose === 'regazo' || control.pose === 'sentados' || control.pose === 'sentados:hombro';
     bed.visible = control.pose.startsWith('cama:'); blanket.visible = control.pose.startsWith('picnic'); blanket.scale.setScalar(1); blanket.position.y = .01;
     rigs.forEach((rig, i) => {
       let count = 0;

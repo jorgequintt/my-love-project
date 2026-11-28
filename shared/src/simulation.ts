@@ -185,6 +185,7 @@ export function stepCouple(
   inputs: readonly [BodyInput, BodyInput],
   dt: number,
   world: World = OPEN_WORLD,
+  now = performance.now(),
 ) {
   // El primer cuadro de un Canvas recién montado puede llegar con dt = 0: la velocidad se calcula
   // dividiendo por dt, y un 0/0 dejaría NaN para siempre (y a los personajes en pose T).
@@ -194,7 +195,7 @@ export function stepCouple(
     state.holding = false;
     const el = bodies[0];
     const from = { ...el.pos };
-    stepTogether(state.together, bodies, inputs, params[0].maxSpeed * (state.boost?.[0] ?? 1), dt);
+    stepTogether(state.together, bodies, inputs, params[0].maxSpeed * (state.boost?.[0] ?? 1), dt, now);
     if (state.together.kind === 'cargar') {
       // Cargándola, él camina (sin atravesar nada) y ella va en sus brazos.
       resolveWorld(el, world);

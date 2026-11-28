@@ -1,3 +1,4 @@
+import { JUKEBOX_IDLE, type JukeboxState } from '@shared/jukebox.ts';
 import {
   type ChatMessage,
   type ClientMessage,
@@ -82,6 +83,7 @@ export class Connection {
   proposal: Proposal | null = null;
   // La interacción de los dos en curso (besarse, abrazarse… ver shared/together.ts). startedAt en hora del servidor.
   together: Together | null = null;
+  jukebox: JukeboxState = { ...JUKEBOX_IDLE };
   // Ya bailaron en el claro: el jardín queda de noche.
   night = false;
   readonly pulses: PulseMessage[] = [];
@@ -244,7 +246,7 @@ export class Connection {
 
   // Se envía al cambiar y, si no cambia, como latido periódico para que el servidor no la dé por perdida.
   sendInput(input: BodyInput) {
-    const key = `${input.move.x.toFixed(2)},${input.move.z.toFixed(2)},${input.offerHand},${input.emote ?? 0}`;
+    const key = `${input.move.x.toFixed(2)},${input.move.z.toFixed(2)},${input.offerHand},${input.emote ?? 0},${input.seat ?? ''},${input.cuddle === true}`;
     const now = performance.now();
     if (key === this.lastInputKey && now - this.lastInputSentAt < INPUT_HEARTBEAT_MS) return;
     this.lastInputKey = key;
@@ -353,6 +355,7 @@ export class Connection {
         this.dance = message.dance;
         this.proposal = message.proposal ?? null;
         this.together = message.together ?? null;
+        this.jukebox = message.jukebox ?? { ...JUKEBOX_IDLE };
         this.night = message.night ?? false;
         // Al volver a mitad del baile, los pasos ya ganados llegan juntos en la bienvenida.
         this.pulses.length = 0;
@@ -412,6 +415,8 @@ export class Connection {
         this.proposal = message.proposal;
         this.changed();
         break;
+      case 'jukebox':
+        this.jukebox = message.jukebox; this.changed(); break;
       case 'together':
         this.together = message.together;
         this.changed();

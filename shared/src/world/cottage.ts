@@ -47,6 +47,8 @@ export const TEA_TABLE = { x: SIDE_SOFA.x, z: 3.0 };
 export const SOFA = { length: 2.0, back: 0.24, seat: 0.42 };
 // A qué distancia del sofá del fuego (m, cada uno) se puede proponer «En mis piernas».
 export const LAP_REACH = 3.5;
+export const JUKEBOX_AT = { x: 6.25, z: 2.5, yaw: -Math.PI / 2 };
+export function jukeboxSpot(house: Item) { return { ...toWorld(house, JUKEBOX_AT.x, JUKEBOX_AT.z), yaw: house.r + JUKEBOX_AT.yaw }; }
 /** El sofá del fuego, en el mundo: la cadera de él al sentarse y hacia dónde mira. */
 export function lapSofa(house: Item) {
   return { ...toWorld(house, LAP_SOFA.x, LAP_SOFA.z), yaw: house.r + LAP_SOFA.yaw };
@@ -104,6 +106,7 @@ export function cottageWalls(item: Item): Obstacle[] {
     box(LAP_SOFA.x + 0.12, LAP_SOFA.z, 0.48, SOFA.length / 2 + 0.12),
     box(SIDE_SOFA.x, SIDE_SOFA.z - 0.12, SOFA.length / 2 + 0.12, 0.48),
     box(TEA_TABLE.x, TEA_TABLE.z, 0.36, 0.36),
+    box(JUKEBOX_AT.x, JUKEBOX_AT.z, .26, .5),
     box(4, 2.3, 0.8, 0.8),
     box(4, 1.18, 0.77, 0.2),
     box(4, 3.42, 0.77, 0.2),
@@ -167,7 +170,7 @@ export function bedExit(bed: Item, seat: 0 | 1) {
 /** Los asientos de la casa: los dos sofás de la sala, los bancos del desayuno y el del porche. */
 export function cabinBenches(house: Item) {
   return [
-    ...[LAP_SOFA, SIDE_SOFA].map(sofa => ({ ...toWorld(house, sofa.x, sofa.z), r: house.r + sofa.yaw })),
+    ...[LAP_SOFA, SIDE_SOFA].map(sofa => ({ ...toWorld(house, sofa.x, sofa.z), r: house.r + sofa.yaw, ...(sofa === SIDE_SOFA ? { exitSideways: true, exitSide: -1 as const } : {}) })),
     ...[-1, 1].map(side => ({ ...toWorld(house, 4, 2.3 + side * 1.12), r: house.r + (side === 1 ? Math.PI : 0), exitSideways: true })),
     { ...toWorld(house, -4.4, COTTAGE.depth / 2 + COTTAGE.porch / 2), r: house.r },
   ];

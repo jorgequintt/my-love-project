@@ -343,6 +343,28 @@ export class CharacterRig {
     for (const side of ['Left', 'Right'] as const) this.arms[side].goal *= amount;
   }
 
+  /** Keep contact relative to the partner while bodies change position. */
+  captureArmContacts(anchor: Matrix4) {
+    const inverse = anchor.clone().invert();
+    return Object.fromEntries((['Left', 'Right'] as const).map(side => {
+      const arm = this.arms[side];
+      return [side, { target: arm.target.clone().applyMatrix4(inverse), goal: arm.goal, grip: arm.grip.clone(), gripGoal: arm.gripGoal, bend: arm.bendGoal.clone(), hand: arm.handGoal.clone(), curl: arm.curl }];
+    })) as Record<Side, { target: Vector3; goal: number; grip: Vector3; gripGoal: number; bend: Vector3; hand: Vector3; curl: number }>;
+  }
+
+  blendArmContacts(previous: ReturnType<CharacterRig['captureArmContacts']>, anchor: Group, amount: number) {
+    for (const side of ['Left', 'Right'] as const) {
+      const arm = this.arms[side], from = previous[side];
+      arm.target.lerpVectors(anchor.localToWorld(from.target.clone()), arm.target, amount);
+      arm.goal = from.goal + (arm.goal - from.goal) * amount;
+      arm.grip.lerpVectors(from.grip, arm.grip, amount).normalize();
+      arm.gripGoal = from.gripGoal + (arm.gripGoal - from.gripGoal) * amount;
+      arm.bendGoal.lerpVectors(from.bend, arm.bendGoal, amount);
+      arm.handGoal.lerpVectors(from.hand, arm.handGoal, amount);
+      arm.curl = from.curl + (arm.curl - from.curl) * amount;
+    }
+  }
+
   // `grip`: la mano va tomada de otra, con la palma mirando hacia ahí (de palma a palma, dedos arriba y entrelazados).
   // `extra`: el codo, el giro de la mano y los dedos como los dejó el editor de poses (si no, los del estilo).
   /** Dónde están las manos ahora (el medio de las dos), en el mundo: para poner encima lo que se carga. */

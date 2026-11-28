@@ -254,3 +254,178 @@ test('tackle corrections apply fully at time zero and during the fall in the rea
     assert.equal(authoredPoses.timelines, undefined);
   } finally { replacePoseLibrary(saved); }
 });
+
+test('standing chains retain full arm contact and the previous pose on the first frame', () => {
+  const saved = structuredClone(authoredPoses);
+  try {
+    replacePoseLibrary({ version: 1, poses: {} });
+    for (const [from, to] of [['abrazo', 'beso'], ['manos', 'abrazo'], ['beso', 'manos']]) {
+      const { rigs, animator, together } = settle(from);
+      const anchors = rigs.map(rig => rig.root.matrixWorld.clone());
+      const contacts = rigs.map((rig, i) => rig.captureArmContacts(anchors[1 - i]));
+      const changed = { ...together, kind: to, startedAt: 9 };
+      step(rigs, animator, changed, 0);
+      rigs.forEach((rig, i) => {
+        const actual = rig.captureArmContacts(rigs[1 - i].root.matrixWorld);
+        for (const side of ['Left', 'Right']) {
+          assert(actual[side].goal > .99, `${from} -> ${to}: arm released`);
+          assert(actual[side].target.distanceTo(contacts[i][side].target) < 1e-5, `${from} -> ${to}: contact jumped ${actual[side].target.distanceTo(contacts[i][side].target)}: ${actual[side].target.toArray()} vs ${contacts[i][side].target.toArray()}`);
+        }
+      });
+      for (let n = 1; n <= 60; n++) step(rigs, animator, changed, n / 60);
+      assert(rigs.every(rig => Number.isFinite(rig.root.position.x)));
+    }
+  } finally { replacePoseLibrary(saved); }
+});
+
+test('walking to bed stays upright and does not apply the saved lying pose before arrival', () => {
+  const saved = structuredClone(authoredPoses);
+  try {
+    replacePoseLibrary({ version: 1, poses: { 'cama:0': [{ root: { position: [0, .5, 0] } }, {}] } });
+    const rigs = makeRigs(), animator = new TogetherAnimator(); rigs.forEach(rig => { rig.capturePoseBaseline = true; });
+    const approach = { paths: [[{ x: -2, z: 1 }, { x: -1.2, z: .3 }], [{ x: 2, z: 1 }, { x: 1.2, z: .3 }]], yaws: [0, 0], facing: [-Math.PI / 2, Math.PI / 2], duration: 2 };
+    const together = { kind: 'cama', variant: 0, x: 0, z: 0, yaw: 0, startedAt: 1, approach };
+    for (const time of [-2.2, -1, -.01]) {
+      step(rigs, animator, together, time);
+      rigs.forEach(rig => {
+        assert(new Vector3(0, 1, 0).applyQuaternion(rig.root.quaternion).y > .999);
+        assert(Math.abs(rig.root.position.y) < 1e-6);
+        const arms = rig.captureArmContacts(rig.root.matrixWorld);
+        assert.equal(arms.Left.goal, 0); assert.equal(arms.Right.goal, 0);
+      });
+      assert.equal(togetherShot(together, time, 0, new Vector3(), new Vector3(), OPEN_WORLD), false);
+    }
+  } finally { replacePoseLibrary(saved); }
+});
+
+test('walking to a seat stays upright; changing between sitting and lap never stands them up or jumps roots', () => {
+  const saved = structuredClone(authoredPoses);
+  replacePoseLibrary({ version: 1, poses: {} });
+  try {
+    const rigs = makeRigs(), animator = new TogetherAnimator();
+    const seating = { spots: [{ x: -.22, z: 0, yaw: 0, bench: 0 }, { x: .22, z: 0, yaw: 0, bench: 0 }] };
+    const approach = { paths: [[{ x: -1, z: 2 }, { x: -.22, z: .62 }], [{ x: 1, z: 2 }, { x: .22, z: .62 }]], yaws: [0, 0], facing: [0, 0], duration: 2 };
+    const sitting = { kind: 'sentados', variant: 0, yaw: 0, x: 0, z: 0, startedAt: 1, seating, approach };
+    for (let n = -120; n < 0; n++) {
+      step(rigs, animator, sitting, n / 60);
+      rigs.forEach(rig => assert.equal(rig.sitting, false));
+    }
+    for (let n = 0; n < 150; n++) step(rigs, animator, sitting, n / 60);
+    rigs.forEach(rig => assert(rig.sitting));
+    const lap = { ...sitting, kind: 'regazo', x: -.22, startedAt: 2, approach: undefined };
+    const beside = { ...sitting, startedAt: 3, approach: undefined };
+    for (const next of [lap, beside]) {
+      let previous = rigs.map(rig => rig.root.position.clone());
+      for (let n = 0; n < 120; n++) {
+        step(rigs, animator, next, n / 60);
+        rigs.forEach((rig, i) => {
+          assert(rig.sitting, 'seated blend must stay seated');
+          assert(rig.root.position.distanceTo(previous[i]) < .06, `root jumped at ${next.kind}/${n}`);
+        });
+        previous = rigs.map(rig => rig.root.position.clone());
+      }
+    }
+  } finally { replacePoseLibrary(saved); }
+});
+
+test('seat, lap and campfire leave the camera position and target under player control', () => {
+  for (const kind of ['sentados', 'regazo', 'fogata']) {
+    const position = new Vector3(8, 6, 9), look = new Vector3(1, .5, 2);
+    assert.equal(togetherShot({ kind, x: 0, z: 0, yaw: 1, startedAt: 1, variant: 0 }, 5, 0, position, look, OPEN_WORLD), false);
+    assert.deepEqual(position.toArray(), [8, 6, 9]); assert.deepEqual(look.toArray(), [1, .5, 2]);
+  }
+});
+
+test('both seated characters rest their hands over their thighs, including after returning from lap', () => {
+  const saved = structuredClone(authoredPoses);
+  replacePoseLibrary({ version: 1, poses: {} });
+  try {
+    for (const yaw of [0, Math.PI / 2]) {
+      const { rigs, animator, together } = settle('sentados', 0, yaw);
+      const checkHands = () => rigs.forEach(rig => {
+        const hips = bone(rig, 'Hips'), forward = face(rig);
+        for (const side of ['Left', 'Right']) {
+          const hand = bone(rig, `${side}Hand`), delta = hand.clone().sub(hips);
+          assert(delta.dot(forward) > .14 * rig.height, 'hand must rest forward over the thigh');
+          assert(hand.y > hips.y, 'hand must stay above the lap, not hanging beside the body');
+        }
+      });
+      checkHands();
+      const lap = { ...together, kind: 'regazo', startedAt: 2 };
+      for (let n = 0; n < 180; n++) step(rigs, animator, lap, n / 60);
+      const beside = { ...together, startedAt: 3 };
+      for (let n = 0; n < 180; n++) step(rigs, animator, beside, n / 60);
+      checkHands();
+    }
+  } finally { replacePoseLibrary(saved); }
+});
+
+test('the seated shoulder pose leans toward him, keeps his hand on her shoulder, and releases cleanly', () => {
+  const saved = structuredClone(authoredPoses);
+  replacePoseLibrary({ version: 1, poses: {} });
+  try {
+    for (const yaw of [0, Math.PI / 2]) {
+      const { rigs, animator, together } = settle('sentados', 0, yaw);
+      const head = bone(rigs[1], 'Head'), roots = rigs.map(rig => rig.root.position.clone());
+      const toward = roots[0].clone().sub(roots[1]).normalize();
+      const shoulder = { ...together, variant: 1 };
+      for (let n = 0; n < 180; n++) step(rigs, animator, shoulder, 8 + n / 60);
+      assert(bone(rigs[1], 'Head').sub(head).dot(toward) > .03, 'her head leans toward his shoulder');
+      rigs.forEach((rig, i) => { assert(rig.sitting); assert(rig.root.position.distanceTo(roots[i]) < 1e-5); });
+      // (Ella a la derecha de él, como en los bancos: la mano derecha de él en el hombro derecho de ella.)
+      const hand = bone(rigs[0], 'RightHand'), farShoulder = bone(rigs[1], 'RightUpperArm');
+      assert(hand.distanceTo(farShoulder) < .18, 'his inside arm supports her far shoulder');
+      const upright = { ...together, variant: 0 };
+      for (let n = 0; n < 180; n++) step(rigs, animator, upright, 11 + n / 60);
+      assert(bone(rigs[1], 'Head').distanceTo(head) < .015, 'no persistent lean after sitting upright again');
+    }
+  } finally { replacePoseLibrary(saved); }
+});
+
+
+test('the shoulder entry in the bone editor uses its own saved pose, also on independent seats', async () => {
+  const { SeatedPoseAnimator, seatedSideToward } = await server.ssrLoadModule('/src/couple/seatedArms.ts');
+  const { poseId } = await server.ssrLoadModule('/src/couple/poseLibrary.ts');
+  assert.equal(poseId({ kind: 'sentados', variant: 1 }), 'sentados:hombro');
+  assert.equal(poseId({ kind: 'sentados', variant: 0 }), 'sentados');
+  const saved = structuredClone(authoredPoses), q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .3);
+  try {
+    replacePoseLibrary({ version: 1, poses: { 'sentados:hombro': [{}, { bones: { Head: q.toArray() } }] } });
+    const { rigs, animator, together } = settle('sentados', 1);
+    rigs.forEach(rig => { rig.capturePoseBaseline = true; });
+    step(rigs, animator, together, 8);
+    let expected = rigs[1].poseBaseline.bones.Head.rotation.clone().multiply(q);
+    assert(rigs[1].editableBone('Head').quaternion.angleTo(expected) < 1e-6);
+    const seats = [{ x: -.22, z: 0, yaw: 0, bench: 0 }, { x: .22, z: 0, yaw: 0, bench: 0 }];
+    const state = { bodies: seats.map((pos, i) => ({ pos, seat: i, cuddling: i === 1 })), holding: false };
+    const native = new SeatedPoseAnimator();
+    const frame = () => {
+      rigs.forEach((rig, i) => {
+        rig.root.position.set(seats[i].x, 0, seats[i].z); rig.root.rotation.set(0, 0, 0);
+        rig.setSitting(true); rig.setLean(i === 1 && state.bodies[1].cuddling ? seatedSideToward(rig, rigs[0]) : 0);
+        rig.animate({ mode: 'walk', speed: 0 }, 1 / 60);
+      });
+      native.apply(rigs, state, seats, 1 / 60);
+      rigs.forEach(rig => rig.applyArmIK(1 / 60));
+    };
+    for (let n = 0; n < 180; n++) frame();
+    expected = rigs[1].poseBaseline.bones.Head.rotation.clone().multiply(q);
+    assert(rigs[1].editableBone('Head').quaternion.angleTo(expected) < 1e-6, 'native seats must use the same shoulder correction as the editor');
+    state.bodies[1].cuddling = false;
+    for (let n = 0; n < 180; n++) frame();
+    assert(rigs[1].editableBone('Head').quaternion.angleTo(rigs[1].poseBaseline.bones.Head.rotation) < 1e-6, 'shoulder corrections release on sitting upright');
+  } finally { replacePoseLibrary(saved); }
+});
+
+
+test('seat and shoulder inputs reach the room immediately even without movement', async () => {
+  globalThis.location = new URL('http://localhost:5208/');
+  const { Connection } = await server.ssrLoadModule('/src/net/Connection.ts');
+  delete globalThis.location;
+  const sent = [], net = Object.create(Connection.prototype);
+  Object.assign(net, { lastInputKey: '', lastInputSentAt: 0, inputSeq: 0, send: message => sent.push(message) });
+  const input = { move: { x: 0, z: 0 }, offerHand: false, seat: null, cuddle: false };
+  net.sendInput(input); net.sendInput({ ...input, seat: 0 }); net.sendInput({ ...input, seat: 0, cuddle: true }); net.sendInput({ ...input, seat: 0, cuddle: true });
+  assert.equal(sent.length, 3, 'only identical inputs wait for a heartbeat');
+  assert.deepEqual(sent.map(message => [message.input.seat, message.input.cuddle]), [[null, false], [0, false], [0, true]]);
+});

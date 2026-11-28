@@ -28,22 +28,25 @@ const nameOf = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
 export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat: Seat; mailbox: Item | null; chest: Item | null }) {
   useSyncExternalStore(keep.subscribe, keep.getVersion);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [near, setNear] = useState<{ kind: 'note' | 'own-note' | 'mailbox' | 'chest'; key?: string } | null>(null);
+  const [near, setNear] = useState<{ kind: 'note' | 'own-note' | 'mailbox' | 'chest'; key?: string; x: number; z: number } | null>(null);
 
   // Qué hay cerca, unas veces por segundo.
   useEffect(() => {
     const timer = window.setInterval(() => {
       const x = coupleView.x[seat];
       const z = coupleView.z[seat];
-      let best: { kind: 'note' | 'own-note'; key: string; d: number } | null = null;
+      let best: { kind: 'note' | 'own-note' | 'mailbox' | 'chest'; key?: string; x: number; z: number; d: number } | null = null;
       for (const note of worldNotes(keep)) {
         const d = Math.hypot(note.x - x, note.z - z);
-        if (d < NEAR_NOTE && (!best || d < best.d)) best = { kind: note.by === seat ? 'own-note' : 'note', key: note.key, d };
+        if (d < NEAR_NOTE && (!best || d < best.d)) best = { kind: note.by === seat ? 'own-note' : 'note', key: note.key, x: note.x, z: note.z, d };
       }
-      if (best) return setNear((now) => (now?.key === best!.key && now.kind === best!.kind ? now : { kind: best!.kind, key: best!.key }));
-      const closeTo = (item: Item | null, reach: number) => item !== null && Math.hypot(item.x - x, item.z - z) < reach;
-      const next = closeTo(mailbox, NEAR_THING) ? 'mailbox' : NOTES && closeTo(chest, NEAR_THING) ? 'chest' : null;
-      setNear((now) => (now?.kind === next && !now?.key ? now : next ? { kind: next } : null));
+      for (const [kind, item] of [['mailbox', mailbox], ['chest', NOTES ? chest : null]] as const) {
+        if (!item) continue;
+        const d = Math.hypot(item.x - x, item.z - z);
+        if (d < NEAR_THING && (!best || d < best.d)) best = { kind, x: item.x, z: item.z, d };
+      }
+      const next = best;
+      setNear(now => now?.kind === next?.kind && now?.key === next?.key && now?.x === next?.x && now?.z === next?.z ? now : next);
     }, 250);
     return () => window.clearInterval(timer);
   }, [keep, seat, mailbox, chest]);
@@ -68,7 +71,7 @@ export function NotesUI({ keep, seat, mailbox, chest }: { keep: KeepStore; seat:
   const nearIcon = !near ? '' : near.kind === 'note' ? '💌' : near.kind === 'own-note' ? '📝' : near.kind === 'mailbox' ? '📬' : '🧰';
   const nearLabel = !near ? null : near.kind === 'note' ? 'Leer la notita' : near.kind === 'own-note' ? 'Tu notita' : near.kind === 'mailbox' ? (unread > 0 ? `Buzón (${unread})` : 'Buzón') : 'El cofre';
 
-  useContextAction(!sheet && nearLabel ? { id: 'cerca', icon: nearIcon, label: nearLabel, priority: 4, run: openNear } : null);
+  useContextAction(!sheet && nearLabel ? { id: 'cerca', icon: nearIcon, label: nearLabel, priority: 4, distance: () => near ? Math.hypot(near.x - coupleView.x[seat], near.z - coupleView.z[seat]) : Infinity, run: openNear } : null);
 
   return (
     <>

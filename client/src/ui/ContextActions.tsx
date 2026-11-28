@@ -1,3 +1,4 @@
+import { orderContextActions } from './contextOrder';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { COLORS, PALETTE, SANS, alpha } from './theme';
 
@@ -5,9 +6,9 @@ import { COLORS, PALETTE, SANS, alpha } from './theme';
  * Lo que se puede hacer donde uno está (CV-12; Jorge, 27 nov: «plantar una flor, acostarse y decorar están todos en
  * lugares distintos»): sentarse, acostarse, decorar, plantar una flor, leer una notita, abrir un regalito, el buzón, el
  * cofre… Cada parte del juego avisa aquí lo suyo, y sale siempre en el mismo lugar: un botón amarillo con ícono, entre el
- * joystick y la mano, al medio. Si hay varias, la más importante, y «⋯» para elegir otra.
+ * joystick y la mano, al medio. Si hay varias, la del objeto más cercano, y «⋯» para elegir otra.
  */
-export type ContextAction = { id: string; icon: string; label: string; priority: number; run: () => void };
+export type ContextAction = { id: string; icon: string; label: string; priority: number; distance?: () => number; run: () => void };
 
 const actions = new Map<string, ContextAction>();
 const listeners = new Set<() => void>();
@@ -27,25 +28,34 @@ const subscribe = (listener: () => void) => {
 export function useContextAction(action: ContextAction | null) {
   const run = useRef(action?.run);
   run.current = action?.run;
+  const distance = useRef(action?.distance);
+  distance.current = action?.distance;
+  const measured = action?.distance !== undefined;
   const id = action?.id;
   const label = action?.label;
   const icon = action?.icon;
   const priority = action?.priority;
   useEffect(() => {
     if (!id || label === undefined || icon === undefined || priority === undefined) return;
-    actions.set(id, { id, label, icon, priority, run: () => run.current?.() });
+    actions.set(id, { id, label, icon, priority, ...(measured ? { distance: () => distance.current?.() ?? Infinity } : {}), run: () => run.current?.() });
     changed();
     return () => {
       actions.delete(id);
       changed();
     };
-  }, [id, label, icon, priority]);
+  }, [id, label, icon, priority, measured]);
 }
 
 export function ContextSlot() {
-  useSyncExternalStore(subscribe, () => version);
+  const actionVersion = useSyncExternalStore(subscribe, () => version);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!actions.size) return;
+    const timer = window.setInterval(() => setTick(n => n + 1), 250);
+    return () => window.clearInterval(timer);
+  }, [actionVersion]);
   const [more, setMore] = useState(false);
-  const list = [...actions.values()].sort((a, b) => b.priority - a.priority);
+  const list = orderContextActions([...actions.values()]);
   useEffect(() => {
     if (list.length < 2) setMore(false);
   }, [list.length]);

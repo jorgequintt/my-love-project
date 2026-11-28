@@ -1,3 +1,6 @@
+import { SEAT_ENTRY_SECONDS, SEAT_UPRIGHT, SEAT_SHOULDER, seatedPair, seatingAnchor } from '@shared/seating.ts';
+import type { BenchSpot } from '@shared/benches.ts';
+import { AUTO_APPROACH_REACH } from '@shared/approach.ts';
 import { BED_ENTRY_SECONDS } from '../couple/bedEntry';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { KeepStore } from '../keep/store';
@@ -6,7 +9,6 @@ import { PICNIC_SPREAD_S } from '../couple/picnicSpread';
 import { DISPLAY_NAMES, type Seat } from '@shared/protocol.ts';
 import { BED_POSES, BED_REACH, FIRE_REACH, TOGETHER_REACH, TUMBAR_LOCK_S, PICNIC_LIE, PICNIC_MEAL, PICNIC_SIT, canChainTogether, isProposedTogether, isTogetherEnabled, type TogetherKind } from '@shared/together.ts';
 import type { Item } from '@shared/world/types.ts';
-import { LAP_REACH } from '@shared/world/cottage.ts';
 import { campfire, eatMarshmallow } from '../couple/campfire';
 import { biteSandwich, hasSandwich } from '../couple/picnicFood';
 import { coupleView } from '../couple/Couple';
@@ -31,8 +33,6 @@ const OPTIONS: Option[] = [
   { kind: 'tumbar', icon: '💥', label: 'Que me tumbe', only: 0 },
   { kind: 'cama', icon: '🛏️', label: 'Un ratito juntos' },
   { kind: 'fogata', icon: '🔥', label: 'Fogata' },
-  { kind: 'regazo', icon: '🛋️', label: 'En mis piernas', only: 0 },
-  { kind: 'regazo', icon: '🛋️', label: 'En tus piernas', only: 1 },
   { kind: 'farolitos', icon: '🏮', label: 'Farolitos' },
 ];
 const name = (seat: Seat) => DISPLAY_NAMES[seat === 0 ? 'el' : 'ella'];
@@ -44,18 +44,22 @@ const INVITE: Partial<Record<TogetherKind, [string, string]>> = {
   picnic: ['quiere hacer un picnic contigo', 'Acostarnos 🧺'],
   cama: ['te invita a un ratito de calma, abrazados', 'Contigo ♡'],
   fogata: ['quiere tostar malvaviscos contigo', 'Vamos 🔥'],
-  regazo: ['te quiere en sus piernas, junto al fuego', 'Sí ♡'],
+  sentados: ['quiere sentarse contigo', 'Sentarnos ♡'],
+  regazo: ['te quiere en sus piernas', 'Sí ♡'],
   tumbar: ['quiere que te lances encima y lo llenes de besos', '¡Al ataque! 💥'],
   farolitos: ['quiere soltar farolitos contigo', 'Sí ✨'],
 };
-const LEAVE: Partial<Record<TogetherKind, string>> = { manos: 'Soltarnos', abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo', regazo: 'Levantarnos' };
+const LEAVE: Partial<Record<TogetherKind, string>> = { manos: 'Soltarnos', abrazo: 'Soltar', picnic: 'Levantarnos', cama: 'Levantarnos', cargar: 'Bajarla', tumbar: 'Levantarme', fogata: 'Levantarnos', farolitos: 'Listo', regazo: 'Levantarnos', sentados: 'Levantarnos' };
 
 const canTogetherHere = (net: Connection) => net.seat !== null && !net.solo && net.connected[net.seat === 0 ? 1 : 0];
 
-export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fire, lap, keep }: { net: Connection; hidden: boolean; busyElsewhere?: boolean; bed: Item | null; fire: { x: number; z: number } | null; lap?: { x: number; z: number } | null; keep?: KeepStore }) {
+export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fire, seats = [], keep }: { net: Connection; hidden: boolean; busyElsewhere?: boolean; bed: Item | null; fire: { x: number; z: number } | null; seats?: readonly BenchSpot[]; keep?: KeepStore }) {
   useConnection(net);
   const [open, setOpen] = useState(false);
   const [wish, setWish] = useState('');
+  const [unavailable, setUnavailable] = useState('');
+  useEffect(() => net.onMessage(message => { if (message.type === 'interactionUnavailable') setUnavailable(message.reason); }), [net]);
+  useEffect(() => { if (!unavailable) return; const timer = window.setTimeout(() => setUnavailable(''), 4500); return () => clearTimeout(timer); }, [unavailable]);
   // La distancia entre los dos cambia sin avisar a la interfaz: se mira unas veces por segundo.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -72,23 +76,26 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
     return () => { delete document.body.dataset.juntos; delete document.body.dataset.cargando; };
   }, [busy, carryMovement]);
 
-  const bedNearby = !!bed && [0, 1].every(i => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= BED_REACH);
+  const distanceTo = (at: { x: number; z: number }) => () => net.seat === null ? Infinity : Math.hypot(coupleView.x[net.seat] - at.x, coupleView.z[net.seat] - at.z);
+  const bedNearby = !!bed && [0, 1].every(i => Math.hypot(coupleView.x[i] - bed.x, coupleView.z[i] - bed.z) <= AUTO_APPROACH_REACH) && net.seat !== null && Math.hypot(coupleView.x[net.seat] - bed.x, coupleView.z[net.seat] - bed.z) <= BED_REACH + 1.5;
   const canRest = net.seat !== null && !net.solo && net.connected[net.seat === 0 ? 1 : 0] && bedNearby;
   useContextAction(!hidden && !net.together && !net.proposal && canRest
-    ? { id: 'descansar-juntos', icon: '♡', label: 'Un ratito juntos', priority: 8, run: () => net.send({ type: 'propose', kind: 'cama' }) }
+    ? { id: 'descansar-juntos', icon: '♡', label: 'Un ratito juntos', priority: 8, distance: distanceTo(bed!), run: () => net.send({ type: 'propose', kind: 'cama' }) }
     : null);
-  // Junto al sofá del fuego (los dos cerca), «En mis piernas» también sale en el botón de acción (Jorge, 27 nov: «¿cómo
-  // puedo hacer que se siente en mis piernas? No veo opción»).
-  const lapNearby = !!lap && [0, 1].every((i) => Math.hypot(coupleView.x[i] - lap.x, coupleView.z[i] - lap.z) <= LAP_REACH);
-  // (También sentados en el sofá: ahí es donde se le ocurre a uno.)
-  useContextAction(!busyElsewhere && !net.together && !net.proposal && canTogetherHere(net) && lapNearby
-    ? { id: 'en-mis-piernas', icon: '🛋️', label: net.seat === 0 ? 'En mis piernas' : 'En tus piernas', priority: 9, run: () => net.send({ type: 'propose', kind: 'regazo' }) }
-    : null);
+  const bodies = [0, 1].map(i => ({ pos: { x: coupleView.x[i], z: coupleView.z[i] }, seat: coupleView.seat[i] }));
+  const lapSeating = seatedPair(seats, bodies);
+  const lapReady = !!lapSeating;
+  useContextAction(!busyElsewhere && !net.together && !net.proposal && canTogetherHere(net) && lapReady
+    ? { id: 'en-mis-piernas', icon: '🛋️', label: net.seat === 0 ? 'En mis piernas' : 'En tus piernas', priority: 9, distance: distanceTo(seatingAnchor(lapSeating!)), run: () => net.send({ type: 'propose', kind: 'regazo' }) } : null);
+  const fireNearby = !!fire && net.seat !== null && Math.hypot(coupleView.x[net.seat] - fire.x, coupleView.z[net.seat] - fire.z) <= FIRE_REACH && [0, 1].every(i => Math.hypot(coupleView.x[i] - fire.x, coupleView.z[i] - fire.z) <= AUTO_APPROACH_REACH);
+  useContextAction(!hidden && !busy && !net.proposal && canTogetherHere(net) && fireNearby ? { id: 'fogata-juntos', icon: '🔥', label: 'Fogata juntos', priority: 7, distance: distanceTo(fire!), run: () => net.send({ type: 'propose', kind: 'fogata' }) } : null);
   const me = net.seat;
   if (me === null || net.solo) return null;
   const other: Seat = me === 0 ? 1 : 0;
   const proposal = net.proposal;
   const together = net.together;
+
+  if (unavailable) return <div style={toast} role="status">{unavailable}</div>;
 
   if (proposal && isProposedTogether(proposal.kind)) {
     if (proposal.from === other) {
@@ -96,7 +103,7 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
       return (
         <div style={card}>
           <p style={cardText}>
-            {name(other)} {question}
+            {name(other)} {proposal.kind === 'regazo' && proposal.from === 1 ? 'quiere sentarse en tus piernas' : question}
           </p>
           <div style={row}>
             <button style={secondary} onClick={() => net.send({ type: 'respond', accept: false })}>
@@ -122,7 +129,18 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
   if (together) {
     const t = (net.serverNow() - together.startedAt) / 1000;
     const label = LEAVE[together.kind];
+    if (together.approach && t < 0) return <div style={leaveRow} onPointerDown={e => e.stopPropagation()}><span style={{ ...leaveInRow, border: 'none', background: COLORS.overlay }} role="status">Acercándonos…</span><button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>Cancelar</button></div>;
     const mine = together.kind === 'cargar' ? me === 0 : together.kind === 'tumbar' ? me === 0 && t > TUMBAR_LOCK_S : together.kind !== 'beso';
+    if (together.kind === 'sentados' || together.kind === 'regazo') {
+      const settled = t >= SEAT_ENTRY_SECONDS;
+      return <div style={{ ...leaveRow, width: 'calc(100vw - 24px)', maxWidth: 430, justifyContent: 'center', flexWrap: 'wrap' }} onPointerDown={e => e.stopPropagation()}>
+        <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>Levantarnos</button>
+        {together.kind === 'sentados' && <button style={leaveInRow} aria-pressed={together.variant === SEAT_SHOULDER} disabled={!settled} onClick={() => net.send({ type: 'togetherVariant', variant: together.variant === SEAT_SHOULDER ? SEAT_UPRIGHT : SEAT_SHOULDER })}>{together.variant === SEAT_SHOULDER ? 'Enderezarnos' : me === 0 ? 'En mi hombro' : 'En tu hombro'}</button>}
+        <button style={{ ...leaveInRow, background: COLORS.candle, color: COLORS.onCandle, opacity: settled ? 1 : .45 }} disabled={!settled} onClick={() => net.send({ type: 'propose', kind: together.kind === 'regazo' ? 'sentados' : 'regazo' })}>
+          {together.kind === 'regazo' ? 'Sentarnos al lado' : me === 0 ? 'En mis piernas' : 'En tus piernas'}
+        </button>
+      </div>;
+    }
     if (together.kind === 'farolitos' && keep) {
       // Cada uno escribe su deseo (secreto: el otro no lo ve) y suelta su farolito.
       const mine = lanternHands.released[me];
@@ -176,7 +194,7 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
       return (
         <>
           {event && <div style={toast}>{event.kind === 'burnt' ? '¡Se quemó! 😂' : event.perfect ? '¡Perfecto! 😋' : 'Mmm 😊'}</div>}
-          <div style={leaveRow}>
+          <div style={{ ...leaveRow, width: 'calc(100vw - 24px)', maxWidth: 430, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button style={leaveInRow} onClick={() => net.send({ type: 'togetherEnd' })}>
               {label}
             </button>
@@ -192,6 +210,7 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
             <button style={{ ...leaveInRow, opacity: ready ? 1 : 0.45 }} disabled={!ready} onClick={() => eatMarshmallow(net, me)}>
               Comer 😋
             </button>
+            <button style={leaveInRow} disabled={t < SEAT_ENTRY_SECONDS} onClick={() => net.send({ type: 'propose', kind: 'regazo' })}>{me === 0 ? 'En mis piernas' : 'En tus piernas'}</button>
           </div>
         </>
       );
@@ -265,8 +284,7 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
   const here = net.connected[other];
   // La cama solo aparece en el menú junto a la cama (los dos cerca).
   const nearBed = bedNearby;
-  const nearFire = !!fire && [0, 1].every((i) => Math.hypot(coupleView.x[i] - fire.x, coupleView.z[i] - fire.z) <= FIRE_REACH);
-  const nearLap = !!lap && [0, 1].every((i) => Math.hypot(coupleView.x[i] - lap.x, coupleView.z[i] - lap.z) <= LAP_REACH);
+  const nearFire = fireNearby;
   const choose = (option: Option) => {
     setOpen(false);
     if (option.kind === 'cargar' || (option.kind === 'tumbar' && me === 1)) net.send({ type: 'together', kind: option.kind });
@@ -281,13 +299,12 @@ export function TogetherControls({ net, hidden, busyElsewhere = hidden, bed, fir
       {open && (
         <div style={menu} onPointerDown={(e) => e.stopPropagation()}>
           {OPTIONS.filter((option) => isTogetherEnabled(option.kind) && (option.only === undefined || option.only === me) && (option.kind !== 'cama' || nearBed) && (option.kind !== 'fogata' || nearFire)).map((option) => {
-            const near = here && (option.kind === 'cama' ? nearBed : option.kind === 'fogata' ? nearFire : option.kind === 'regazo' ? nearLap : distance <= TOGETHER_REACH[option.kind]);
+            const near = here && (option.kind === 'cama' ? nearBed : option.kind === 'fogata' ? nearFire : distance <= TOGETHER_REACH[option.kind]);
             return (
               <button key={option.kind + option.label} style={menuItem(near)} disabled={!near} onClick={() => choose(option)}>
                 <span style={{ fontSize: 20 }}>{option.icon}</span>
                 <span>
                   {option.label}
-                  {option.kind === 'regazo' && !nearLap && <span style={where}>en el sofá del fuego</span>}
                 </span>
               </button>
             );
@@ -350,7 +367,6 @@ const menuItem = (enabled: boolean): CSSProperties => ({
   font: `600 15px ${SANS}`,
   textAlign: 'left',
 });
-const where: CSSProperties = { display: 'block', font: `11px ${SANS}`, color: COLORS.muted };
 const hint: CSSProperties = { margin: '2px 4px 0', color: COLORS.muted, font: `12px ${SANS}`, minHeight: 14 };
 
 const bottom = 'calc(max(24px, env(safe-area-inset-bottom)) + 68px)';

@@ -3,7 +3,7 @@ import saved from './authoredPoses.json';
 import type { HumanoidBoneName } from '../characters/bones';
 import type { Together } from '@shared/together.ts';
 
-export type PoseId = 'vals' | 'manos' | 'beso' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama:0' | 'cama:1' | 'cama:2' | 'fogata' | 'farolitos' | 'regazo' | 'picnic:sentados' | 'picnic:comer';
+export type PoseId = 'vals' | 'manos' | 'beso' | 'abrazo' | 'picnic' | 'cargar' | 'tumbar' | 'cama:0' | 'cama:1' | 'cama:2' | 'fogata' | 'farolitos' | 'regazo' | 'picnic:sentados' | 'picnic:comer' | 'sentados' | 'sentados:hombro';
 export type EditableBone = HumanoidBoneName | 'Hair';
 export type Effector = 'LeftHand' | 'RightHand' | 'LeftFoot' | 'RightFoot';
 export type Triple = [number, number, number];
@@ -19,7 +19,7 @@ export type PoseKeyframe = { time: number; pair: PairCorrection };
 export type PoseLibrary = { version: 1; poses: Partial<Record<PoseId, PairCorrection>>; timelines?: { tumbar?: PoseKeyframe[] } };
 export const authoredPoses: PoseLibrary = structuredClone(saved) as PoseLibrary;
 export const savedAuthoredPoses: PoseLibrary = structuredClone(saved) as PoseLibrary;
-export const poseId = (t: Pick<Together, 'kind' | 'variant'>): PoseId => t.kind === 'cama' ? `cama:${Math.max(0, Math.min(2, t.variant)) as 0 | 1 | 2}` : t.kind === 'picnic' && t.variant === 0 ? 'picnic:sentados' : t.kind === 'picnic' && t.variant === 1 ? 'picnic:comer' : t.kind;
+export const poseId = (t: Pick<Together, 'kind' | 'variant'>): PoseId => t.kind === 'cama' ? `cama:${Math.max(0, Math.min(2, t.variant)) as 0 | 1 | 2}` : t.kind === 'picnic' && t.variant === 0 ? 'picnic:sentados' : t.kind === 'picnic' && t.variant === 1 ? 'picnic:comer' : t.kind === 'sentados' && t.variant === 1 ? 'sentados:hombro' : t.kind;
 export function copyPoseLibrary(target: PoseLibrary, next: PoseLibrary) {
   target.poses = structuredClone(next.poses);
   if (next.timelines) target.timelines = structuredClone(next.timelines); else delete target.timelines;
@@ -66,5 +66,5 @@ export function blendCorrection(from: RigCorrection = {}, to: RigCorrection = {}
   return result;
 }
 
-export const POSE_LABELS: Record<PoseId, string> = { vals: 'Vals', manos: 'Tomarnos de las manos', beso: 'Beso', abrazo: 'Abrazo', picnic: 'Picnic · Acostados', cargar: 'Cargarla', tumbar: 'Ella lo tumba', 'cama:0': 'Cama · En tu pecho', 'cama:1': 'Cama · Cucharita', 'cama:2': 'Cama · Frente a frente', fogata: 'Fogata', farolitos: 'Farolitos (desactivados)', regazo: 'En sus piernas (sofá del fuego)', 'picnic:sentados': 'Picnic · Sentados', 'picnic:comer': 'Picnic · Comiendo sándwiches' };
+export const POSE_LABELS: Record<PoseId, string> = { vals: 'Vals', manos: 'Tomarnos de las manos', beso: 'Beso', abrazo: 'Abrazo', picnic: 'Picnic · Acostados', cargar: 'Cargarla', tumbar: 'Ella lo tumba', 'cama:0': 'Cama · En tu pecho', 'cama:1': 'Cama · Cucharita', 'cama:2': 'Cama · Frente a frente', fogata: 'Fogata', farolitos: 'Farolitos (desactivados)', regazo: 'En sus piernas', sentados: 'Sentados juntos', 'sentados:hombro': 'Sentados · Ella en mi hombro', 'picnic:sentados': 'Picnic · Sentados', 'picnic:comer': 'Picnic · Comiendo sándwiches' };
 export const BONE_LABELS: Record<EditableBone | 'Root', string> = { Root: 'Cuerpo completo', Hips: 'Cadera', Spine: 'Espalda', Chest: 'Pecho', Neck: 'Cuello', Head: 'Cabeza', Hair: 'Pelo', LeftUpperArm: 'Brazo izquierdo', LeftLowerArm: 'Codo izquierdo', LeftHand: 'Mano izquierda', RightUpperArm: 'Brazo derecho', RightLowerArm: 'Codo derecho', RightHand: 'Mano derecha', LeftUpperLeg: 'Muslo izquierdo', LeftLowerLeg: 'Rodilla izquierda', LeftFoot: 'Pie izquierdo', RightUpperLeg: 'Muslo derecho', RightLowerLeg: 'Rodilla derecha', RightFoot: 'Pie derecho' };

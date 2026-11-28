@@ -19,6 +19,9 @@ export class SongPlayer {
   private nextBeat = 0;
   private timer: number | null = null;
   private isPlaying = false;
+  private background: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private backgroundGeneration = 0;
+  private backgroundVolume = .45;
 
   constructor(config: DanceConfig) {
     this.config = config;
@@ -107,6 +110,7 @@ export class SongPlayer {
    */
   start(delaySeconds = DEFAULT_START_DELAY, config = this.config) {
     this.stop();
+    this.stopBackground();
     this.unlock();
     this.config = config;
     const context = this.context!;
@@ -152,6 +156,45 @@ export class SongPlayer {
       gain.gain.linearRampToValueAtTime(0.0001, now + Math.max(fadeOut, 0.05));
       source.stop(now + Math.max(fadeOut, 0.05) + 0.05);
     }
+  }
+
+  /** The rocola shares the decoded Fable buffer, without starting or changing the dance clock. */
+  async startBackground(offset: number, delay: number, volume: number) {
+    this.stopBackground(); this.backgroundVolume = volume;
+    const generation = this.backgroundGeneration, requested = performance.now();
+    this.unlock();
+    try {
+      if (!this.trackBytes) {
+        const response = await fetch('/audio/fable.m4a');
+        if (!response.ok) throw new Error('Fable no está disponible');
+        this.setTrack(await response.arrayBuffer());
+      }
+      this.decode(); await this.decoding;
+      const context = this.context!;
+      if (context.state !== 'running') await context.resume();
+      if (generation !== this.backgroundGeneration) return true;
+      if (!this.track) return false;
+      const elapsed = (performance.now() - requested) / 1000;
+      const seek = offset + Math.max(0, elapsed - delay);
+      if (seek >= this.track.duration) return true;
+      const source = context.createBufferSource(), gain = context.createGain(); source.buffer = this.track; source.loop = false;
+      gain.gain.value = 0; gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, this.backgroundVolume)), context.currentTime + .25);
+      source.connect(gain).connect(context.destination);
+      source.start(context.currentTime + Math.max(0, delay - elapsed), seek);
+      source.onended = () => { source.disconnect(); gain.disconnect(); if (this.background?.source === source) this.background = null; };
+      this.background = { source, gain }; return true;
+    } catch { return generation !== this.backgroundGeneration; }
+  }
+
+  setBackgroundVolume(volume: number) {
+    this.backgroundVolume = volume;
+    if (this.background && this.context) { this.background.gain.gain.cancelScheduledValues(this.context.currentTime); this.background.gain.gain.setTargetAtTime(Math.max(0, Math.min(1, volume)), this.context.currentTime, .08); }
+  }
+
+  stopBackground() {
+    this.backgroundGeneration++;
+    const previous = this.background; this.background = null;
+    if (previous && this.context) { const now = this.context.currentTime; previous.gain.gain.cancelScheduledValues(now); previous.gain.gain.setTargetAtTime(0, now, .04); try { previous.source.stop(now + .2); } catch { /* Already finished. */ } }
   }
 
   // Song time audible at `performanceTime` (same clock as performance.now() and event.timeStamp).

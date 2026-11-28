@@ -1,3 +1,5 @@
+import { SeatedPoseAnimator } from './seatedArms';
+import { seatingExit } from '@shared/seating.ts';
 import { authoredPoses, blendCorrection } from './poseLibrary';
 import { danceKissNear } from '@shared/danceEnding.ts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
@@ -118,7 +120,7 @@ const screenB = new Vector3();
 type Rigs = readonly [CharacterRig, CharacterRig];
 
 // Dónde se ve a cada uno ahora (no donde dice la simulación): para lo que va con ellos, como un animalito en brazos.
-export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6], hands: [new Vector3(), new Vector3()] };
+export const coupleView = { x: [0, 0], z: [0, 0], yaw: [0, 0], height: [1.7, 1.6], seat: [null, null] as (number | null)[], hands: [new Vector3(), new Vector3()] };
 type Bubble = { id: number; text: string };
 const noSubscribe = () => () => {};
 
@@ -136,9 +138,6 @@ type DanceSession = {
 type Display = { x: number; z: number; yaw: number };
 
 const shoulderA = new Vector3();
-const seatForward = new Vector3();
-const seatLeft = new Vector3();
-const lap = new Vector3();
 const shoulderB = new Vector3();
 const hold = new Vector3();
 const target = new Vector3();
@@ -192,6 +191,13 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
   const floors = useMemo(() => floorsOf(doc), [doc]);
   // Las interacciones de los dos (besarse, abrazarse…, docs/juntos.md): las poses encima de la simulación.
   const togetherAnim = useMemo(() => new TogetherAnimator(), []);
+  const seatedAnim = useMemo(() => new SeatedPoseAnimator(), []);
+  const restoredSeats = useRef<[number, number] | null>(null);
+  const restoredPartnerSeat = useRef<{ index: number; until: number } | null>(null);
+  useEffect(() => net?.onMessage(message => {
+    if (message.type === 'together' && message.seated) restoredSeats.current = message.seated;
+    if (message.type === 'seatedShoulder') input.cuddle = message.leaning;
+  }), [net, input]);
   const groundAt = useMemo(() => (x: number, z: number) => floorHeightAt(floors, x, z), [floors]);
   const session = useRef<DanceSession | null>(null);
   const ghost = useRef(0);
@@ -473,15 +479,34 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         updateBeatRing(beatRingRef, current.dance.config, now);
       }
     } else {
+      const restored = restoredSeats.current;
+      if (restored) {
+        restoredSeats.current = null;
+        state.bodies.forEach((body, i) => {
+          const spot = world.seats?.[restored[i]];
+          if (!spot) return;
+          body.pos = { x: spot.x, z: spot.z }; body.yaw = spot.yaw; body.seat = restored[i]; body.cuddling = false;
+          body.vel = { x: 0, z: 0 }; body.speed = 0;
+        });
+        input.sit(restored[own ?? input.touchTarget]);
+        holdReconcileUntil.current = performance.now() + 500;
+        if (partner !== null) restoredPartnerSeat.current = { index: restored[partner], until: holdReconcileUntil.current };
+      }
       let inputs: [BodyInput, BodyInput] = [input.read(0), input.read(1)];
       if (net && own !== null && partner !== null) {
         const mine = mergeInputs(inputs[0], inputs[1]);
         net.sendInput(mine);
-        const theirs = partnerStale || !net.snapshot ? IDLE_INPUT : net.snapshot.inputs[partner];
+        let theirs = partnerStale || !net.snapshot ? IDLE_INPUT : net.snapshot.inputs[partner];
+        const restoredPartner = restoredPartnerSeat.current;
+        if (restoredPartner) {
+          if (theirs.seat === restoredPartner.index || performance.now() >= restoredPartner.until) restoredPartnerSeat.current = null;
+          else theirs = { ...theirs, seat: restoredPartner.index, cuddle: false };
+        }
         inputs = own === 0 ? [mine, theirs] : [theirs, mine];
       }
       // Lo que dice el servidor de la interacción en curso: la simulación local hace lo mismo (sin predecir pasos).
       const leavingBed = state.together;
+      if (net?.together && !state.together) input.sit(null);
       if (leavingBed?.kind === 'cama' && leavingBed.gettingUpAt !== undefined && !net?.together) {
         // Match the room immediately; its next periodic snapshot can arrive a few frames later.
         const bed = { id: 'bed-exit', x: leavingBed.x, z: leavingBed.z, r: leavingBed.yaw, s: 1, v: 0 };
@@ -503,10 +528,10 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
           body.speed = 0;
         });
       }
-      if (leavingBed?.kind === 'regazo' && !net?.together) {
-        // Se levantan del sofá del fuego, como hace el servidor.
+      if (!restored && leavingBed && ['regazo', 'sentados'].includes(leavingBed.kind) && !net?.together && !(leavingBed.approach && net && net.serverNow() < leavingBed.startedAt)) {
+        // Salen por el espacio libre del asiento, igual que en el servidor.
         state.bodies.forEach((body, i) => {
-          const exit = lapExit(leavingBed, i as 0 | 1);
+          const exit = leavingBed.seating ? seatingExit(leavingBed.seating, i as 0 | 1) : lapExit(leavingBed, i as 0 | 1);
           body.pos = exit.pos;
           body.yaw = exit.yaw;
           body.vel = { x: 0, z: 0 };
@@ -525,7 +550,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       }
       state.together = net?.together ?? null;
       state.boost = [goldenBoost(critterView.list ?? [], 0), goldenBoost(critterView.list ?? [], 1)];
-      stepCouple(state, params, inputs, dt, world);
+      stepCouple(state, params, inputs, dt, world, net?.serverNow() ?? performance.now());
       if (net && own !== null && net.snapshot && net.snapshotReceivedAt !== appliedSnapshotAt.current && performance.now() > holdReconcileUntil.current) {
         appliedSnapshotAt.current = net.snapshotReceivedAt;
         reconcile(state, net.snapshot, own, net.serverNow(), input.seatRequest);
@@ -581,7 +606,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
         if (state.holding && !wasHolding.current) rig.smile(1.4);
         // Quietos después del baile: la pose del final (ella mirándolo hacia arriba, el pelo como en el baile).
         if (still) rig.animate({ mode: 'dance', barU: 0, pulse: 0, stepping: false, stepIndex: 0, rest: 1, body: danceBody(still, i) }, dt);
-        else if (!['cama', 'picnic', 'beso', 'manos'].includes(net?.together?.kind ?? '')) rig.animate({ mode: 'walk', speed: body.speed }, dt);
+        else if (!(net?.together?.approach && (net.serverNow() < net.together.startedAt || ['fogata', 'sentados'].includes(net.together.kind))) && !['cama', 'picnic', 'beso', 'manos', 'regazo', 'sentados'].includes(net?.together?.kind ?? '')) rig.animate({ mode: 'walk', speed: body.speed }, dt);
       });
       wasHolding.current = state.holding;
       // Las interacciones: las raíces y las poses encima de donde los puso la simulación.
@@ -614,7 +639,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       if (still) { updateDanceArmGoals(rigs, 1, still); rigs.forEach((rig, i) => rig.setPoseCorrection(authoredPoses.poses.manos?.[i], 1, still.formation.heading)); }
       else {
         updateWalkArmGoals(rigs, state);
-        updateSeatArmGoals(rigs, state);
+        seatedAnim.apply(rigs, state, world.seats ?? [], dt, togetherAnim.busy);
         // Quien carga un animalito lo lleva en brazos, delante del pecho.
         for (const critter of critterView.list ?? []) {
           const holder = critter[7];
@@ -711,8 +736,8 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     // Tumbado: la cámara de siempre, pero mirando al medio de los dos (él queda acostado detrás de sus pies).
     const tackled = net?.together?.kind === 'tumbar' ? net.together : null;
     if (tackled) aim.set(tackled.x - Math.sin(tackled.yaw) * 0.85, 0, tackled.z - Math.cos(tackled.yaw) * 0.85);
-    // De picnic: igual, mirando al medio de la manta.
-    if (net?.together?.kind === 'picnic') aim.set(net.together.x, 0, net.together.z);
+    // En la manta o sentados: la cámara libre sigue el lugar compartido.
+    if (net?.together && ['picnic', 'sentados', 'regazo', 'fogata'].includes(net.together.kind) && net.serverNow() >= net.together.startedAt) aim.set(net.together.x, 0, net.together.z);
     // Acostado (SC-25): se mira el medio de la cama (el cuerpo va de los pies hacia la cabecera), desde los pies.
     const lyingNow = mine.seat !== null && world.seats?.[mine.seat]?.lie === true;
     lying.current += ((lyingNow ? 1 : 0) - lying.current) * (1 - Math.exp(-INDOOR_RATE * dt));
@@ -723,7 +748,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
     // transparente (house/Cabin.tsx).
     indoor.current += (0 - indoor.current) * (1 - Math.exp(-INDOOR_RATE * dt));
     if (room) lastRoom.current = room;
-    turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current);
+    turnedOffset.copy(CAMERA_OFFSET).lerp(CAMERA_OFFSET_INDOOR, indoor.current).lerp(CAMERA_OFFSET_LYING, lying.current).applyAxisAngle(CAMERA_UP, cameraYaw.current).multiplyScalar(cameraZoom.current);
     cameraGoal.copy(aim).add(turnedOffset);
     // Adentro, la cámara ya no queda encerrada: las paredes que tapan se cortan (CV-43, house/Cabin.tsx).
     aim.setY(CAMERA_LOOK_HEIGHT + (CAMERA_LOOK_INDOOR - CAMERA_LOOK_HEIGHT) * indoor.current);
@@ -755,6 +780,7 @@ export function Couple({ input, song, danceConfig, danceActive, models, net, onD
       coupleView.z[i] = rig.root.position.z;
       coupleView.yaw[i] = rig.root.rotation.y;
       coupleView.height[i] = rig.height;
+      coupleView.seat[i] = state.bodies[i].seat;
       // Las manos de verdad (después de la pose del cuadro): ahí va sentado el animalito que se carga.
       rig.handsMidpoint(coupleView.hands[i]);
     });
@@ -998,50 +1024,17 @@ function sideToward(body: BodyState, other: BodyState) {
   return (other.pos.x - body.pos.x) * leftX + (other.pos.z - body.pos.z) * leftZ >= 0 ? 1 : -1;
 }
 
-/**
- * Sentados: las manos que no estén tomadas descansan sobre los muslos. Si él la abraza, su brazo del lado
- * de ella pasa por detrás y se apoya en el hombro de ella que queda del otro lado.
- */
-function updateSeatArmGoals(rigs: Rigs, state: CoupleState) {
-  const [el, ella] = state.bodies;
-  rigs.forEach((rig, i) => {
-    const body = state.bodies[i];
-    if (body.seat === null || !rig.sitting) return;
-    rig.basis(seatForward, seatLeft);
-    rig.boneWorld('Hips', lap);
-    for (const side of ['Left', 'Right'] as const) {
-      if (state.holding && side === body.handSide) continue;
-      target
-        .copy(lap)
-        .addScaledVector(seatForward, 0.2 * rig.height)
-        .addScaledVector(seatLeft, (side === 'Left' ? 1 : -1) * 0.07 * rig.height);
-      target.y += 0.06 * rig.height;
-      rig.setArmGoal(side, target, 0.9, 'relaxed');
-    }
-  });
-
-  if (!el.cuddling || ella.seat === null || el.seat === null) return;
-  const [rigEl, rigElla] = rigs;
-  const armSide = sideToward(el, ella) === 1 ? 'Left' : 'Right';
-  // El hombro de ella que queda lejos de él.
-  const farSide = sideToward(ella, el) === 1 ? 'Right' : 'Left';
-  rigElla.basis(seatForward, seatLeft);
-  rigElla.shoulderWorld(farSide, target);
-  // La mano se apoya sobre el hombro, un poco por detrás, para que el antebrazo cruce por la espalda de ella.
-  target.addScaledVector(seatForward, -0.05 * rigElla.height);
-  target.y -= 0.02 * rigElla.height;
-  rigEl.setArmGoal(armSide, target, 1, 'embrace');
-}
-
-function publishSeatStatus(input: InputState, state: CoupleState, own: 0 | 1, seats: readonly BenchSpot[]) {
+export function publishSeatStatus(input: InputState, state: CoupleState, own: 0 | 1, seats: readonly BenchSpot[]) {
   const body = state.bodies[own];
   const other = state.bodies[own === 0 ? 1 : 0];
   const seated = body.seat !== null;
   const canSit = seated ? null : nearestFreeSpot(seats, body.pos, other.seat);
+  const beside = seated && !seats[body.seat!]?.lie && other.seat === neighborSpot(body.seat!);
+  if (!beside) input.cuddle = false;
   input.setSeatStatus({
     canSit,
     seated,
-    beside: seated && other.seat === neighborSpot(body.seat!),
+    beside,
     cuddling: body.cuddling,
     lie: (seated ? seats[body.seat!]?.lie : canSit !== null ? seats[canSit]?.lie : false) === true,
   });

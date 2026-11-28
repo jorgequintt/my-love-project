@@ -14,15 +14,16 @@ export const SIT_REACH = 2;
 // Al levantarse, se sale por delante del banco (fuera de su caja de choque).
 const STAND_FORWARD = 0.62;
 
+// exitSide fija el costado libre cuando el otro está contra una pared.
 // Un banco con rotación `r` (rotation.y de three.js) tiene su frente hacia (sin r, cos r) y su eje largo en (cos r, −sin r).
-export function benchSpots(benches: readonly { x: number; z: number; r: number; exitSideways?: boolean }[]): BenchSpot[] {
+export function benchSpots(benches: readonly { x: number; z: number; r: number; exitSideways?: boolean; exitSide?: -1 | 1 }[]): BenchSpot[] {
   return benches.flatMap((bench, i) =>
     [-1, 1].map((side) => ({
       x: bench.x + Math.cos(bench.r) * SPOT_OFFSET * side,
       z: bench.z - Math.sin(bench.r) * SPOT_OFFSET * side,
       yaw: bench.r,
       bench: i,
-      ...(bench.exitSideways ? { stand: { x: bench.x + Math.cos(bench.r) * 1.35 * side, z: bench.z - Math.sin(bench.r) * 1.35 * side } } : {}),
+      ...(bench.exitSideways ? { stand: { x: bench.x + Math.cos(bench.r) * 1.45 * (bench.exitSide ?? side) + (bench.exitSide ? Math.sin(bench.r) * .28 * side : 0), z: bench.z - Math.sin(bench.r) * 1.45 * (bench.exitSide ?? side) + (bench.exitSide ? Math.cos(bench.r) * .28 * side : 0) } } : {}),
     })),
   );
 }
@@ -36,11 +37,11 @@ export function standingSpot(spot: BenchSpot): Vec2 {
 }
 
 // El lugar libre más cercano, si hay alguno al alcance.
-export function nearestFreeSpot(spots: readonly BenchSpot[], pos: Vec2, taken: number | null) {
+export function nearestFreeSpot(spots: readonly BenchSpot[], pos: Vec2, taken: number | null, bench?: number) {
   let best: number | null = null;
   let bestDistance = SIT_REACH;
   spots.forEach((spot, i) => {
-    if (i === taken) return;
+    if (i === taken || bench !== undefined && spot.bench !== bench) return;
     const distance = Math.hypot(spot.x - pos.x, spot.z - pos.z);
     if (distance < bestDistance) {
       best = i;
