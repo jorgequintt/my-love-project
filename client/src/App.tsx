@@ -16,6 +16,7 @@ import { Preloader } from './session/preload';
 import { useReporter } from './session/useReporter';
 import { NetSection } from './ui/DevPanel';
 import { Curtain } from './ui/Curtain';
+import { LoadingChat } from './ui/LoadingChat';
 import { remoteLog, setLogToken } from './net/remoteLog';
 import { Screen } from './ui/Screen';
 import { primaryButton } from './ui/theme';
@@ -278,6 +279,8 @@ function SessionView({ session, preloader, song, onLogout }: SessionProps) {
     <>
       {content}
       <Curtain visible={curtainDown} coverKey={target} onCovered={swapView} message={curtainMessage} />
+      {/* Mientras se descarga (o se arma la escena), pueden escribirse. */}
+      {curtainDown && net.welcomed && <LoadingChat net={net} />}
     </>
   );
 }

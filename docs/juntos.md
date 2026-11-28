@@ -338,6 +338,9 @@ siguiente. Nada se publica sin Jorge.
   90 s; si ya está jugando, cuando la app pase a segundo plano). Solo desde la versión que trae esto: la que ella tiene
   guardada hoy no lo sabe hacer, así que la primera vez después de publicar abre la vieja y la nueva entra la siguiente.
 
+- **JU-144** *decidido* — Mientras se descarga el juego (y se arma la escena), el chat completo queda abierto abajo,
+  sobre la cortina de carga, en cuanto hay conexión: pueden escribirse mientras esperan. Al entrar al jardín se va.
+
 ## Respuestas de Jorge (26 nov)
 
 1. Sí o sí para mañana: las interacciones entre los dos y la cabaña con la cama.
